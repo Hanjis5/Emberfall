@@ -12,7 +12,7 @@ import type { EconomyService } from '../core/economy';
 import type { ContentPack } from '../core/content';
 import type { AppContext, Route, Screen } from './context';
 import { screenRegistry } from './screens/registry';
-import { applyDailyLogin, claimableCount, esc, fmtCountdown, fmtNum, h, loadUiSettings, saveUiSettings } from './util';
+import { applyDailyLogin, claimableCount, esc, fmtCompact, fmtCountdown, fmtNum, h, loadUiSettings, saveUiSettings } from './util';
 
 export interface AdminStateShape { godMode: boolean; speedMultiplier: number; infiniteEnergy: boolean; skipBattles: boolean }
 /** Subset of GameServices (src/services/bootstrap.ts) that the shell needs. */
@@ -118,8 +118,8 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   let lastCur = '';
   function renderTopbar(): void {
     const e = regenEnergy(save.energy, now());
-    vGold.textContent = fmtNum(save.currencies.gold);
-    vGem.textContent = fmtNum(save.currencies.diamonds);
+    vGold.textContent = fmtCompact(save.currencies.gold);
+    vGem.textContent = fmtCompact(save.currencies.diamonds);
     vEnergy.textContent = `${opts.adminState.infiniteEnergy && session.role === 'admin' ? '∞' : e.value}/${ENERGY_MAX}`;
     vRegen.textContent = e.value >= ENERGY_MAX ? '' : fmtCountdown(msToNextEnergy(save.energy, now()));
     const sig = `${save.currencies.gold}|${save.currencies.diamonds}`;
