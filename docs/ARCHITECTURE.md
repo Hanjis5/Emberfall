@@ -71,3 +71,6 @@ Conflict policy (409): `lastWriteWins` on `lastSeen`, optional `onConflict` hook
 - Battle stage uses container-query units. Squad slots sit at x 8-43% and enemies mirror them on the right, leaving a wide central gap so sides never touch in wave 1; bosses at x 68%, boss-wave minions at x 87%. Units are about 37cqh tall. The skill banner sits at z-index 1 under the units; the battle log is small and translucent; a ghost marker fades in about 1.1s after a death and the unit leaves the turn strip.
 - Sprites are compressed WebP; `SPRITE_SCALE` tunes small creatures.
 - Modals (retreat, stage sheet, dialogue, results, summon reveal) have landscape variants; verified at 844x390 and 1280x720.
+
+## Online accounts: password rule (owner requirement)
+When the server is built, passwords are hashed server-side with a salted slow hash (Argon2id, scrypt or PBKDF2) and never stored, logged or returned in plain text; the client sends the password only over TLS. Today's local `AuthService` already stores only a salted PBKDF2 hash (`hashNew`), but local hashing is not a substitute for the server rule.

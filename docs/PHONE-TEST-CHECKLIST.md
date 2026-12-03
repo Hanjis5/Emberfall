@@ -1,0 +1,28 @@
+# Phone test checklist (debug APK, Pixel)
+
+Install: copy `emberfall-debug.apk` to the phone, open it, allow "Install unknown apps" for the app you opened it from, tap Install. (Or `adb install -r emberfall-debug.apk`.) It is a debug-signed build: Play Protect may warn, choose "Install anyway".
+
+1. First launch
+   - [ ] Opens in landscape, fullscreen, no stretched or cropped screens. Rotating the phone keeps landscape.
+   - [ ] Tap "Play as guest". Camp shows the painted fire scene and four heroes.
+2. Summon reveal and NEW tag
+   - [ ] Summon tab, one pull: card flips, name and card appear, the red NEW tag sits below the card and does NOT touch the "1 new hero" line.
+   - [ ] Ten pull: cards flip one by one (about half a second each, longer for rares), Skip all works, Continue appears at the end.
+   - [ ] Pull a duplicate: tag shows "+N shards" instead of NEW.
+3. Battle speed
+   - [ ] Realm > Chapter 1 > stage 1 > Fight. Tap the speed button: x1, x2, x3 each visibly change pace.
+   - [ ] Auto on/off works. Skill buttons are tappable with a thumb.
+   - [ ] Gap between both sides, turn strip shows 8 filled portraits, no empty circles.
+   - [ ] Retreat > confirm dialog fits on screen, both buttons tappable.
+4. Saving and reloading
+   - [ ] Win stage 1, note the gold and energy.
+   - [ ] Swipe the app away from recents, reopen: same account, same gold, stage 1 cleared with stars.
+   - [ ] Lock the phone mid-menu, unlock: nothing lost.
+   - [ ] Settings > Export save works (file or share sheet).
+5. Guest to account upgrade
+   - [ ] Settings > Upgrade guest: enter a username, a password (8+ chars, letter and digit) and confirm. Create account.
+   - [ ] Settings now shows a registered account (no Guest badge) and the same heroes and progress.
+   - [ ] Log out, then Log in with the new username and password: progress is still there.
+   - [ ] Wrong password shows an error and does not log in.
+6. Anything odd
+   - [ ] Note screen, step and a screenshot for any overlap, cut-off text or crash.
