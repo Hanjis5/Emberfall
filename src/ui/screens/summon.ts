@@ -30,7 +30,7 @@ const CSS = `
 .efs-ov { position: fixed; inset: 0; z-index: 110; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px 10px calc(16px + var(--ef-safe-bottom)); background: radial-gradient(circle at 50% 40%, #2b1659, #070411 75%); animation: ef-fade .3s both; overflow: hidden; }
 .efs-ov h2 { margin: 0; z-index: 3; }
 .efs-grid { display: grid; gap: 24px 8px; justify-items: center; z-index: 3; perspective: 900px; width: 100%; max-width: 400px; }
-.efs-grid.is-one { grid-template-columns: 1fr; } .efs-grid.is-ten { grid-template-columns: repeat(5, 1fr); }
+.efs-grid.is-one { grid-template-columns: 1fr; margin-bottom: 14px; } .efs-grid.is-ten { grid-template-columns: repeat(5, 1fr); }
 .efs-flip { position: relative; transform-style: preserve-3d; transition: transform .6s var(--ef-ease); cursor: pointer; }
 .efs-flip.is-up { transform: rotateY(180deg); }
 .efs-face, .efs-back { backface-visibility: hidden; -webkit-backface-visibility: hidden; }

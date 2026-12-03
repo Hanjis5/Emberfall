@@ -210,7 +210,7 @@ img, svg { display: block; }
 .ef-card__role { left: 1.1em; top: 3.9em; width: 2.1em; height: 2.1em; color: var(--ef-text); box-shadow: 0 0 0 .1em rgba(255,255,255,.35), 0 .15em .3em rgba(0,0,0,.6); }
 .ef-card__level { position: absolute; z-index: 5; right: 1em; top: 1.1em; padding: .1em .55em; border-radius: 1em; background: rgba(5,8,16,.82); border: .1em solid rgba(242,193,78,.6); color: var(--ef-gold-hi); font-size: .95em; font-weight: 800; letter-spacing: .03em; text-shadow: 0 1px 0 #000; font-variant-numeric: tabular-nums; }
 .ef-card__level:empty { display: none; }
-.ef-card__name { position: absolute; z-index: 5; left: 7%; right: 7%; bottom: 12.5%; text-align: center; font-family: var(--ef-font-display); font-weight: 700; font-size: 1.12em; line-height: 1.1; color: #fff4d8; text-shadow: 0 .08em 0 #000, 0 0 .5em #000, 0 0 .2em #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ef-card__name { position: absolute; z-index: 5; left: 7%; right: 7%; bottom: 12.5%; text-align: center; font-family: var(--ef-font-display); font-weight: 700; font-size: 1.12em; line-height: 1.05; color: #fff4d8; text-shadow: 0 .08em 0 #000, 0 0 .5em #000, 0 0 .2em #000; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: break-word; }
 .ef-card__stars { position: absolute; z-index: 5; left: 0; right: 0; bottom: 4.2%; display: flex; justify-content: center; gap: .05em; filter: drop-shadow(0 .08em 0 #000); }
 .ef-card__stars:empty { display: none; }
 .ef-star { display: inline-grid; width: 1.15em; height: 1.15em; opacity: .28; filter: grayscale(1); } .ef-star.is-on { opacity: 1; filter: none; } .ef-star svg { width: 100%; height: 100%; }

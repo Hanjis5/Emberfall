@@ -219,9 +219,8 @@ body { overflow: hidden; }
 .ef-pick { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); max-height: 60vh; }
 
 @media (orientation: landscape) {
-  .ef-settings { display: block; column-count: 2; column-gap: 12px; }
-  .ef-settings > * { break-inside: avoid; margin-bottom: 12px; }
-  .ef-settings > .ef-caption { column-span: all; }
+  .ef-settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; align-content: start; }
+  .ef-settings > .ef-h1, .ef-settings > .ef-caption { grid-column: 1 / -1; }
 }
 
 /* login + intro, landscape */
