@@ -22,6 +22,13 @@ const CSS = `
 .efp-offer h3 { display: flex; align-items: center; gap: 8px; }
 .efp-offer p { margin: 0; font-size: 13px; color: var(--ef-text-dim); }
 .efp-line { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (orientation: landscape) {
+  .efp-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .efp-item { padding: 10px 6px 8px; gap: 2px; }
+  .efp-item .big { font-size: 17px; }
+  .efp-test { margin-bottom: 6px; padding: 6px 12px; }
+  .efp-offer { padding: 10px 14px; margin-top: 8px; }
+}
 .efp-conf { display: flex; flex-direction: column; gap: 10px; text-align: center; }
 .efp-conf .big { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 24px; font-weight: 900; color: var(--ef-gold-hi); }
 `;

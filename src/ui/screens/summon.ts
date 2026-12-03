@@ -46,6 +46,18 @@ const CSS = `
 .efs-odds-t { text-align: left; width: 100%; border-collapse: collapse; font-size: 13px; }
 .efs-odds-t td { padding: 4px 6px; border-bottom: 1px solid var(--ef-line-soft); } .efs-odds-t td:last-child { text-align: right; font-weight: 800; }
 .efs-modal-note { text-align: left; font-size: 12px; color: var(--ef-text-dim); margin: 6px 0 0; padding-left: 16px; }
+@media (orientation: landscape) {
+  .efs { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: minmax(0, 1fr); height: 100%; overflow: hidden; }
+  .efs-scene { height: 100%; }
+  .efs-scene::after { height: 0; }
+  .efs-tabs { right: 12px; }
+  .efs-body { padding: 8px 12px; margin: 0; overflow-y: auto; min-height: 0; gap: 8px; }
+  .efs-ov { gap: 8px; padding: 8px 10px; }
+  .efs-grid { max-width: none; gap: 16px 6px; }
+  .efs-grid.is-ten { grid-template-columns: repeat(10, auto); }
+  .efs-grid.is-ten > :nth-child(5n+1) .efs-tag, .efs-grid.is-ten > :nth-child(5n) .efs-tag { left: 50%; right: auto; transform: translateX(-50%); }
+  .efs-ov h2 { font-size: 20px; }
+}
 @keyframes efs-burst { 0% { opacity: 0; transform: scale(.1); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(1.4); } }
 `;
 
@@ -181,7 +193,7 @@ export const summonScreen: ScreenFactory = (ctx: AppContext): Screen => {
     return new Promise((resolve) => {
       const ov = h('div', 'efs-ov'); overlay = ov;
       const one = pulls.length === 1;
-      const w = one ? 190 : 66;
+      const w = one ? Math.min(190, Math.max(110, Math.round(innerHeight * 0.4))) : Math.max(58, Math.min(86, Math.floor((innerWidth - 40) / 10) - 6));
       const title = h('h2', 'ef-h1', 'The Rift answers...');
       const grid = h('div', `efs-grid ${one ? 'is-one' : 'is-ten'}`);
       const summary = h('div', 'efs-summary');
