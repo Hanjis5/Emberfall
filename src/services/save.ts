@@ -57,7 +57,7 @@ const MIGRATIONS: Record<number, (r: Raw) => Raw> = {
   // v0 (pre-release prototypes): flat `gold`/`diamonds`, no flags/purchases/summon.
   0: (r) => {
     const out: Raw = { ...r, version: 1 };
-    if (!out.currencies) out.currencies = { gold: Number(r.gold ?? 0), diamonds: Number(r.diamonds ?? 0) };
+    if (!out.currencies) out.currencies = { gold: Number(r.gold ?? 0), diamonds: Number(r.diamonds ?? 0) }; // arch:allow-currency-init (v0 migration shape)
     delete out.gold; delete out.diamonds;
     return out;
   },

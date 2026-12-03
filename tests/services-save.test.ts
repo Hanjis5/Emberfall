@@ -28,7 +28,7 @@ describe('save', () => {
     expect(m.progress.chapterUnlocked).toBe(1);
     expect(() => migrate({ accountId: 'x', version: 99 })).toThrow(SaveError);
     expect(() => migrate('nope')).toThrow(SaveError);
-    expect(createEmptySave('z', 'Z').version).toBe(1);
+    expect(createEmptySave('z', 'Z').version).toBe(CURRENT_SAVE_VERSION);
   });
 
   it('keeps 3 rolling backups, newest first', async () => {

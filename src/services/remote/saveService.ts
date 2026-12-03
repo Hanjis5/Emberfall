@@ -16,6 +16,7 @@
  * to the mirror when the network is down.
  */
 import type { PlayerSave } from '../../core/types';
+import { systemClock } from '../../core/clock';
 import { SaveError, buildExport, lastWriteWins, readExport, type BackupInfo, type SaveService, type SyncStrategy } from '../save';
 import { ApiClient, ApiError } from './api';
 
@@ -50,8 +51,10 @@ export class RemoteSaveService implements SaveService {
   }
 
   async save(accountId: string, save: PlayerSave): Promise<void> {
-    await this.o.mirror?.save(accountId, save);
-    await this.push(accountId, { ...save, accountId }, true);
+    // Stamp like LocalSaveService does: lastSeen is the lastWriteWins key.
+    const stamped = { ...save, accountId, lastSeen: (this.o.now ?? (() => systemClock.now()))() };
+    await this.o.mirror?.save(accountId, stamped);
+    await this.push(accountId, stamped, true);
   }
 
   private async push(accountId: string, save: PlayerSave, allowRetry: boolean): Promise<void> {
@@ -83,7 +86,7 @@ export class RemoteSaveService implements SaveService {
   async exportSave(accountId: string): Promise<string> {
     const s = await this.load(accountId);
     if (!s) throw new SaveError('not_found', 'Nothing to export.');
-    return buildExport(s, this.o.now?.() ?? s.lastSeen);
+    return buildExport(s, (this.o.now ?? (() => systemClock.now()))());
   }
   async importSave(accountId: string, json: string): Promise<PlayerSave> {
     const s = { ...(await readExport(json)), accountId };
