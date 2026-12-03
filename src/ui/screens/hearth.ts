@@ -1,7 +1,7 @@
 // The Hearth: living campfire home screen.
 import type { Screen, ScreenFactory } from '../context';
 import type { ShellContext } from '../app';
-import { hearthSceneSVG, hearthSeats } from '../../art/scenes';
+import { mountSprite, spriteUrl, SPRITE_SCALE } from '../../art/sprites';
 import { heroCardHTML } from '../../art/frames';
 import { icon } from '../../art/icons';
 import { campQuips } from '../../data/story';
@@ -18,6 +18,8 @@ export function quipFor(heroName: string, rng: () => number, quipsIn: string[] =
   return pool[Math.floor(rng() * pool.length) % pool.length] ?? '...';
 }
 
+const SEATS = [{ x: 0.17, y: 0.66 }, { x: 0.33, y: 0.86 }, { x: 0.68, y: 0.86 }, { x: 0.84, y: 0.66 }] as const;
+
 export const hearthScreen: ScreenFactory = (c): Screen => {
   const ctx = c as ShellContext;
   const save = ctx.getSave();
@@ -27,23 +29,26 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
   const level = hearthLevel(save, chapters);
 
   // ----- scene
-  const scene = h('div', 'ef-hearth__scene', hearthSceneSVG(level));
+  const scene = h('div', 'ef-hearth__scene');
+  scene.style.backgroundImage = `url(${import.meta.env.BASE_URL}art/bg/hearth.jpg)`;
   const seats = h('div', 'ef-hearth__seats');
   const bubble = h('div', 'ef-bubble ef-hidden');
   scene.append(seats, bubble);
 
   let bubbleTimer: ReturnType<typeof setTimeout> | undefined;
   const squad = save.squad.map((uid) => save.heroes.find((x) => x.uid === uid)).filter((x) => !!x);
-  squad.slice(0, hearthSeats.length).forEach((inst, i) => {
+  squad.slice(0, SEATS.length).forEach((inst, i) => {
     const def = getHero(inst!.defId);
     if (!def) return;
-    const seat = hearthSeats[i];
+    const seat = SEATS[i];
     const b = h('button', 'ef-seat');
     b.type = 'button';
     b.setAttribute('aria-label', `${def.name}: tap to talk`);
-    b.style.left = `${seat.x * 100}%`; b.style.top = `${seat.y * 100}%`;
+    b.style.left = `${seat.x * 100}%`; b.style.top = `${seat.y * 100}%`; b.style.setProperty('--uh', `${34 * (SPRITE_SCALE[def.id] ?? 1)}cqh`);
     b.style.setProperty('--d', `${-i * 0.9}s`);
-    b.innerHTML = `<div class="ef-seat__inner">${heroCardHTML(def, { width: 74, mini: true, level: inst!.level })}</div>`;
+    const inner = h('div', 'ef-seat__inner');
+    mountSprite(inner, spriteUrl('player', def.id), heroCardHTML(def, { width: 74, mini: true, level: inst!.level }), 'ef-seat__img');
+    b.append(inner, h('div', 'ef-seat__name', esc(def.name.split(',')[0]!)));
     b.addEventListener('click', () => {
       b.classList.remove('is-talk'); void b.offsetWidth; b.classList.add('is-talk');
       const q = quipFor(def.name, mulberry32(ctx.newSeed('quip')));
@@ -51,7 +56,7 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
       bubble.classList.remove('ef-hidden', 'ef-pop-in'); void bubble.offsetWidth; bubble.classList.add('ef-pop-in');
       const x = Math.min(0.78, Math.max(0.22, seat.x));
       bubble.style.left = `${x * 100}%`;
-      bubble.style.top = `${Math.max(0.08, seat.y - 0.36) * 100}%`;
+      bubble.style.top = `${Math.max(0.04, seat.y - 0.5) * 100}%`;
       clearTimeout(bubbleTimer);
       bubbleTimer = setTimeout(() => bubble.classList.add('ef-hidden'), 5200);
     });
@@ -63,11 +68,6 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
   const hud = h('div', 'ef-hearth__hud');
   hud.innerHTML = `<div class="ef-hearth__name"><div class="ef-label">Lantern-Bearer</div><div class="ef-h2">${esc(save.displayName)}</div>` +
     `<div class="ef-caption">Hearth fire: ${level}/6</div></div>`;
-  const scroll = h('button', 'ef-scrollbtn');
-  scroll.type = 'button'; scroll.setAttribute('aria-label', 'Daily quests');
-  scroll.innerHTML = `${icon('quest', 30)}${claim > 0 ? `<span class="ef-badge ef-badge--count ef-scrollbtn__count">${claim}</span>` : ''}`;
-  scroll.addEventListener('click', () => ctx.navigate('quests'));
-  hud.append(scroll);
   scene.append(hud);
 
   // ----- actions
