@@ -57,3 +57,11 @@ Conflict policy (409): `lastWriteWins` on `lastSeen`, optional `onConflict` hook
 6. Server rejects saves whose ledger fails replay; server-side admin roles replace local flag.
 7. Build with `VITE_ONLINE=1`, `mode=production`; run `npm run verify:release`; Capacitor sync.
 8. Staged rollout; keep local mirror/offline mode as the fallback.
+
+## Battle rendering and art pipeline
+- `src/ui/screens/battle.ts`: Raid-style battle. A full-bleed arena (`art/bg/ch<N>.jpg`, one per chapter) with a container-query stage; units are absolutely placed in cqh units (squad left in two staggered rows, enemies right, bosses x`BOSS_SCALE`). Each unit = shadow + sprite + floating name/HP. No frames; framed portraits stay in collection, detail and summon screens.
+- Animation: idle breathing (CSS), lunge/cast (WAAPI on `.mv`, `translate` anchors so `transform` composes), hit flash/shake, floating numbers, death fade, DOM-particle skill FX (slash, fire, water, leaf, wind, dark, holy, heal) plus projectiles. A rim-light `drop-shadow` filter (`--rim`) keeps every sprite readable on any arena. Turn-order chips are round head crops of the same sprites.
+- Names use `battleName()` (text before the first comma) and `nameSize()` to fit; debug hook `?efbdebug=1` exposes `window.__efb` (spawnFx/anchor/views) for visual FX checks.
+- `src/art/sprites.ts`: URL helpers, per-creature `SPRITE_SCALE`, `mountSprite()` which falls back to a feathered procedural portrait if a sprite 404s, so missing art never breaks a battle.
+- Assets: transparent WebP in `public/art/heroes|enemies/<id>.webp` (120 heroes, 53 enemies), 6 arenas. Heroes face right, enemies left. Generated with `.claude/skills/generate-character-art` (flux-2-pro + background removal); ~18 MB total.
+- Everything stays local; no Cloudflare resources were created or deployed.
