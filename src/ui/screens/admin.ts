@@ -33,6 +33,6 @@ export const adminScreen: ScreenFactory = (c): Screen => {
       dailyQuestIds: content.quests.filter((q) => q.kind === 'daily').map((q) => q.id),
     });
     el.append(panel);
-  })();
+  })().catch((e) => { if (!dead) el.innerHTML = `<div class="ef-panel ef-center" style="padding:24px"><h2 class="ef-h2">Admin tools failed to load</h2><p class="ef-small ef-dim">${String((e as Error).message ?? e)}</p></div>`; });
   return { el, destroy() { dead = true; panel?.remove(); } };
 };
