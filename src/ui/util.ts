@@ -28,10 +28,11 @@ export const fmtNum = (n: number): string => Math.floor(n).toLocaleString('en-US
 /** Compact number for tight spaces (top bar): 123,456 -> 123.5K, 1,234,567 -> 1.23M. Below 100,000 it is the full grouped number. */
 export function fmtCompact(n: number): string {
   const v = Math.floor(n);
+  const trunc = (x: number, d: number) => +(Math.floor(x * 10 ** d) / 10 ** d).toString();
   if (v < 100_000) return fmtNum(v);
-  if (v < 1_000_000) return `${+(v / 1_000).toFixed(1)}K`;
-  if (v < 1_000_000_000) return `${+(v / 1_000_000).toFixed(2)}M`;
-  return `${+(v / 1_000_000_000).toFixed(2)}B`;
+  if (v < 1_000_000) return `${trunc(v / 1_000, 1)}K`;
+  if (v < 1_000_000_000) return `${trunc(v / 1_000_000, 2)}M`;
+  return `${trunc(v / 1_000_000_000, 2)}B`;
 }
 export function fmtCountdown(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
