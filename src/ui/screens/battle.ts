@@ -5,7 +5,6 @@ import { mulberry32 } from '../../core/rng';
 import { enemyPortraitSVG, heroPortraitSVG } from '../../art/portrait';
 import { icon, ELEMENT_COLORS } from '../../art/icons';
 import { createBattle, getActiveUnit, getLegalSkills, getResult, getUnit, performAction, stepTurn } from '../../engine/battle';
-import { startStage } from '../../engine/rewards';
 import type { Battle, BattleEvent, BattleUnit, LegalSkill } from '../../engine/types';
 import { chapterOutros } from '../../data/story/dialogue';
 import type { AppContext, Screen, ScreenFactory } from '../context';
@@ -136,7 +135,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   else if (!stageOpen(save0, st, content.chapters)) blocked = 'This stage is still locked.';
   else if (ctx.params.paid !== '1' && !ctx.adminState.infiniteEnergy) {
     let ok = true;
-    ctx.update((cur) => { const r = startStage(cur, st, ctx.now()); ok = r.ok; return r.save; });
+    try { const t = ctx.economy.startStage(ctx.getSave(), st); ctx.update(() => t.save); } catch { ok = false; }
     if (!ok) blocked = 'Not enough energy.';
   }
   if (blocked) {
@@ -450,7 +449,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   function launch(next: Stage): void {
     if (!ctx.adminState.infiniteEnergy) {
       let ok = true;
-      ctx.update((cur) => { const x = startStage(cur, next, ctx.now()); ok = x.ok; return x.save; });
+      try { const t = ctx.economy.startStage(ctx.getSave(), next); ctx.update(() => t.save); } catch { ok = false; }
       if (!ok) { ctx.toast('Not enough energy. It refills over time, or visit the Shop.', 'bad'); return; }
     }
     ctx.navigate('battle', { stageId: next.id, paid: '1', chapter: String(next.chapter) });

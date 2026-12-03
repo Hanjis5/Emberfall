@@ -3,7 +3,7 @@ import type { Chapter, EnemyDef, PlayerSave, Stage } from '../../core/types';
 import { duskMapSVG, mapNodes } from '../../art/scenes';
 import { enemyPortraitSVG, heroPortraitSVG } from '../../art/portrait';
 import { icon } from '../../art/icons';
-import { regenEnergy, startStage, stageXp } from '../../engine/rewards';
+import { regenEnergy, stageXp } from '../../engine/rewards';
 import { chapterIntros, chapterOutros } from '../../data/story/dialogue';
 import type { AppContext, Screen, ScreenFactory } from '../context';
 import {
@@ -267,7 +267,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
     }
     let ok = true;
     if (!ctx.adminState.infiniteEnergy) {
-      ctx.update((cur) => { const r = startStage(cur, st, ctx.now()); ok = r.ok; return r.save; });
+      try { const t = ctx.economy.startStage(save(), st); ctx.update(() => t.save); } catch { ok = false; }
     }
     if (!ok) { ctx.toast('Not enough energy.', 'bad'); renderChapter(c); return; }
     ctx.navigate('battle', { stageId: st.id, paid: '1', chapter: String(c.id) });

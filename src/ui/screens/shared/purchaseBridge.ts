@@ -58,7 +58,7 @@ export interface PurchaseApi {
 }
 
 /** buyDiamonds(provider, verifier, economy, save, sku) from services/purchases.ts, with provider/verifier taken from ctx services. */
-export function purchaseApi(ctx: unknown, economy: EconomyService): PurchaseApi {
+export function purchaseApi(ctx: unknown, economy: EconomyService, now: () => number): PurchaseApi {
   const c = ctx as { services?: Record<string, unknown>; gameServices?: Record<string, unknown> };
   const gs = (c.gameServices ?? c.services ?? {}) as Record<string, unknown>;
   const provider = gs.purchaseProvider ?? gs.provider;
@@ -67,5 +67,8 @@ export function purchaseApi(ctx: unknown, economy: EconomyService): PurchaseApi 
   const available = !!(buyFn && provider && verifier);
   const vName = String((verifier as { kind?: string; name?: string } | undefined)?.kind ?? (verifier as { name?: string } | undefined)?.name ?? '');
   const testMode = !available || /local|placeholder|mock|test/i.test(vName) || (verifier as { verifiedBy?: string } | undefined)?.verifiedBy !== 'server';
-  return { available, testMode, buy: (_c, save, sku) => (buyFn && available ? buyFn(provider, verifier, economy, save, sku) : Promise.reject(new Error('Purchases are not available in this build yet.'))) };
+  // Fallback while services/purchases.ts is absent: local placeholder receipt (economy refuses it when online).
+  const local = async (save: PlayerSave, sku: string): Promise<TxnResult> =>
+    economy.grantPurchase(save, sku, { sku, receiptId: `${sku}#mock-${now()}-${save.rngNonce ?? 0}`, provider: 'local_mock', verifiedBy: 'local_placeholder', at: now() });
+  return { available, testMode, buy: (_c, save, sku) => (buyFn && available ? buyFn(provider, verifier, economy, save, sku) : local(save, sku)) };
 }
