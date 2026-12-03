@@ -89,10 +89,12 @@ const regular = (r: Row): EnemyDef => ({
   base: statsFor(r[3], r[4], { hp: 1, atk: 1, def: 1 }),
   skills: mkSkills(r[0], r[10]), art: art(r[5], r[6], r[7], r[8], r[9]),
 });
+// Chapter-boss trim [hp x, atk x] (index = chapter - 1), calibrated so bosses win ~50% for an implied-level squad in ~15 turns.
+export const BOSS_TUNE: [number, number][] = [[0.8, 1.2], [1, 1], [0.9, 1.4], [1, 1], [0.65, 2.0], [1, 1.7]];
 const bossOf = (r: Row, drops: Reward, tier: number, passive?: Skill, hpMul = 1.8): EnemyDef => {
   const e: EnemyDef = {
     id: r[0], name: r[1], element: r[2], role: r[3], boss: true,
-    base: statsFor(r[3], r[4] + tier, { hp: hpMul, atk: 2.2, def: 1.15 }),
+    base: statsFor(r[3], r[4] + tier, { hp: hpMul * (tier ? 1 : BOSS_TUNE[r[4] - 1][0]), atk: 2.2 * (tier ? 1 : BOSS_TUNE[r[4] - 1][1]), def: 1.15 }),
     skills: mkSkills(r[0], r[10]), art: art(r[5], r[6], r[7], r[8], r[9]), drops,
   };
   if (passive) e.skills.push(passive);

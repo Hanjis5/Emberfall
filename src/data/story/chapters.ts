@@ -12,7 +12,7 @@ const WAVES: Record<string, string[][]> = {
   c1s3: [['lampless_brigand', 'ash_crow'], ['soot_hound']],
   c1s4: [['lampless_brigand', 'ash_crow'], ['lampless_brigand']],
   c1s5: [['ash_crow', 'lampless_brigand'], ['dimmer_wisp']],
-  c1s6: [['ash_crow'], ['soot_hound', 'dimmer_wisp', 'ash_crow']],
+  c1s6: [['ash_crow'], ['soot_hound', 'tollgate_bogle']],
   c1s7: [['dimmer_wisp', 'lampless_brigand'], ['ash_crow'], ['lampless_brigand']],
   c1s8: [['dimmer_wisp', 'lampless_brigand'], ['dimmer_wisp', 'lampless_brigand']],
   c1s9: [['soot_hound', 'lampless_brigand', 'dimmer_wisp'], ['dimmer_wisp']],
