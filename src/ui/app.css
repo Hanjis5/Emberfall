@@ -223,3 +223,16 @@ body { overflow: hidden; }
   .ef-settings > * { break-inside: avoid; margin-bottom: 12px; }
   .ef-settings > .ef-caption { column-span: all; }
 }
+
+/* login + intro, landscape */
+@media (orientation: landscape) {
+  .ef-login { max-width: none; }
+  .ef-login__ui { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); align-items: center; column-gap: 40px; padding: calc(var(--ef-safe-top) + 14px) max(32px, var(--ef-safe-right, 0px)) calc(var(--ef-safe-bottom) + 14px) max(32px, var(--ef-safe-left, 0px)); }
+  .ef-login__head { grid-column: 1; }
+  .ef-login__title { font-size: clamp(40px, 11vh, 64px); }
+  .ef-login__menu, .ef-login__form { grid-column: 2; margin-top: 0; gap: 9px; padding: 14px; }
+  .ef-login__form { max-height: calc(100dvh - 28px); overflow-y: auto; }
+  .ef-intro { grid-column: 1 / -1; width: min(560px, 100%); margin: auto; gap: 8px; }
+  .ef-intro__moth svg { height: clamp(60px, 22vh, 120px); width: auto; }
+  .ef-intro__bubble { padding: 12px; }
+}

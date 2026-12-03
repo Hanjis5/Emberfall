@@ -44,7 +44,7 @@ const CSS = `
 .efb-wave { position: absolute; z-index: 9; left: 0; right: 0; top: 30%; text-align: center; pointer-events: none; font-family: var(--ef-font-display); font-size: 44px; font-weight: 800; color: var(--ef-gold-hi); text-shadow: 0 3px 0 #000, 0 0 30px rgba(255,138,61,.9); animation: efb-wave 1.4s var(--ef-ease) both; }
 .efb-wave small { display: block; font-size: 14px; letter-spacing: .2em; color: var(--ef-text); }
 .efb-wave.is-boss { color: #ff8a7a; text-shadow: 0 3px 0 #000, 0 0 34px rgba(226,72,59,.95); }
-.efb-u { --uh: 27cqh; --h: calc(var(--uh) * var(--sc, 1)); position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -100%; z-index: calc(var(--y) * 1); display: flex; flex-direction: column; align-items: center; pointer-events: auto; -webkit-tap-highlight-color: transparent; transition: opacity .6s ease .15s, translate .6s ease; }
+.efb-u { --uh: 30cqh; --h: calc(var(--uh) * var(--sc, 1)); position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -100%; z-index: calc(var(--y) * 1); display: flex; flex-direction: column; align-items: center; pointer-events: auto; -webkit-tap-highlight-color: transparent; transition: opacity .6s ease .15s, translate .6s ease; }
 .efb-u.is-lunging { z-index: 200; }
 .efb-u__lbl { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 74px; width: max-content; margin-bottom: 3px; pointer-events: none; }
 .efb-u--boss .efb-u__lbl { min-width: 124px; }
@@ -77,7 +77,7 @@ const CSS = `
 .efb-u.is-healed .efb-u__img { animation: efb-healed .55s ease-out; }
 .efb-u.is-dead { opacity: 0; translate: -50% calc(-100% + 8px); pointer-events: none; }
 .efb-u.is-dead .efb-u__img, .efb-u.is-dead .efb-u__fallback { filter: brightness(.35) grayscale(1); transition: filter .35s; }
-.efb-ghost { --uh: 27cqh; --h: calc(var(--uh) * var(--sc, 1)); position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -100%; z-index: 1; display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: ef-fade .8s .3s both; }
+.efb-ghost { --uh: 30cqh; --h: calc(var(--uh) * var(--sc, 1)); position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -100%; z-index: 1; display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: ef-fade .8s .3s both; }
 .efb-ghost__sil { display: block; height: var(--h); width: auto; max-width: none; opacity: .26; filter: brightness(0) invert(1) drop-shadow(0 0 3px #8fd8ff); }
 .efb-ghost__fire { position: absolute; left: 50%; top: 30%; width: 16px; height: 24px; filter: drop-shadow(0 0 6px #7fd8ff); translate: -50% 0; border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%; background: radial-gradient(ellipse at 50% 80%, #eaffff 0%, #7fd8ff 40%, #3a7fe0 72%, transparent 78%); opacity: .95; animation: efb-flick 1.1s ease-in-out infinite alternate; }
 .efb-ghost__nm { margin-top: 2px; font-size: 10px; font-weight: 800; color: #cdeeff; opacity: .9; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
@@ -144,6 +144,14 @@ const CSS = `
 .efb-res__stars .ef-star.is-on { opacity: 1; filter: none; animation: ef-pop .6s var(--ef-ease-bounce) both; }
 .efb-res__stars .ef-star:nth-child(2) { margin-top: -10px; animation-delay: .25s !important; } .efb-res__stars .ef-star:nth-child(3) { animation-delay: .5s !important; }
 .efb-res ul { list-style: none; margin: 0; padding: 0; font-size: 12px; text-align: left; display: inline-block; align-self: center; }
+@media (orientation: landscape) {
+  .ef-modal:has(.efb-res) { max-width: min(720px, 94vw); padding: 12px 18px 12px; }
+  .efb-res { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); grid-auto-flow: row; column-gap: 20px; row-gap: 6px; align-items: center; text-align: center; }
+  .efb-res > .efb-res__stars { grid-column: 1; } .efb-res__stars .ef-star { width: 36px; height: 36px; }
+  .efb-res > .ef-caption, .efb-res > ul { grid-column: 1; }
+  .efb-res > div:nth-of-type(3) { grid-column: 2; grid-row: 1 / span 3; }
+  .efb-res > div:nth-of-type(4) { grid-column: 1 / -1; } .efb-res > .ef-modal__actions { grid-column: 1 / -1; grid-row: auto; margin-top: 4px; }
+}
 .efb-res li.is-met { color: var(--ef-ok); } .efb-res li.is-miss { color: var(--ef-text-faint); }
 @keyframes efb-banner { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.7); } 15%, 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -80%) scale(1); } }
 @keyframes efb-wave { 0% { opacity: 0; transform: scale(1.6); } 20%, 70% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.95); } }
@@ -266,8 +274,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
   // Formations in stage percent (feet position). Players on the left, enemies mirrored on the right; front column nearer the centre.
   const SLOTS: Record<number, [number, number][]> = {
-    1: [[36, 74]], 2: [[36, 66], [36, 80]], 3: [[37, 66], [37, 80], [23, 73]],
-    4: [[39, 66], [39, 80], [23, 58], [23, 73]], 5: [[39, 64], [39, 78], [23, 57], [23, 69], [23, 82]],
+    1: [[36, 74]], 2: [[40, 65], [32, 80]], 3: [[41, 64], [33, 80], [20, 72]],
+    4: [[42, 64], [33, 80], [24, 57], [14, 72]], 5: [[43, 62], [35, 77], [27, 55], [19, 68], [11, 81]],
   };
   const slotFor = (i: number, n: number): [number, number] => (SLOTS[Math.min(5, Math.max(1, n))] ?? SLOTS[5]!)[i % 5]!;
   function placeUnit(v: UV, x: number, y: number, sc: number, delay: number): void {
