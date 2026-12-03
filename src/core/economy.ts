@@ -2,7 +2,7 @@
 // Local implementation runs in-app; the same interface later calls the Worker, which re-runs the pure engine with `txn.seed` and compares `txn.result`.
 import type { PlayerSave, Reward, Stage, Quest } from './types';
 
-export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'admin' | 'starter' | 'sweep';
+export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'admin' | 'starter' | 'sweep';
 export interface EconomyTxn {
   id: string;            // `${accountId}:${nonce}`
   kind: TxnKind; at: number; nonce: number; seed: number;
@@ -30,7 +30,11 @@ export interface EconomyService {
   /** Spends energy for a stage attempt (kind 'energy'); throws EconomyError('chapter_locked'|'not_enough_energy'). Call before battle. */
   startStage(save: PlayerSave, stage: Stage): TxnResult;
   /** Ember Pass daily reward (free; needs active pass). */
-  claimPassDaily(save: PlayerSave): TxnResult;
+  claimPassDaily(save: PlayerSave, sku?: string): TxnResult;
+  /** Gems -> energy. `full` price rises with each full refill today; `small` is flat. Throws EconomyError('insufficient_diamonds'). */
+  buyEnergy(save: PlayerSave, pack: 'full' | 'small'): TxnResult;
+  /** Free noon/evening energy window (local time via tzOffsetMin). Throws EconomyError('not_ready'). Placeholder for a future rewarded-ad refill: same txn shape, kind 'energy_free'. */
+  claimFreeEnergy(save: PlayerSave, tzOffsetMin: number): TxnResult;
   /** ADMIN ONLY (caller must have passed requireAdmin; server checks role). Absolute set; logged as kind 'admin'. */
   adminSetCurrencies(save: PlayerSave, v: { gold?: number; diamonds?: number }, reason: string): TxnResult;
   /** ADMIN ONLY escape hatch for non-reward state edits (hero level, progress, energy...). Logged; NOT replayable. */

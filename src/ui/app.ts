@@ -5,7 +5,8 @@ import type { Session } from '../services/auth';
 import type { SaveService } from '../services/save';
 import type { PurchaseProvider, ReceiptVerifier } from '../services/purchases';
 import type { AuthService } from '../services/auth';
-import { regenEnergy, msToNextEnergy, ENERGY_MAX, syncQuests } from '../engine/rewards';
+import { regenEnergy, msToNextEnergy, energyCap, syncQuests } from '../engine/rewards';
+import { openEnergyRefill } from './screens/shared/energyRefill';
 import { icon, type UiIcon } from '../art/icons';
 import type { Clock } from '../core/clock';
 import type { EconomyService } from '../core/economy';
@@ -97,11 +98,12 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   topbar.innerHTML =
     `<div class="ef-currency" data-cur="gold" title="Gold"><span class="ef-currency__icon">${icon('gold', 26)}</span><span class="ef-currency__value" data-v="gold"></span><button class="ef-currency__plus" data-go="shop" aria-label="Get gold">+</button></div>` +
     `<div class="ef-currency ef-currency--gem" data-cur="gem" title="Diamonds"><span class="ef-currency__icon">${icon('gem', 26)}</span><span class="ef-currency__value" data-v="gem"></span><button class="ef-currency__plus" data-go="shop" aria-label="Get diamonds">+</button></div>` +
-    `<div class="ef-currency ef-currency--energy" data-cur="energy" title="Energy"><span class="ef-currency__icon">${icon('energy', 26)}</span><span class="ef-currency__value" data-v="energy"></span><span class="ef-currency__sub" data-v="regen"></span></div>` +
+    `<div class="ef-currency ef-currency--energy" data-cur="energy" title="Energy"><span class="ef-currency__icon">${icon('energy', 26)}</span><span class="ef-currency__value" data-v="energy"></span><span class="ef-currency__sub" data-v="regen"></span><button class="ef-currency__plus" data-refill aria-label="Refill energy">+</button></div>` +
     `<div class="ef-topbar__tools"></div>`;
   const tools = topbar.querySelector<HTMLElement>('.ef-topbar__tools')!;
   const q = <T extends HTMLElement>(sel: string) => topbar.querySelector<T>(sel)!;
   const vGold = q('[data-v=gold]'), vGem = q('[data-v=gem]'), vEnergy = q('[data-v=energy]'), vRegen = q('[data-v=regen]');
+  q('[data-cur=energy]').addEventListener('click', () => openEnergyRefill(ctx));
   topbar.querySelectorAll<HTMLElement>('[data-go]').forEach((b) => b.addEventListener('click', () => ctx.navigate(b.dataset.go as Route)));
 
   const toolBtn = (ic: UiIcon, label: string, r: Route, cls = '') => {
@@ -117,11 +119,13 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
 
   let lastCur = '';
   function renderTopbar(): void {
-    const e = regenEnergy(save.energy, now());
+    const cap = energyCap(save);
+    const e = regenEnergy(save.energy, now(), cap);
     vGold.textContent = fmtCompact(save.currencies.gold);
     vGem.textContent = fmtCompact(save.currencies.diamonds);
-    vEnergy.textContent = `${opts.adminState.infiniteEnergy && session.role === 'admin' ? '∞' : e.value}/${ENERGY_MAX}`;
-    vRegen.textContent = e.value >= ENERGY_MAX ? '' : fmtCountdown(msToNextEnergy(save.energy, now()));
+    vEnergy.textContent = `${opts.adminState.infiniteEnergy && session.role === 'admin' ? '∞' : e.value}/${cap}`;
+    vEnergy.classList.toggle('is-over', e.value > cap);
+    vRegen.textContent = e.value >= cap ? '' : fmtCountdown(msToNextEnergy(save.energy, now(), cap));
     const sig = `${save.currencies.gold}|${save.currencies.diamonds}`;
     if (sig !== lastCur) {
       if (lastCur) for (const el of [vGold, vGem]) { el.classList.remove('ef-pop-in'); void el.offsetWidth; el.classList.add('ef-pop-in'); }

@@ -11,9 +11,9 @@ import type { ContentPack } from '../core/content';
 import { CONFIG } from '../core/config';
 import { FakeClock, type Clock } from '../core/clock';
 import { mulberry32, txnSeed, type Rng } from '../core/rng';
-import { ITEM, addCounter, ascendHero, applyReward, claimQuest, completeStage, levelUpHero, performSummon, startStage, starUpHero } from '../engine/rewards';
+import { ITEM, addCounter, addEnergy, buyEnergyRefill, claimFreeEnergy, ascendHero, applyReward, claimQuest, completeStage, levelUpHero, performSummon, startStage, starUpHero } from '../engine/rewards';
 import type { BattleResult } from '../engine/types';
-import { StoreError, cooldownRemaining, emberPassActive, findItem, owns, type Grants, type Receipt, type ShopItem } from './catalog';
+import { StoreError, cooldownRemaining, findItem, owns, passActive, type FullGrants, type Receipt, type ShopItem } from './catalog';
 
 export const LEDGER_CAP = 50;
 export const MAX_SWEEP = 20;
@@ -67,7 +67,23 @@ export class LocalEconomyService implements EconomyService {
     return this.commit(save, 'energy', { stageId: stage.id }, (s, _r, now) => {
       const r = startStage(s, stage, now);
       if (!r.ok) throw new EconomyError(r.reason);
-      return { save: r.save, result: { energy: r.save.energy } };
+      return { save: r.save, result: { energy: r.save.energy, levelUp: r.levelUp ?? null } };
+    });
+  }
+
+  buyEnergy(save: PlayerSave, pack: 'full' | 'small'): TxnResult {
+    return this.commit(save, 'energy_refill', { pack }, (s, _r, now) => {
+      const r = buyEnergyRefill(s, pack, now);
+      if (!r.ok) throw new EconomyError(r.reason, 'Not enough diamonds.');
+      return { save: r.save, result: { pack, price: r.price, gained: r.gained } };
+    });
+  }
+
+  claimFreeEnergy(save: PlayerSave, tzOffsetMin: number): TxnResult {
+    return this.commit(save, 'energy_free', { tzOffsetMin }, (s, _r, now) => {
+      const r = claimFreeEnergy(s, now, tzOffsetMin);
+      if (!r.ok) throw new EconomyError(r.reason, 'The next free refill is not ready yet.');
+      return { save: r.save, result: { gained: r.gained } };
     });
   }
 
@@ -149,18 +165,18 @@ export class LocalEconomyService implements EconomyService {
   /** Shared eligibility + grant logic for every catalog item. Throws StoreError. */
   private shop(save: PlayerSave, item: ShopItem, receiptId: string, kind: TxnKind, input: unknown): TxnResult {
     if (save.purchases.some((p) => p.id === receiptId)) {
-      this.lastReceipt = { id: receiptId, sku: item.sku, at: this.deps.clock.now(), grants: { gold: 0, diamonds: 0, scrollStandard: 0, scrollPremium: 0 }, duplicate: true, costDiamonds: 0 };
+      this.lastReceipt = { id: receiptId, sku: item.sku, at: this.deps.clock.now(), grants: { gold: 0, diamonds: 0, scrollStandard: 0, scrollPremium: 0, energy: 0 }, duplicate: true, costDiamonds: 0 };
       return this.noop(save, kind, { duplicate: true, receiptId });
     }
-    return this.commit(save, kind, input, (s, _r, now) => {
+    return this.commit(save, kind, input, (s, rng, now) => {
       const sku = item.sku;
       if (item.oneTime && owns(s, sku)) throw new StoreError('already_owned', `${item.name} can only be bought once.`);
       const wait = cooldownRemaining(s, sku, now);
       if (wait > 0) throw new StoreError('cooldown', `${item.name} is on cooldown.`, wait);
-      if (item.kind === 'pass_daily' && !emberPassActive(s, now)) throw new StoreError('pass_inactive', 'Ember Pass is not active.');
+      if (item.kind === 'pass_daily' && !passActive(s, item.passSku ?? 'ember_pass', now)) throw new StoreError('pass_inactive', 'That pass is not active.');
       const cost = item.costDiamonds ?? 0;
       if (s.currencies.diamonds < cost) throw new StoreError('insufficient', 'Not enough diamonds.');
-      const g: Required<Grants> = { gold: 0, diamonds: 0, scrollStandard: 0, scrollPremium: 0, ...item.grants };
+      const g: FullGrants = { gold: 0, diamonds: 0, scrollStandard: 0, scrollPremium: 0, energy: 0, ...item.grants };
       g.diamonds += item.bonusDiamonds ?? 0;
       if (item.firstPurchaseDouble && !owns(s, sku)) g.diamonds += item.grants.diamonds ?? 0;
       let out: PlayerSave = { ...s,
@@ -168,6 +184,8 @@ export class LocalEconomyService implements EconomyService {
         purchases: [...s.purchases, { id: receiptId, at: now }] };
       if (g.scrollStandard) out = addCounter(out, ITEM.scrollStandard, g.scrollStandard);
       if (g.scrollPremium) out = addCounter(out, ITEM.scrollPremium, g.scrollPremium);
+      if (g.energy) out = addEnergy(out, g.energy, now);
+      if (g.heroDefId) out = applyReward(out, { items: [{ kind: 'hero', defId: g.heroDefId }] }, rng, { now, heroRarity: this.heroRarity }).save;
       this.lastReceipt = { id: receiptId, sku, at: now, grants: g, duplicate: false, costDiamonds: cost };
       return { save: out, result: { sku, receiptId, grants: g, costDiamonds: cost } };
     });
@@ -186,8 +204,8 @@ export class LocalEconomyService implements EconomyService {
   claimDailyChest(save: PlayerSave): TxnResult {
     return this.shop(save, this.item('daily_chest', ['daily_chest']), `daily_chest#${this.deps.clock.now()}`, 'daily_chest', { sku: 'daily_chest' });
   }
-  claimPassDaily(save: PlayerSave): TxnResult {
-    return this.shop(save, this.item('ember_pass_daily', ['pass_daily']), `ember_pass_daily#${this.deps.clock.now()}`, 'daily_chest', { sku: 'ember_pass_daily' });
+  claimPassDaily(save: PlayerSave, sku = 'ember_pass_daily'): TxnResult {
+    return this.shop(save, this.item(sku, ['pass_daily']), `${sku}#${this.deps.clock.now()}`, 'daily_chest', { sku });
   }
   grantPurchase(save: PlayerSave, sku: string, receipt: VerifiedReceipt): TxnResult {
     const it = this.item(sku, ['diamond_pack', 'gold_pack', 'pass', 'bundle']);
@@ -235,7 +253,9 @@ function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSa
     case 'summon': return e.summon(before, inp.tier, inp.count, inp.payWith);
     case 'level_up': case 'star_up': case 'ascend': return e.spendOnHero(before, { kind: txn.kind, heroUid: inp.heroUid, levels: inp.levels });
     case 'shop_convert': return e.convertDiamondsToGold(before, inp.packId);
-    case 'daily_chest': return inp.sku === 'ember_pass_daily' ? e.claimPassDaily(before) : e.claimDailyChest(before);
+    case 'daily_chest': return inp.sku === 'daily_chest' ? e.claimDailyChest(before) : e.claimPassDaily(before, inp.sku);
+    case 'energy_refill': return e.buyEnergy(before, inp.pack);
+    case 'energy_free': return e.claimFreeEnergy(before, inp.tzOffsetMin);
     case 'purchase': return e.grantPurchase(before, inp.sku, inp.receipt);
     case 'admin': if (inp.op === 'grant') return e.adminGrant(before, inp.reward, inp.reason); if (inp.op === 'setCurrencies') return e.adminSetCurrencies(before, inp.v, inp.reason);
       throw new EconomyError('not_replayable');

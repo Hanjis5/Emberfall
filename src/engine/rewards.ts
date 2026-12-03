@@ -18,8 +18,22 @@ export const ITEM = {
   scrollStandard: 'item:summon_scroll_standard', scrollPremium: 'item:summon_scroll_premium',
   shards: 'item:shards', heroXp: 'item:hero_xp',
 } as const;
-export const ENERGY_MAX = 120;
-export const ENERGY_REGEN_MS = 4 * 60 * 1000;
+export const ENERGY_BASE_CAP = 100;
+export const ENERGY_CAP_MAX = 160;
+export const ENERGY_REGEN_MS = 3 * 60 * 1000;
+export const ENERGY_PER_LEVEL_UP = 20;
+export const ACCOUNT_MAX_LEVEL = 60;
+const ACCOUNT_XP_STEP = 30;
+export const REFILL_FULL_ENERGY = 100;
+export const REFILL_SMALL_ENERGY = 30;
+export const REFILL_SMALL_PRICE = 20;
+/** Gem price of the Nth full refill of the day (0-based); the last entry repeats. */
+export const REFILL_FULL_PRICES = [50, 75, 100, 150, 200, 300];
+/** Free refill windows, local clock hours. */
+export const FREE_REFILL_HOURS = [12, 18];
+export const FREE_REFILL_ENERGY = 60;
+export const ENERGY_REFILLS_KEY = 'daily:energy_refills';
+export const FREE_SLOT_KEY = 'energy:free_slot';
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const GEAR_SETS = ['ember_forged', 'tidal_veil', 'wild_thorn', 'hollow_mask', 'dawn_vow'] as const;
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'helm', 'chest', 'boots', 'ring', 'amulet'];
@@ -90,6 +104,7 @@ export function applyReward(save: PlayerSave, reward: Reward, rng: () => number,
     switch (it.kind) {
       case 'gold': s = { ...s, currencies: { ...s.currencies, gold: s.currencies.gold + clampI(it.amount) } }; grants.push({ item: it }); break;
       case 'diamonds': s = { ...s, currencies: { ...s.currencies, diamonds: s.currencies.diamonds + clampI(it.amount) } }; grants.push({ item: it }); break;
+      case 'energy': s = addEnergy(s, it.amount, opts.now ?? s.lastSeen); grants.push({ item: it }); break;
       case 'hero_xp': s = addCounter(s, ITEM.heroXp, clampI(it.amount)); grants.push({ item: it }); break;
       case 'shards': s = addCounter(s, ITEM.shards, clampI(it.amount)); grants.push({ item: it }); break;
       case 'summon_scroll':
@@ -121,22 +136,74 @@ export function newHeroInstance(defId: string, uidStr: string, now: number): Her
 
 // ---------- energy ----------
 export type Energy = { value: number; updatedAt: number };
-export function regenEnergy(energy: Energy, now: number): Energy {
-  if (energy.value >= ENERGY_MAX) return { value: energy.value, updatedAt: now };
+
+/** Account level comes from lifetime energy spent (counter `energy_spent`), so it needs no extra save field. */
+export function accountLevel(save: PlayerSave): { level: number; spent: number; nextAt: number | null } {
+  const spent = getCounter(save, 'energy_spent');
+  const at = (l: number) => (ACCOUNT_XP_STEP * (l - 1) * l) / 2;
+  let level = 1;
+  while (level < ACCOUNT_MAX_LEVEL && spent >= at(level + 1)) level++;
+  return { level, spent, nextAt: level >= ACCOUNT_MAX_LEVEL ? null : at(level + 1) };
+}
+export const energyCapForLevel = (level: number) => Math.min(ENERGY_CAP_MAX, ENERGY_BASE_CAP + level - 1);
+export const energyCap = (save: PlayerSave) => energyCapForLevel(accountLevel(save).level);
+
+/** Free regen only runs below the cap; amounts above the cap (from refills/rewards) are kept and never decay. */
+export function regenEnergy(energy: Energy, now: number, cap: number = ENERGY_BASE_CAP): Energy {
+  if (energy.value >= cap) return { value: energy.value, updatedAt: now };
   if (now <= energy.updatedAt) return energy;
   const ticks = Math.floor((now - energy.updatedAt) / ENERGY_REGEN_MS);
-  const value = Math.min(ENERGY_MAX, energy.value + ticks);
-  return { value, updatedAt: value >= ENERGY_MAX ? now : energy.updatedAt + ticks * ENERGY_REGEN_MS };
+  const value = Math.min(cap, energy.value + ticks);
+  return { value, updatedAt: value >= cap ? now : energy.updatedAt + ticks * ENERGY_REGEN_MS };
 }
-export function spendEnergy(energy: Energy, cost: number, now: number): { ok: boolean; energy: Energy } {
-  const e = regenEnergy(energy, now);
+export function spendEnergy(energy: Energy, cost: number, now: number, cap: number = ENERGY_BASE_CAP): { ok: boolean; energy: Energy } {
+  const e = regenEnergy(energy, now, cap);
   if (e.value < cost) return { ok: false, energy: e };
-  // spending from full starts the regen clock now
-  return { ok: true, energy: { value: e.value - cost, updatedAt: energy.value >= ENERGY_MAX || e.value >= ENERGY_MAX ? now : e.updatedAt } };
+  return { ok: true, energy: { value: e.value - cost, updatedAt: e.value >= cap ? now : e.updatedAt } };
 }
-export function msToNextEnergy(energy: Energy, now: number): number {
-  const e = regenEnergy(energy, now);
-  return e.value >= ENERGY_MAX ? 0 : ENERGY_REGEN_MS - (now - e.updatedAt);
+export function msToNextEnergy(energy: Energy, now: number, cap: number = ENERGY_BASE_CAP): number {
+  const e = regenEnergy(energy, now, cap);
+  return e.value >= cap ? 0 : ENERGY_REGEN_MS - (now - e.updatedAt);
+}
+/** Adds energy (may exceed the cap). */
+export function addEnergy(save: PlayerSave, amount: number, now: number): PlayerSave {
+  const cap = energyCap(save);
+  const e = regenEnergy(save.energy, now, cap);
+  const value = e.value + Math.max(0, Math.trunc(amount));
+  return { ...save, energy: { value, updatedAt: value >= cap ? now : e.updatedAt } };
+}
+
+export const fullRefillPrice = (refillsToday: number) => REFILL_FULL_PRICES[Math.min(Math.max(0, refillsToday), REFILL_FULL_PRICES.length - 1)]!;
+/** Buys energy with diamonds. `full` price rises with each full refill since the last daily reset; `small` is flat. */
+export function buyEnergyRefill(save: PlayerSave, pack: 'full' | 'small', now: number): (Ok & { price: number; gained: number }) | Fail {
+  const s0 = dailyReset(save, now);
+  const price = pack === 'full' ? fullRefillPrice(getCounter(s0, ENERGY_REFILLS_KEY)) : REFILL_SMALL_PRICE;
+  if (s0.currencies.diamonds < price) return { ok: false, reason: 'insufficient_diamonds', save };
+  const gained = pack === 'full' ? REFILL_FULL_ENERGY : REFILL_SMALL_ENERGY;
+  let s: PlayerSave = { ...s0, currencies: { ...s0.currencies, diamonds: s0.currencies.diamonds - price } };
+  if (pack === 'full') s = addCounter(s, ENERGY_REFILLS_KEY, 1);
+  return { ok: true, save: addEnergy(s, gained, now), price, gained };
+}
+
+const clampTz = (tz: number) => Math.max(-840, Math.min(840, Math.trunc(tz) || 0));
+const freeSlotAt = (now: number, tz: number): { slot: number; open: boolean; day: number } => {
+  const local = now + clampTz(tz) * 60000;
+  const day = Math.floor(local / DAY_MS), hour = (local - day * DAY_MS) / 3600000;
+  const idx = FREE_REFILL_HOURS.filter(h => hour >= h).length - 1;
+  return { slot: day * FREE_REFILL_HOURS.length + idx, open: idx >= 0, day };
+};
+/** Milliseconds until the next free refill can be claimed (0 = claim now). A missed window does not stack. */
+export function msToFreeRefill(save: PlayerSave, now: number, tz = 0): number {
+  const last = getCounter(save, FREE_SLOT_KEY);
+  const cur = freeSlotAt(now, tz);
+  if (cur.open && cur.slot > last) return 0;
+  const n = FREE_REFILL_HOURS.length, next = Math.max(last + 1, cur.day * n);
+  return Math.max(0, Math.floor(next / n) * DAY_MS + FREE_REFILL_HOURS[next % n]! * 3600000 - clampTz(tz) * 60000 - now);
+}
+export function claimFreeEnergy(save: PlayerSave, now: number, tz = 0): (Ok & { gained: number }) | Fail {
+  if (msToFreeRefill(save, now, tz) > 0) return { ok: false, reason: 'not_ready', save };
+  const s = { ...save, quests: { ...save.quests, counters: { ...save.quests.counters, [FREE_SLOT_KEY]: freeSlotAt(now, tz).slot } } };
+  return { ok: true, save: addEnergy(s, FREE_REFILL_ENERGY, now), gained: FREE_REFILL_ENERGY };
 }
 
 // ---------- hero progression ----------
@@ -249,11 +316,15 @@ export function performSummon(save: PlayerSave, tier: SummonTier, count: number,
 // ---------- stages / quests ----------
 export const stageXp = (stage: Stage) => stage.energy * 25;
 
-export function startStage(save: PlayerSave, stage: Stage, now: number): Ok | Fail {
+export function startStage(save: PlayerSave, stage: Stage, now: number): (Ok & { levelUp?: { from: number; to: number } }) | Fail {
   if (stage.chapter > save.progress.chapterUnlocked) return { ok: false, reason: 'chapter_locked', save };
-  const r = spendEnergy(save.energy, stage.energy, now);
+  const r = spendEnergy(save.energy, stage.energy, now, energyCap(save));
   if (!r.ok) return { ok: false, reason: 'not_enough_energy', save: { ...save, energy: r.energy } };
-  return { ok: true, save: addMetric({ ...save, energy: r.energy }, 'energy_spent', stage.energy) };
+  const from = accountLevel(save).level;
+  let s = addMetric({ ...save, energy: r.energy }, 'energy_spent', stage.energy);
+  const to = accountLevel(s).level;
+  if (to > from) s = addEnergy(s, ENERGY_PER_LEVEL_UP * (to - from), now);
+  return to > from ? { ok: true, save: s, levelUp: { from, to } } : { ok: true, save: s };
 }
 
 export interface CompleteCtx { now?: number; chapter?: Chapter; isFinalStage?: boolean; heroRarity?: ApplyOpts['heroRarity'] }
@@ -314,7 +385,7 @@ export function newSave(accountId: string, displayName: string, now: number, sta
   const heroes = starterHeroDefIds.map((defId, i) => newHeroInstance(defId, `h_start${i + 1}`, now));
   return {
     version: 2, accountId, displayName, createdAt: now, lastSeen: now,
-    currencies: { gold: 5000, diamonds: 600 }, energy: { value: ENERGY_MAX, updatedAt: now },
+    currencies: { gold: 5000, diamonds: 600 }, energy: { value: ENERGY_BASE_CAP, updatedAt: now },
     heroes, gear: [], squad: heroes.slice(0, 4).map(h => h.uid),
     progress: { clearedStages: {}, chapterUnlocked: 1 },
     quests: { completed: [], claimed: [], counters: { [ITEM.scrollPremium]: 2, [ITEM.scrollStandard]: 3, [ITEM.shards]: 0, [ITEM.heroXp]: 1000 }, dailyResetAt: startOfUtcDay(now) },

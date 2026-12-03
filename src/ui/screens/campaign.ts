@@ -3,7 +3,8 @@ import type { Chapter, EnemyDef, PlayerSave, Stage } from '../../core/types';
 import { thumbUrl } from '../../art/sprites';
 const thumbImg = (side: 'player' | 'enemy', id: string): string => `<img src="${thumbUrl(side, id)}" alt="" draggable="false" decoding="async">`;
 import { icon } from '../../art/icons';
-import { regenEnergy, stageXp } from '../../engine/rewards';
+import { accountLevel, energyCap, regenEnergy, stageXp } from '../../engine/rewards';
+import { openEnergyRefill } from './shared/energyRefill';
 import { chapterIntros, chapterOutros } from '../../data/story/dialogue';
 import type { AppContext, Screen, ScreenFactory } from '../context';
 import {
@@ -120,7 +121,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
   let dlg: ReturnType<typeof showDialogue> | null = null;
 
   const save = (): PlayerSave => ctx.getSave();
-  const energyNow = () => regenEnergy(save().energy, ctx.now()).value;
+  const energyNow = () => regenEnergy(save().energy, ctx.now(), energyCap(save())).value;
   const closeSheet = () => { sheet?.close(); sheet = null; };
 
   // ---------- map ----------
@@ -273,21 +274,21 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
     acts.appendChild(fight);
     const sweeps: [number, string][] = [[1, 'Sweep x1'], [5, 'Sweep x5']];
     for (const [n, label] of sweeps) {
-      const b = btn(label, 'ef-btn--secondary', () => doSweep(st, c, n));
-      if (stars < 3 || !canPay(n)) b.setAttribute('disabled', '');
+      const b = btn(label, 'ef-btn--secondary', () => (canPay(n) ? doSweep(st, c, n) : openEnergyRefill(ctx, { reason: 'Not enough energy to sweep.', onDone: () => { closeSheet(); renderChapter(c); } })));
+      if (stars < 3) b.setAttribute('disabled', '');
       acts.appendChild(b);
     }
     const right = body.querySelector('.efc-col--r') as HTMLElement;
     right.appendChild(acts);
     if (stars < 3) right.appendChild(h('div', 'efc-note', 'Earn 3 stars (no hero falls) to unlock instant sweeping.'));
-    else if (!canPay(1)) right.appendChild(h('div', 'efc-note', 'Not enough energy to sweep.'));
+    else if (!canPay(1)) right.appendChild(h('div', 'efc-note', 'Not enough energy. Tap Sweep to refill.'));
     sheet = ctx.modal(body, { title: elite ? st.name : `${c.id}-${st.index} ${st.name}`, dismissable: true });
   }
 
   async function startFight(st: Stage, c: Chapter): Promise<void> {
     const s = save();
     if (!buildSquad(s, content).members.length) { ctx.toast('Your squad is empty. Pick heroes first.', 'bad'); return; }
-    if (!ctx.adminState.infiniteEnergy && energyNow() < st.energy) { ctx.toast('Not enough energy. Energy refills over time, or visit the Shop.', 'bad'); return; }
+    if (!ctx.adminState.infiniteEnergy && energyNow() < st.energy) { openEnergyRefill(ctx, { reason: `This stage needs ${st.energy} energy.` }); return; }
     closeSheet();
     if (st.story?.length && !stageCleared(s, st.id)) {
       dlg = showDialogue(st.story, { title: st.name });
@@ -296,7 +297,12 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
     }
     let ok = true;
     if (!ctx.adminState.infiniteEnergy) {
-      try { const t = ctx.economy.startStage(save(), st); ctx.update(() => t.save); } catch { ok = false; }
+      try {
+        const before = accountLevel(save()).level;
+        const t = ctx.economy.startStage(save(), st); ctx.update(() => t.save);
+        const after = accountLevel(t.save).level;
+        if (after > before) ctx.toast(`Account level ${after}! Energy cap up, +${20 * (after - before)} energy`, 'good');
+      } catch { ok = false; }
     }
     if (!ok) { ctx.toast('Not enough energy.', 'bad'); renderChapter(c); return; }
     ctx.navigate('battle', { stageId: st.id, paid: '1', chapter: String(c.id) });

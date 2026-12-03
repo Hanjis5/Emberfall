@@ -12,7 +12,9 @@ export const SCROLL_PREMIUM_KEY = 'item:summon_scroll_premium';
 export const DAY_MS = 24 * 3600 * 1000;
 export const EMBER_PASS_DAYS = 30;
 
-export interface Grants { gold?: number; diamonds?: number; scrollStandard?: number; scrollPremium?: number; }
+export interface Grants { gold?: number; diamonds?: number; scrollStandard?: number; scrollPremium?: number; energy?: number; /** HeroDef id granted once (duplicate converts to shards). */ heroDefId?: string; }
+/** Grants after defaults are applied. */
+export type FullGrants = Required<Omit<Grants, 'heroDefId'>> & Pick<Grants, 'heroDefId'>;
 
 export type ShopKind = 'gold_pack' | 'diamond_pack' | 'pass' | 'pass_daily' | 'bundle' | 'daily_chest' | 'convert';
 
@@ -35,6 +37,8 @@ export interface ShopItem {
   cooldownMs?: number;
   /** Pass days of validity. */
   durationDays?: number;
+  /** For 'pass_daily' items: the pass SKU that must be active. */
+  passSku?: string;
 }
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
@@ -53,7 +57,6 @@ export const shopCatalog: ShopItem[] = [
   dia('diamonds_1200', 'Satchel of Embers', 9.99, 1200, 150),
   dia('diamonds_2500', 'Chest of Embers', 19.99, 2500, 400),
   dia('diamonds_6500', 'Hoard of Embers', 49.99, 6500, 1300),
-  dia('diamonds_14000', 'Dragon Hoard', 99.99, 14000, 3500),
   // Gold packs (real money)
   money('gold_20k', 'gold_pack', 'Purse of Gold', '20,000 gold.', 1.99, { gold: 20_000 }),
   money('gold_120k', 'gold_pack', 'Strongbox of Gold', '120,000 gold.', 9.99, { gold: 120_000 }),
@@ -62,13 +65,18 @@ export const shopCatalog: ShopItem[] = [
   money('ember_pass', 'pass', 'Ember Pass', `Monthly: 500 diamonds now, plus 100 diamonds and 10,000 gold daily for ${EMBER_PASS_DAYS} days.`,
     4.99, { diamonds: 500 }, { durationDays: EMBER_PASS_DAYS }),
   { sku: 'ember_pass_daily', kind: 'pass_daily', name: 'Ember Pass Daily Reward', desc: 'Claim once per day while the pass is active.',
-    grants: { diamonds: 100, gold: 10_000 }, cooldownMs: DAY_MS },
-  // Starter bundle (one-time)
-  money('starter_bundle', 'bundle', 'Lantern-Bearer Starter Bundle', '300 diamonds, 50,000 gold, 5 premium and 10 standard scrolls. One time only.',
-    2.99, { diamonds: 300, gold: 50_000, scrollPremium: 5, scrollStandard: 10 }, { oneTime: true }),
+    grants: { diamonds: 100, gold: 10_000 }, cooldownMs: DAY_MS, passSku: 'ember_pass' },
+  // Energy Pass (monthly): small upfront energy, then energy + diamonds every day
+  money('energy_pass', 'pass', 'Energy Pass', `Monthly: 100 energy now, plus 60 energy and 50 diamonds daily for ${EMBER_PASS_DAYS} days.`,
+    4.99, { energy: 100 }, { durationDays: EMBER_PASS_DAYS }),
+  { sku: 'energy_pass_daily', kind: 'pass_daily', name: 'Energy Pass Daily Reward', desc: 'Claim once per day while the pass is active.',
+    grants: { energy: 60, diamonds: 50 }, cooldownMs: DAY_MS, passSku: 'energy_pass' },
+  // Starter pack (one-time)
+  money('starter_bundle', 'bundle', 'Lantern-Bearer Starter Pack', '300 diamonds, 120 energy, 50,000 gold, 5 premium and 10 standard scrolls, and a Rare hero (Zosia Vantblaze). One time only.',
+    4.99, { diamonds: 300, energy: 120, gold: 50_000, scrollPremium: 5, scrollStandard: 10, heroDefId: 'ct_zosia_vantblaze' }, { oneTime: true }),
   // Daily free chest
-  { sku: 'daily_chest', kind: 'daily_chest', name: 'Daily Hearth Chest', desc: '5,000 gold and 10 diamonds, free every 24 hours.',
-    grants: { gold: 5_000, diamonds: 10 }, cooldownMs: DAY_MS },
+  { sku: 'daily_chest', kind: 'daily_chest', name: 'Daily Hearth Chest', desc: '5,000 gold, 10 diamonds and 20 energy, free every 24 hours.',
+    grants: { gold: 5_000, diamonds: 10, energy: 20 }, cooldownMs: DAY_MS },
   // Diamonds -> gold
   conv('convert_50', 50, 10_000),
   conv('convert_250', 250, 55_000),
@@ -86,7 +94,7 @@ export class StoreError extends Error {
 }
 
 export interface Receipt {
-  id: string; sku: string; at: number; grants: Required<Grants>;
+  id: string; sku: string; at: number; grants: FullGrants;
   /** True when this receipt id was already applied; save is returned unchanged. */
   duplicate: boolean; costDiamonds: number;
 }
@@ -98,10 +106,12 @@ const lastPurchaseAt = (save: PlayerSave, sku: string): number | null => {
 };
 export const owns = (save: PlayerSave, sku: string) => lastPurchaseAt(save, sku) !== null;
 
-export function emberPassActive(save: PlayerSave, now: number): boolean {
-  const at = lastPurchaseAt(save, 'ember_pass');
+export function passActive(save: PlayerSave, passSku: string, now: number): boolean {
+  const at = lastPurchaseAt(save, passSku);
   return at !== null && now < at + EMBER_PASS_DAYS * DAY_MS;
 }
+export const emberPassActive = (save: PlayerSave, now: number): boolean => passActive(save, 'ember_pass', now);
+export const energyPassActive = (save: PlayerSave, now: number): boolean => passActive(save, 'energy_pass', now);
 
 /** Milliseconds until a cooldown item is claimable again (0 = ready). */
 export function cooldownRemaining(save: PlayerSave, sku: string, now: number): number {

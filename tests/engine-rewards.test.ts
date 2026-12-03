@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENERGY_MAX, ENERGY_REGEN_MS, ITEM, applyReward, ascendHero, claimQuest, completeStage, dailyReset, equip, getCounter, grantXpToSquad,
+import { ENERGY_BASE_CAP, ENERGY_REGEN_MS, ITEM, applyReward, ascendHero, claimQuest, completeStage, dailyReset, equip, getCounter, grantXpToSquad,
   levelUpHero, newSave, performSummon, regenEnergy, rollGear, spendEnergy, startOfUtcDay, starUpHero, startStage, syncQuests, unequip, DAY_MS } from '../src/engine/rewards';
 import { computeStats } from '../src/engine/stats';
 import type { Quest, Stage } from '../src/core/types';
@@ -17,7 +17,7 @@ describe('newSave', () => {
   it('generous start', () => {
     const s = save();
     expect(s.currencies).toEqual({ gold: 5000, diamonds: 600 });
-    expect(s.energy.value).toBe(120); expect(s.squad).toHaveLength(4); expect(s.heroes).toHaveLength(5);
+    expect(s.energy.value).toBe(100); expect(s.squad).toHaveLength(4); expect(s.heroes).toHaveLength(5);
     expect(getCounter(s, ITEM.scrollPremium)).toBe(2);
   });
 });
@@ -64,21 +64,21 @@ describe('gear', () => {
 });
 
 describe('energy', () => {
-  it('regens 1 per 4 minutes, max 120', () => {
+  it('regens 1 per 3 minutes, capped', () => {
     expect(regenEnergy({ value: 10, updatedAt: 0 }, 3 * ENERGY_REGEN_MS + 1000)).toEqual({ value: 13, updatedAt: 3 * ENERGY_REGEN_MS });
-    expect(regenEnergy({ value: 10, updatedAt: 0 }, 1000 * ENERGY_REGEN_MS).value).toBe(ENERGY_MAX);
+    expect(regenEnergy({ value: 10, updatedAt: 0 }, 1000 * ENERGY_REGEN_MS).value).toBe(ENERGY_BASE_CAP);
     expect(regenEnergy({ value: 10, updatedAt: 0 }, ENERGY_REGEN_MS - 1).value).toBe(10);
   });
   it('spend', () => {
     expect(spendEnergy({ value: 5, updatedAt: 0 }, 6, 0).ok).toBe(false);
-    const r = spendEnergy({ value: 120, updatedAt: 0 }, 20, 5000);
-    expect(r.ok).toBe(true); expect(r.energy).toEqual({ value: 100, updatedAt: 5000 });
+    const r = spendEnergy({ value: 100, updatedAt: 0 }, 20, 5000);
+    expect(r.ok).toBe(true); expect(r.energy).toEqual({ value: 80, updatedAt: 5000 });
     const r2 = spendEnergy({ value: 5, updatedAt: 0 }, 6, ENERGY_REGEN_MS);
     expect(r2.ok).toBe(true); expect(r2.energy.value).toBe(0);
   });
   it('startStage spends and counts', () => {
     const r = startStage(save(), stage, T0);
-    expect(r.ok && r.save.energy.value).toBe(114); expect(getCounter(r.save, 'energy_spent')).toBe(6);
+    expect(r.ok && r.save.energy.value).toBe(94); expect(getCounter(r.save, 'energy_spent')).toBe(6);
     expect(startStage({ ...save(), energy: { value: 1, updatedAt: T0 } }, stage, T0).ok).toBe(false);
   });
 });

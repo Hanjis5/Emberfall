@@ -240,3 +240,5 @@ body { overflow: hidden; }
   .ef-intro__moth svg { height: clamp(60px, 22vh, 120px); width: auto; }
   .ef-intro__bubble { padding: 12px; }
 }
+.ef-currency--energy .ef-currency__value.is-over { color: #9bf0b0; }
+.ef-currency--energy { cursor: pointer; }

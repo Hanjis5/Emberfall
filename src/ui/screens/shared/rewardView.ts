@@ -22,6 +22,7 @@ export function visualOf(it: RewardItem, size = 22): Visual {
   switch (it.kind) {
     case 'gold': return { iconHTML: icon('gold', size), label: fmt(it.amount), sub: 'Gold' };
     case 'diamonds': return { iconHTML: icon('gem', size), label: fmt(it.amount), sub: 'Diamonds' };
+    case 'energy': return { iconHTML: icon('energy', size), label: fmt(it.amount), sub: 'Energy' };
     case 'hero_xp': return { iconHTML: xpIcon(size), label: fmt(it.amount), sub: 'Hero XP' };
     case 'shards': return { iconHTML: shardIcon(size), label: fmt(it.amount), sub: 'Shards' };
     case 'summon_scroll': return { iconHTML: scrollIcon(it.tier, size), label: `${fmt(it.amount)}`, sub: it.tier === 'premium' ? 'Premium Scroll' : 'Standard Scroll' };

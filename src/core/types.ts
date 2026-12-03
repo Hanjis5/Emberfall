@@ -54,7 +54,7 @@ export interface GearItem { uid: string; slot: GearSlot; rarity: Rarity; level: 
 export interface Currencies { gold: number; diamonds: number; }
 export type RewardItem =
   | { kind: 'gold'; amount: number } | { kind: 'diamonds'; amount: number }
-  | { kind: 'hero_xp'; amount: number } | { kind: 'shards'; amount: number }
+  | { kind: 'energy'; amount: number } | { kind: 'hero_xp'; amount: number } | { kind: 'shards'; amount: number }
   | { kind: 'summon_scroll'; tier: 'standard' | 'premium'; amount: number }
   | { kind: 'gear'; slot: GearSlot; rarity: Rarity } | { kind: 'hero'; defId: string };
 export interface Reward { items: RewardItem[]; }
