@@ -49,7 +49,7 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
     const save = ctx.getSave();
     const owned = new Set(save.heroes.map((x) => x.defId));
     const discovered = owned.size;
-    const keepScroll = el.scrollTop;
+    const keepScroll = el.querySelector('.ef-heroes__main')?.scrollTop ?? 0;
     el.innerHTML = '';
 
     const head = h('div', 'ef-panel ef-heroes__head');
@@ -68,7 +68,7 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
       slot.addEventListener('click', () => (d && m ? openDetail(m.uid) : openSquadEditor()));
       strip.append(slot);
     }
-    const edit = button('Edit<br/>squad', 'ef-btn--secondary ef-btn--sm ef-squadstrip__edit', openSquadEditor);
+    const edit = button('Edit squad', 'ef-btn--secondary ef-btn--sm ef-squadstrip__edit', openSquadEditor);
     strip.append(edit);
     el.append(strip);
 
@@ -125,7 +125,10 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
       }
       el.append(grid);
     }
-    el.scrollTop = keepScroll;
+    const side = h('div', 'ef-heroes__side'), main = h('div', 'ef-heroes__main');
+    for (const ch of [...el.children]) (ch.classList.contains('ef-heroes__grid') || ch.classList.contains('ef-empty') ? main : side).append(ch);
+    el.append(side, main);
+    main.scrollTop = keepScroll;
   }
 
   function openUnknown(d: HeroDef): void {

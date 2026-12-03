@@ -201,3 +201,19 @@ body { overflow: hidden; }
 .ef-hearth__actions .ef-btn { font-size: 11.5px; padding: 0 6px; gap: 4px; letter-spacing: 0; }
 .ef-hearth__actions .ef-btn--lg { font-size: 14px; }
 .ef-hearth__streak .ef-flex { flex-direction: column; align-items: flex-start; gap: 2px; }
+
+/* ---------- LANDSCAPE heroes ---------- */
+.ef-heroes { display: grid; grid-template-columns: 276px minmax(0, 1fr); gap: 12px; padding: 8px calc(var(--ef-safe-r) + 10px) 8px 10px; overflow: hidden; }
+.ef-heroes__side { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; padding-right: 2px; }
+.ef-heroes__main { min-height: 0; overflow-y: auto; padding-right: 4px; }
+.ef-heroes__side > * { flex: none; }
+.ef-heroes__head { padding: 6px 10px; }
+.ef-heroes__head .ef-h1 { font-size: 20px; }
+.ef-squadstrip { flex-wrap: wrap; gap: 4px; padding: 6px; justify-content: space-between; }
+.ef-squadstrip__edit { flex: 1 0 100%; min-height: 32px; }
+.ef-squadstrip__edit br { display: none; }
+.ef-squadslot { width: 56px; }
+.ef-filters { grid-template-columns: 1fr 1fr; gap: 4px; }
+.ef-filters .ef-select, .ef-tabs__item, .ef-chip { min-height: 32px; }
+.ef-heroes__grid { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); padding: 4px 0 10px; }
+.ef-pick { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); max-height: 60vh; }
