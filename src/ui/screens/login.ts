@@ -2,7 +2,7 @@
 import type { PlayerSave } from '../../core/types';
 import { AuthError, type Session } from '../../services/auth';
 import { newSave } from '../../engine/rewards';
-import { mulberry32 } from '../../core/rng';
+import { hashSeed, mulberry32 } from '../../core/rng';
 import { chapterIntros } from '../../data/story';
 import { heroCardHTML } from '../../art/frames';
 import type { Services } from '../app';
@@ -26,7 +26,7 @@ export function lanternSceneSVG(): string {
     stars += `<circle cx="${x}" cy="${y}" r="${r}" fill="#ffe9b8" class="ef-twinkle" style="animation-delay:${(i % 9) * 0.37}s"/>`;
   }
   let embers = '';
-  for (let i = 0; i < 9; i++) embers += `<circle cx="${150 + i * 11}" cy="${330 - (i % 3) * 8}" r="${1.6 + (i % 3) * 0.6}" fill="#ffb347" class="ef-ember" style="--dx:${(i - 4) * 9}px;--dy:-${120 + i * 14}px;animation-delay:${i * 0.55}s"/>`;
+  for (let i = 0; i < 9; i++) embers += `<circle cx="${150 + i * 11}" cy="${450 - (i % 3) * 8}" r="${1.6 + (i % 3) * 0.6}" fill="#ffb347" class="ef-ember" style="--dx:${(i - 4) * 9}px;--dy:-${120 + i * 14}px;animation-delay:${i * 0.55}s"/>`;
   return `<svg class="ef-scene" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
   <defs>
     <radialGradient id="lg-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd27a" stop-opacity=".95"/><stop offset=".35" stop-color="#ff8a3d" stop-opacity=".45"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient>
@@ -37,7 +37,7 @@ export function lanternSceneSVG(): string {
   ${stars}
   <path d="M0 560C60 520 110 540 170 505C240 465 300 520 390 480V844H0Z" fill="#0b1626" opacity=".9"/>
   <path d="M0 640C80 600 130 630 200 600C270 570 330 620 390 590V844H0Z" fill="url(#lg-hill)"/>
-  <g transform="translate(195 0)"><g class="ef-swing" style="transform-origin:0 0;transform-box:view-box">
+  <g transform="translate(195 120)"><g class="ef-swing" style="transform-origin:0 0;transform-box:view-box">
     <path d="M0 0V150" stroke="#0b0710" stroke-width="3"/>
     <circle cx="0" cy="250" r="140" fill="url(#lg-glow)" class="ef-glow-pulse"/>
     <path d="M-20 160H20L26 172H-26Z" fill="#3a2c1a" stroke="#0b0710" stroke-width="3" stroke-linejoin="round"/>
@@ -48,7 +48,7 @@ export function lanternSceneSVG(): string {
     <path d="M-30 292H30L26 304H-26Z" fill="#3a2c1a" stroke="#0b0710" stroke-width="3" stroke-linejoin="round"/>
     <path d="M-16 176L-20 285M0 176V285M16 176L20 285" stroke="#0b0710" stroke-width="2" opacity=".55"/>
   </g></g>
-  <g class="ef-flutter" transform="translate(262 282)"><ellipse cx="-9" cy="-2" rx="11" ry="6" fill="#c8e6ff" opacity=".85" transform="rotate(-24 -9 -2)"/><ellipse cx="9" cy="-2" rx="11" ry="6" fill="#c8e6ff" opacity=".85" transform="rotate(24 9 -2)"/><ellipse cx="0" cy="2" rx="3" ry="7" fill="#2a2338" stroke="#0b0710" stroke-width="1.5"/><circle cx="-1.6" cy="-3" r="1" fill="#ffe08a"/><circle cx="1.6" cy="-3" r="1" fill="#ffe08a"/></g>
+  <g class="ef-flutter" transform="translate(262 402)"><ellipse cx="-9" cy="-2" rx="11" ry="6" fill="#c8e6ff" opacity=".85" transform="rotate(-24 -9 -2)"/><ellipse cx="9" cy="-2" rx="11" ry="6" fill="#c8e6ff" opacity=".85" transform="rotate(24 9 -2)"/><ellipse cx="0" cy="2" rx="3" ry="7" fill="#2a2338" stroke="#0b0710" stroke-width="1.5"/><circle cx="-1.6" cy="-3" r="1" fill="#ffe08a"/><circle cx="1.6" cy="-3" r="1" fill="#ffe08a"/></g>
   ${embers}
   </svg>`;
 }
@@ -135,7 +135,7 @@ export function mountLogin(opts: LoginOptions): void {
   }
 
   async function firstRun(session: Session): Promise<void> {
-    const ids = pickStarterSquad(services.content.heroes, mulberry32(services.newSeed('starter')));
+    const ids = pickStarterSquad(services.content.heroes, mulberry32(hashSeed(session.accountId, 'starter')));
     const save = newSave(session.accountId, session.username, services.clock.now(), ids);
     await services.saves.save(session.accountId, save);
     const lines = chapterIntros[1] ?? [];

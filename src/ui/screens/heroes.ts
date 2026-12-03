@@ -24,8 +24,8 @@ const RARITIES: Rarity[] = ['common', 'uncommon', 'rare', 'ultra_rare'];
 const FACTIONS = Object.keys(FACTION_NAME) as FactionId[];
 
 const select = (name: string, label: string, opts: [string, string][], value = ''): string =>
-  `<label class="ef-selectwrap"><span class="ef-label">${label}</span><select class="ef-select" data-f="${name}">` +
-  `<option value="">All</option>${opts.map(([v, t]) => `<option value="${v}"${v === value ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+  `<label class="ef-selectwrap"><select class="ef-select" aria-label="${label}" data-f="${name}">` +
+  `<option value="">${label}</option>${opts.map(([v, t]) => `<option value="${v}"${v === value ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
 
 export const heroesScreen: ScreenFactory = (c): Screen => {
   const ctx = c as ShellContext;
@@ -141,7 +141,7 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
   // ---------------------------------------------------------------- hero detail
   function openDetail(uid: string): void {
     const body = h('div', 'ef-detail');
-    const m = ctx.modal(body, { title: getHero(ctx.getSave().heroes.find((x) => x.uid === uid)?.defId ?? '')?.name ?? 'Hero' });
+    const m = ctx.modal(body, {});
     openModals.push(m);
     const paint = () => { if (body.isConnected) paintDetail(body, uid); };
     paint();

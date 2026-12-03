@@ -95,12 +95,17 @@ body { overflow: hidden; }
 .ef-squadslot--lg { width: 66px; }
 .ef-squadslot.is-sel { outline: 3px solid var(--ef-gold-hi); outline-offset: 3px; box-shadow: 0 0 16px rgba(255,226,140,.7); }
 .ef-squadslot__plus { font-weight: 800; font-size: 18px; }
-.ef-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
+.ef-filters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ef-filters .ef-select { font-size: 12px; padding: 0 20px 0 8px; min-height: 36px; }
+.ef-heroes > * { flex: none; }
+.ef-hearth__actions .ef-btn { padding: 0 10px; font-size: 13px; white-space: nowrap; }
+.ef-pill { white-space: nowrap; }
+.ef-modal:has(.ef-detail) { padding-top: 40px; }
 .ef-selectwrap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ef-heroes__grid { padding: 4px 0 10px; grid-template-columns: repeat(3, 1fr); }
 .ef-cell { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-bottom: 2px; }
 .ef-cell__power { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--ef-gold-hi); }
-.ef-cell__tag { position: absolute; top: -6px; right: 4px; z-index: 9; }
+.ef-cell__tag { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); z-index: 9; height: 17px; font-size: 9.5px; }
 .ef-empty { text-align: center; padding: 32px 12px; }
 .ef-card--silhouette .ef-card__art { filter: brightness(0) contrast(2); background: #1a2238; }
 .ef-card--silhouette .ef-card__level, .ef-card--silhouette .ef-card__role { opacity: .5; }
@@ -114,6 +119,7 @@ body { overflow: hidden; }
 .ef-detail__id { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .ef-detail__tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .ef-detail__lvl { font-size: 20px; }
+.ef-detail .ef-pill { font-size: 9.5px; padding: 0 6px; }
 .ef-pill { background: rgba(0,0,0,.45); border: 1px solid var(--ef-line-soft); }
 .ef-statgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 6px; }
 .ef-stat { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 14px; }

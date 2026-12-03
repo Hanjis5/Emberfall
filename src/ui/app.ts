@@ -2,7 +2,8 @@
 // AppContext implementation, autosave, daily reset, error boundary.
 import type { PlayerSave } from '../core/types';
 import type { Session } from '../services/auth';
-import { createAutosaver, type SaveService } from '../services/save';
+import type { SaveService } from '../services/save';
+import type { PurchaseProvider, ReceiptVerifier } from '../services/purchases';
 import type { AuthService } from '../services/auth';
 import { regenEnergy, msToNextEnergy, ENERGY_MAX, syncQuests } from '../engine/rewards';
 import { icon, type UiIcon } from '../art/icons';
@@ -15,7 +16,7 @@ import { applyDailyLogin, claimableCount, esc, fmtCountdown, fmtNum, h, loadUiSe
 
 export interface AdminStateShape { godMode: boolean; speedMultiplier: number; infiniteEnergy: boolean; skipBattles: boolean }
 /** Subset of GameServices (src/services/bootstrap.ts) that the shell needs. */
-export interface Services { clock: Clock; auth: AuthService; saves: SaveService; economy: EconomyService; content: ContentPack; newSeed(kind: string): number }
+export interface Services { purchaseProvider: PurchaseProvider; verifier: ReceiptVerifier; clock: Clock; auth: AuthService; saves: SaveService; economy: EconomyService; content: ContentPack; newSeed(kind: string): number; bindSave(getSave: () => PlayerSave | null): void }
 
 /** AppContext plus shell-only capabilities used by settings/admin/login flows. */
 export interface ShellContext extends AppContext {
@@ -64,12 +65,21 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   const DAILY_IDS = quests.filter((q) => q.kind === 'daily').map((q) => q.id);
 
   // ----- bookkeeping
+  services.bindSave(() => save);
   const bookkeep = (s: PlayerSave): PlayerSave => syncQuests({ ...s, lastSeen: now() }, quests);
   save = bookkeep(applyDailyLogin(save, now(), DAILY_IDS));
 
-  const autosaver = createAutosaver(services.saves, () => save, {
-    onError: (e) => toast(`Autosave failed: ${(e as Error).message ?? e}`, 'bad'),
-  });
+  // Debounced autosave (service-layer SaveService does the actual write).
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  const writeSave = async () => {
+    saveTimer = null;
+    try { await services.saves.save(save.accountId, save); } catch (e) { toast(`Autosave failed: ${(e as Error).message ?? e}`, 'bad'); }
+  };
+  const autosaver = {
+    schedule() { if (saveTimer) clearTimeout(saveTimer); saveTimer = setTimeout(() => void writeSave(), 1500); },
+    async flush() { if (saveTimer) { clearTimeout(saveTimer); await writeSave(); } },
+    cancel() { if (saveTimer) clearTimeout(saveTimer); saveTimer = null; },
+  };
   autosaver.schedule();
 
   // ----- DOM skeleton
@@ -237,6 +247,8 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     content: services.content,
     economy: services.economy,
     saves: services.saves,
+    purchaseProvider: services.purchaseProvider,
+    verifier: services.verifier,
     newSeed: (k) => services.newSeed(k),
     now,
     getSave: () => save,

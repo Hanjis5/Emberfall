@@ -5,6 +5,7 @@ import type { Clock } from '../core/clock';
 import type { EconomyService } from '../core/economy';
 import type { ContentPack } from '../core/content';
 import type { SaveService } from '../services/save';
+import type { PurchaseProvider, ReceiptVerifier } from '../services/purchases';
 
 export type Route = 'hearth' | 'heroes' | 'campaign' | 'summon' | 'shop' | 'quests' | 'battle' | 'admin' | 'settings';
 
@@ -24,6 +25,8 @@ export interface AppContext {
   economy: EconomyService;         // only way to change gold/diamonds/scrolls/shards/rewards (pass result.save to update())
   content: ContentPack;            // heroes, enemies, chapters, quests, bonds (versioned, may be downloaded later)
   saves: SaveService;              // only for export/import in Settings
+  purchaseProvider: PurchaseProvider;  // real-money purchase flow (local mock now, Google Play Billing later)
+  verifier: ReceiptVerifier;       // approves receipts before economy.grantPurchase
   newSeed(kind: string): number;   // seeded battle/summon seeds derived from account + nonce (battle claims carry this seed)
   /** Admin-only features exist only when __ADMIN_BUILD__ is true; the shell dynamically imports them behind that flag. */
   navigate(route: Route, params?: Record<string, string>): void;
