@@ -166,3 +166,22 @@ body { overflow: hidden; }
 .ef-topbar:has(.ef-topbar__btn--admin) .ef-currency__value { font-size: 12px; }
 .ef-topbar:has(.ef-topbar__btn--admin) .ef-currency__plus { width: 20px; height: 20px; }
 .ef-topbar:has(.ef-topbar__btn--admin) .ef-currency { gap: 3px; padding: 0 3px; }
+
+/* ---------- LANDSCAPE shell: slim top bar, left nav rail, wide content ---------- */
+:root { --ef-topbar-h: 40px; --ef-rail-w: 84px; --ef-safe-l: env(safe-area-inset-left, 0px); --ef-safe-r: env(safe-area-inset-right, 0px); }
+.ef-app { max-width: none; margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "top top" "rail main"; background: radial-gradient(90% 120% at 50% 0%, #1b2f55 0%, var(--ef-bg-1) 50%, var(--ef-bg-0) 100%); }
+.ef-topbar { grid-area: top; min-height: calc(var(--ef-topbar-h) + var(--ef-safe-top)); padding: calc(var(--ef-safe-top) + 4px) calc(var(--ef-safe-r) + 12px) 4px calc(var(--ef-safe-l) + 12px); gap: 10px; }
+.ef-topbar .ef-currency { flex: 0 1 190px; height: 30px; }
+.ef-topbar .ef-currency--energy { flex-basis: 170px; }
+.ef-topbar__tools { margin-left: auto; }
+.ef-content { grid-area: main; min-width: 0; }
+.ef-tabbar { grid-area: rail; flex-direction: column; height: auto; width: calc(var(--ef-rail-w) + var(--ef-safe-l)); padding: 6px 4px 6px var(--ef-safe-l); border-top: 0; border-right: 1px solid var(--ef-line); box-shadow: 8px 0 22px rgba(0,0,0,.5); }
+.ef-tabbar::before { top: 0; bottom: 0; left: auto; right: -2px; width: 2px; height: auto; background: linear-gradient(180deg, transparent, var(--ef-ember), transparent); }
+.ef-tab { flex: 1; min-height: 0; }
+.ef-tab.is-active::before { top: 50%; left: 0; width: 3px; height: 40px; margin-top: -20px; background: linear-gradient(180deg, transparent, var(--ef-ember-hot), transparent); }
+.ef-tab__dot { top: 10%; right: 18%; }
+.ef-toast-host { top: calc(var(--ef-safe-top) + 52px); }
+.ef-modal { max-width: min(560px, 92vw); max-height: 92dvh; }
+.ef-modal-backdrop { padding: 8px var(--ef-safe-r) 8px var(--ef-safe-l); }
+.ef-screen { padding: 10px calc(var(--ef-safe-r) + 14px) 12px 14px; }
+.ef-screen--bleed { padding: 0; }

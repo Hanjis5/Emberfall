@@ -16,31 +16,35 @@ import { bindContent, tilesHTML } from './shared/rewardView';
 import { btn, esc, fmt, h, injectStyles, Timers } from './shared/ui';
 
 const CSS = `
-.efb { --rim: drop-shadow(0 0 1px rgba(255,244,220,1)) drop-shadow(0 0 2px rgba(255,225,180,.55)) drop-shadow(0 0 6px rgba(255,205,150,.38)) drop-shadow(0 3px 3px rgba(0,0,0,.5)); position: relative; display: flex; flex-direction: column; justify-content: space-between; height: 100%; overflow: hidden !important; padding: 0 !important; background: #0a0710; }
-.efb-bg { position: absolute; inset: 0; z-index: 0; background: radial-gradient(120% 60% at 50% 0%, #3a2a5a 0%, #1a1226 55%, #08060c 100%); background-size: cover; background-position: 50% 100%; }
-.efb-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(4,3,10,.62) 0%, rgba(4,3,10,0) 22%, rgba(4,3,10,0) 70%, rgba(4,3,10,.6) 100%), radial-gradient(90% 70% at 50% 55%, transparent 55%, rgba(0,0,0,.45) 100%); }
-.efb-bg.is-boss::after { background: linear-gradient(180deg, rgba(40,4,8,.62) 0%, rgba(40,4,8,0) 22%, rgba(4,3,10,0) 62%, rgba(4,3,10,.72) 100%), radial-gradient(90% 70% at 50% 55%, transparent 50%, rgba(60,0,10,.55) 100%); }
-.efb-top { position: relative; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: calc(var(--ef-safe-top) + 8px) 10px 6px; background: linear-gradient(180deg, rgba(3,5,12,.9), rgba(3,5,12,.35)); }
-.efb-top__row { display: flex; align-items: center; gap: 6px; }
-.efb-title { flex: 1; min-width: 0; text-align: center; line-height: 1.1; }
-.efb-title b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--ef-font-display); font-size: 13px; line-height: 1.1; color: var(--ef-gold-hi); }
+.efb { --rim: drop-shadow(0 0 1px rgba(255,244,220,1)) drop-shadow(0 0 2px rgba(255,225,180,.55)) drop-shadow(0 0 6px rgba(255,205,150,.38)) drop-shadow(0 3px 3px rgba(0,0,0,.5)); position: relative; height: 100%; overflow: hidden !important; padding: 0 !important; background: #0a0710; }
+.efb-bg { position: absolute; inset: 0; z-index: 0; background: radial-gradient(120% 60% at 50% 0%, #3a2a5a 0%, #1a1226 55%, #08060c 100%); background-size: cover; background-position: 50% 60%; }
+.efb-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(4,3,10,.6) 0%, rgba(4,3,10,0) 18%, rgba(4,3,10,0) 78%, rgba(4,3,10,.5) 100%), radial-gradient(100% 90% at 50% 55%, transparent 60%, rgba(0,0,0,.4) 100%); }
+.efb-bg.is-boss::after { background: linear-gradient(180deg, rgba(40,4,8,.6) 0%, rgba(40,4,8,0) 18%, rgba(4,3,10,0) 70%, rgba(4,3,10,.6) 100%), radial-gradient(100% 90% at 50% 55%, transparent 55%, rgba(60,0,10,.5) 100%); }
+.efb-top { position: absolute; z-index: 5; left: 0; right: 0; top: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 8px; padding: calc(var(--ef-safe-top) + 6px) calc(env(safe-area-inset-right, 0px) + 10px) 6px calc(env(safe-area-inset-left, 0px) + 10px); background: linear-gradient(180deg, rgba(3,5,12,.82), rgba(3,5,12,0)); pointer-events: none; }
+.efb-top > * { pointer-events: auto; }
+.efb-corner { display: flex; align-items: center; gap: 6px; }
+.efb-corner--r { justify-content: flex-end; }
+.efb-center { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+
+.efb-title { text-align: center; line-height: 1.1; text-shadow: 0 1px 3px #000; }
+.efb-title b { display: inline; font-family: var(--ef-font-display); font-size: 12px; color: var(--ef-gold-hi); margin-right: 6px; }
 .efb-title small { font-size: 11px; color: var(--ef-text-dim); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .efb-ctl { min-height: 40px !important; min-width: 44px; padding: 0 12px !important; font-size: 12px !important; }
 .efb-ctl.is-on { box-shadow: 0 0 14px rgba(255,138,61,.7), 0 3px 0 #6a2208 !important; }
-.efb-queue { display: flex; align-items: center; gap: 4px; min-height: 34px; overflow: hidden; }
-.efb-q { position: relative; flex: none; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; border: 2px solid #4f9bff; background: #0b0710; transition: transform .25s var(--ef-ease); }
+.efb-queue { display: flex; align-items: center; gap: 5px; min-height: 40px; padding: 3px 10px; border-radius: 999px; background: rgba(6,8,18,.66); border: 1px solid rgba(255,255,255,.14); }
+.efb-q { position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; border: 2px solid #4f9bff; background: #0b0710; transition: transform .25s var(--ef-ease); }
 .efb-q svg { width: 100%; height: 100%; }
 .efb-q.is-enemy { border-color: #e2483b; } .efb-q.is-now { transform: scale(1.22); box-shadow: 0 0 10px var(--ef-gold); border-color: var(--ef-gold); margin-right: 4px; }
 .efb-queue__lbl { font-size: 9.5px; color: var(--ef-text-faint); font-weight: 800; letter-spacing: .1em; margin-right: 2px; }
-.efb-stage { position: absolute; z-index: 2; left: 0; right: 0; top: calc(var(--ef-safe-top) + 92px); bottom: 118px; container-type: size; pointer-events: none; }
-.efb-mid { position: absolute; z-index: 8; left: 0; right: 0; top: 2%; height: 34px; pointer-events: none; }
+.efb-stage { position: absolute; z-index: 2; inset: 0; container-type: size; pointer-events: none; }
+.efb-mid { position: absolute; z-index: 8; left: 0; right: 0; top: 17%; height: 34px; pointer-events: none; }
 .efb-banner { position: absolute; z-index: 8; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; padding: 6px 16px; border-radius: 999px; background: linear-gradient(180deg, rgba(30,46,80,.96), rgba(8,12,24,.96)); border: 1.5px solid var(--ef-line); font-weight: 800; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.6); animation: efb-banner 1s var(--ef-ease) both; display: flex; align-items: center; gap: 6px; pointer-events: none; }
 .efb-banner.is-ult { border-color: var(--ef-gold); color: var(--ef-gold-hi); font-size: 15px; box-shadow: 0 0 22px rgba(255,200,87,.6); }
 .efb-banner.is-pas { opacity: .85; font-size: 11px; }
-.efb-wave { position: absolute; z-index: 9; left: 0; right: 0; top: 38%; text-align: center; pointer-events: none; font-family: var(--ef-font-display); font-size: 40px; font-weight: 800; color: var(--ef-gold-hi); text-shadow: 0 3px 0 #000, 0 0 30px rgba(255,138,61,.9); animation: efb-wave 1.4s var(--ef-ease) both; }
+.efb-wave { position: absolute; z-index: 9; left: 0; right: 0; top: 30%; text-align: center; pointer-events: none; font-family: var(--ef-font-display); font-size: 44px; font-weight: 800; color: var(--ef-gold-hi); text-shadow: 0 3px 0 #000, 0 0 30px rgba(255,138,61,.9); animation: efb-wave 1.4s var(--ef-ease) both; }
 .efb-wave small { display: block; font-size: 14px; letter-spacing: .2em; color: var(--ef-text); }
 .efb-wave.is-boss { color: #ff8a7a; text-shadow: 0 3px 0 #000, 0 0 34px rgba(226,72,59,.95); }
-.efb-u { --uh: 25cqh; --h: calc(var(--uh) * var(--sc, 1)); position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -100%; z-index: calc(var(--y) * 1); display: flex; flex-direction: column; align-items: center; pointer-events: auto; -webkit-tap-highlight-color: transparent; transition: opacity .6s ease .15s, translate .6s ease; }
+.efb-u { --uh: 27cqh; --h: calc(var(--uh) * var(--sc, 1)); position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -100%; z-index: calc(var(--y) * 1); display: flex; flex-direction: column; align-items: center; pointer-events: auto; -webkit-tap-highlight-color: transparent; transition: opacity .6s ease .15s, translate .6s ease; }
 .efb-u.is-lunging { z-index: 200; }
 .efb-u__lbl { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 74px; width: max-content; margin-bottom: 3px; pointer-events: none; }
 .efb-u--boss .efb-u__lbl { min-width: 124px; }
@@ -114,17 +118,21 @@ const CSS = `
 .efb-float.is-crit { font-size: 28px; color: #ffe066; -webkit-text-stroke: 4px #5a1a00; animation-name: efb-crit; }
 .efb-float.is-heal { color: #8dff9f; -webkit-text-stroke-color: #0a3a14; } .efb-float.is-txt { font-size: 12px; -webkit-text-stroke-width: 2.5px; letter-spacing: .04em; }
 .efb-float small { font-size: 12px; margin-left: 2px; }
-.efb-panel { position: relative; z-index: 5; min-height: 124px; padding: 8px 10px calc(10px + var(--ef-safe-bottom)); background: linear-gradient(180deg, rgba(3,5,12,0), rgba(3,5,12,.82) 38%); text-shadow: 0 1px 2px #000; }
-.efb-log { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ef-text-dim); }
+.efb-panel { position: absolute; z-index: 6; right: calc(env(safe-area-inset-right, 0px) + 10px); bottom: calc(var(--ef-safe-bottom) + 8px); width: min(52%, 470px); text-shadow: 0 1px 2px #000; }
+.efb-panel:empty { display: none; }
+.efb-logbox { position: absolute; z-index: 6; left: calc(env(safe-area-inset-left, 0px) + 10px); bottom: calc(var(--ef-safe-bottom) + 8px); width: min(34%, 320px); padding: 5px 8px; border-radius: 8px; background: rgba(4,6,14,.55); text-shadow: 0 1px 2px #000; pointer-events: none; }
+.efb-logbox .efb-hint { margin-top: 3px; text-align: left; font-size: 11px; }
+.efb-log { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--ef-text-dim); }
 .efb-log div { animation: ef-fade .3s both; } .efb-log div:last-child { color: var(--ef-text); font-weight: 700; }
-.efb-skills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.efb-skill { position: relative; min-height: 64px; padding: 6px 4px; border-radius: 12px; border: 2px solid var(--ef-ink); background: linear-gradient(180deg, #3b6a86, #1c3a52); color: var(--ef-text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,.6); font-weight: 800; font-size: 12px; line-height: 1.15; text-align: center; }
+.efb-skills { display: flex; justify-content: flex-end; gap: 8px; }
+.efb-skills > .efb-skill { flex: 0 1 150px; }
+.efb-skill { position: relative; min-height: 58px; padding: 6px 4px; border-radius: 12px; border: 2px solid var(--ef-ink); background: linear-gradient(180deg, #3b6a86, #1c3a52); color: var(--ef-text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,.6); font-weight: 800; font-size: 12px; line-height: 1.15; text-align: center; }
 .efb-skill small { font-size: 9.5px; color: #bcd; font-weight: 700; } .efb-skill.is-sel { outline: 3px solid var(--ef-gold); } .efb-skill:active { transform: translateY(2px); }
 .efb-skill.is-ult { background: linear-gradient(180deg, #ffb347, #c4501c); color: #2a0d02; } .efb-skill.is-ult small { color: #5a2a08; }
 .efb-skill[disabled] { filter: grayscale(1) brightness(.55); cursor: not-allowed; }
 .efb-skill .cd { position: absolute; top: 3px; right: 5px; font-size: 11px; color: #ffd27a; }
 .efb-hint { margin-top: 6px; text-align: center; font-size: 12px; color: var(--ef-gold-hi); font-weight: 700; }
-.efb-who { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 800; font-size: 13px; }
+.efb-who { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 5px; font-weight: 800; font-size: 12px; }
 .efb-flash { position: absolute; inset: 0; z-index: 6; pointer-events: none; background: radial-gradient(circle, rgba(255,230,150,.55), transparent 70%); animation: ef-fade-out .35s forwards; }
 .efb-res { text-align: center; display: flex; flex-direction: column; gap: 12px; }
 .efb-res__stars { display: flex; justify-content: center; gap: 6px; } .efb-res__stars .ef-star { width: 46px; height: 46px; display: inline-grid; opacity: .25; filter: grayscale(1); }
@@ -213,19 +221,19 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   const speedBtn = btn('x1', 'ef-btn--sm ef-btn--secondary efb-ctl', () => { uiSpeed = nextSpeed(uiSpeed); lsSet(PREF_SPEED, String(uiSpeed)); refreshControls(); });
   const autoBtn = btn('AUTO', 'ef-btn--sm ef-btn--secondary efb-ctl', () => setAuto(!auto));
   const skipBtn = btn('Skip', 'ef-btn--sm ef-btn--gold efb-ctl', () => doSkip());
-  const row1 = h('div', 'efb-top__row'); row1.append(retreat, title, speedBtn, autoBtn);
   const queue = h('div', 'efb-queue');
-  const row2 = h('div', 'efb-top__row');
-  row2.append(queue);
+  const left = h('div', 'efb-corner'), center = h('div', 'efb-center'), right = h('div', 'efb-corner efb-corner--r');
+  left.append(retreat);
+  center.append(queue, title);
+  right.append(skipBtn, speedBtn, autoBtn);
   if (bonds.length) {
     const bb = btn(`${icon('star', 12)} Bond x${bonds.length}`, 'ef-btn--sm ef-btn--ghost efb-ctl', () => {
       const body = h('div', 'ef-col ef-gap-2', bonds.map((x) => `<div class="ef-panel ef-panel--inset" style="text-align:left"><b class="ef-gold-text">${esc(x.name)}</b> <span class="ef-badge ef-badge--ok">${esc(bondLabel(x))}</span><div class="ef-small ef-dim">${esc(x.blurb)}</div></div>`).join(''));
       ctx.modal(body, { title: 'Echo Bonds', dismissable: true });
     });
-    row2.append(bb);
+    left.append(bb);
   }
-  row2.append(skipBtn);
-  top.append(row1, row2);
+  top.append(left, center, right);
   const bg = h('div', 'efb-bg');
   bg.style.backgroundImage = `url(${arenaUrl(st.chapter)}), radial-gradient(120% 60% at 50% 0%, #3a2a5a 0%, #1a1226 55%, #08060c 100%)`;
   const arena = h('div', 'efb-stage');
@@ -233,12 +241,14 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   const fxl = h('div', 'efb-fxl');
   arena.append(mid, fxl);
   const panel = h('div', 'efb-panel');
-  root.append(bg, arena, top, panel);
+  const logBox = h('div', 'efb-logbox');
+  root.append(bg, arena, top, logBox, panel);
 
   const logLines: string[] = [];
   const pushLog = (t: string) => { logLines.push(t); if (logLines.length > 4) logLines.shift(); if (!manualWaiter) renderLog(); };
   function renderLog(): void {
-    panel.innerHTML = `<div class="efb-log">${logLines.map((l) => `<div>${esc(l)}</div>`).join('') || '<div>The battle begins...</div>'}</div><div class="efb-hint">${auto ? 'AUTO battle. Tap AUTO to take control.' : 'Waiting for the next turn...'}</div>`;
+    panel.innerHTML = '';
+    logBox.innerHTML = `<div class="efb-log">${logLines.map((l) => `<div>${esc(l)}</div>`).join('') || '<div>The battle begins...</div>'}</div><div class="efb-hint">${auto ? 'AUTO battle. Tap AUTO to take control.' : 'Waiting for the next turn...'}</div>`;
   }
 
   function refreshControls(): void {
@@ -251,8 +261,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
   // Formations in stage percent (feet position). Players on the left, enemies mirrored on the right; front column nearer the centre.
   const SLOTS: Record<number, [number, number][]> = {
-    1: [[28, 82]], 2: [[28, 66], [28, 95]], 3: [[33, 60], [17, 78], [33, 94]],
-    4: [[33, 64], [33, 96], [17, 50], [17, 82]], 5: [[33, 60], [33, 94], [17, 44], [17, 70], [17, 96]],
+    1: [[36, 74]], 2: [[36, 66], [36, 80]], 3: [[37, 66], [37, 80], [23, 73]],
+    4: [[39, 66], [39, 80], [23, 58], [23, 73]], 5: [[39, 64], [39, 78], [23, 57], [23, 69], [23, 82]],
   };
   const slotFor = (i: number, n: number): [number, number] => (SLOTS[Math.min(5, Math.max(1, n))] ?? SLOTS[5]!)[i % 5]!;
   function placeUnit(v: UV, x: number, y: number, sc: number, delay: number): void {
@@ -289,8 +299,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     ids.forEach((id) => {
       const u = getUnit(b, id); if (!u) return;
       let x: number, y: number;
-      if (id === bossId) { x = 77; y = 92; }
-      else if (bossId) { const k = rest.indexOf(id); const ys = rest.length === 1 ? [70] : rest.length === 2 ? [50, 92] : [40, 68, 96]; x = 87; y = ys[Math.min(k, ys.length - 1)]!; }
+      if (id === bossId) { x = 69; y = 80; }
+      else if (bossId) { const k = rest.indexOf(id); const ys = rest.length === 1 ? [74] : rest.length === 2 ? [66, 80] : [58, 70, 82]; x = 87; y = ys[Math.min(k, ys.length - 1)]!; }
       else { const [sx, sy] = slotFor(ids.indexOf(id), ids.length); x = 100 - sx; y = sy; }
       const v = makeView(u, x, y, ids.indexOf(id)); v.el.classList.add('is-entering'); arena.appendChild(v.el);
     });

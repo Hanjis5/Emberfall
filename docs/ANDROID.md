@@ -1,7 +1,7 @@
 # Android build and Play hand-off
 
 App id `com.hemiller.emberfall`, versionName `0.1.0`, versionCode `1` (edit `android/app/build.gradle`; versionCode must increase on every Play upload).
-Capacitor 8 (`@capacitor/core|cli|android|status-bar|splash-screen`), minSdk 24, compile/targetSdk 36, portrait only, fullscreen immersive, `allowBackup=false`, cleartext disabled, only the `INTERNET` permission, no `server.url` (the web bundle ships inside the app).
+Capacitor 8 (`@capacitor/core|cli|android|status-bar|splash-screen`), minSdk 24, compile/targetSdk 36, landscape only (sensorLandscape), fullscreen immersive, `allowBackup=false`, cleartext disabled, only the `INTERNET` permission, no `server.url` (the web bundle ships inside the app).
 
 Requirements: Node >= 22, JDK 21 (Capacitor 8 / AGP 8.13 need Java 21, not 17), Android SDK with `platforms;android-36`, `build-tools;36.0.0`, `platform-tools`.
 
