@@ -278,8 +278,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
   // Formations in stage percent (feet position). Players on the left, enemies mirrored on the right; front column nearer the centre.
   const SLOTS: Record<number, [number, number][]> = {
-    1: [[40, 78]], 2: [[44, 70], [34, 84]], 3: [[45, 68], [35, 83], [24, 73]],
-    4: [[46, 68], [36, 83], [24, 66], [15, 77]], 5: [[47, 67], [38, 82], [27, 66], [18, 75], [10, 86]],
+    1: [[36, 78]], 2: [[40, 70], [30, 84]], 3: [[41, 68], [31, 83], [20, 73]],
+    4: [[42, 68], [32, 83], [20, 66], [11, 77]], 5: [[43, 67], [34, 82], [23, 66], [14, 75], [8, 86]],
   };
   const slotFor = (i: number, n: number): [number, number] => (SLOTS[Math.min(5, Math.max(1, n))] ?? SLOTS[5]!)[i % 5]!;
   function placeUnit(v: UV, x: number, y: number, sc: number, delay: number): void {
@@ -317,8 +317,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     ids.forEach((id) => {
       const u = getUnit(b, id); if (!u) return;
       let x: number, y: number;
-      if (id === bossId) { x = 65; y = 82; }
-      else if (bossId) { const k = rest.indexOf(id); const ys = rest.length === 1 ? [74] : rest.length === 2 ? [66, 80] : [66, 75, 85]; x = 84; y = ys[Math.min(k, ys.length - 1)]!; }
+      if (id === bossId) { x = 68; y = 82; }
+      else if (bossId) { const k = rest.indexOf(id); const ys = rest.length === 1 ? [74] : rest.length === 2 ? [66, 80] : [66, 75, 85]; x = 87; y = ys[Math.min(k, ys.length - 1)]!; }
       else { const [sx, sy] = slotFor(ids.indexOf(id), ids.length); x = 100 - sx; y = sy; }
       const v = makeView(u, x, y, ids.indexOf(id)); v.el.classList.add('is-entering'); v.el.addEventListener('animationend', (ev) => { if (ev.target === v.el) v.el.classList.remove('is-entering'); }); arena.appendChild(v.el);
     });

@@ -63,4 +63,11 @@ injectStyles('efx-shared-css', `
 .efx-dlg__text.is-narr { font-style: italic; color: #e8dcc0; }
 .efx-dlg__foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 11px; color: var(--ef-text-dim); }
 .efx-dlg__next { animation: ef-pulse-dot 1.2s ease-in-out infinite; color: var(--ef-gold); font-weight: 800; }
+@media (orientation: landscape) {
+  .efx-dlg { align-items: center; padding: 12px 24px calc(14px + var(--ef-safe-bottom)); }
+  .efx-dlg__title { top: calc(var(--ef-safe-top) + 22%); }
+  .efx-dlg__skip { top: calc(var(--ef-safe-top) + 12px); }
+  .efx-dlg__box { width: min(700px, 100%); min-height: 0; padding: 14px 16px 10px; }
+  .efx-dlg__text { font-size: 15px; min-height: 40px; }
+}
 `);
