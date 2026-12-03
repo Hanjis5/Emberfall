@@ -65,3 +65,9 @@ Conflict policy (409): `lastWriteWins` on `lastSeen`, optional `onConflict` hook
 - `src/art/sprites.ts`: URL helpers, per-creature `SPRITE_SCALE`, `mountSprite()` which falls back to a feathered procedural portrait if a sprite 404s, so missing art never breaks a battle.
 - Assets: transparent WebP in `public/art/heroes|enemies/<id>.webp` (120 heroes, 53 enemies), 6 arenas. Heroes face right, enemies left. Generated with `.claude/skills/generate-character-art` (flux-2-pro + background removal); ~18 MB total.
 - Everything stays local; no Cloudflare resources were created or deployed.
+
+## Landscape shell and battle layout (update)
+- App is landscape only (`sensorLandscape` on Android). `.ef-app` is a CSS grid: top bar, 84px left nav rail (Camp/Heroes/Realm/Summon/Shop), content area. Screens use landscape media blocks in `src/ui/app.css`; Heroes is a side column plus roster grid, Settings a two-column grid, Camp a painted hearth scene with a right action column. Hearth and world-map backgrounds are painted art with manifests under `public/art/`.
+- Battle stage uses container-query units. Squad slots sit at x 8-43% and enemies mirror them on the right, leaving a wide central gap so sides never touch in wave 1; bosses at x 68%, boss-wave minions at x 87%. Units are about 37cqh tall. The skill banner sits at z-index 1 under the units; the battle log is small and translucent; a ghost marker fades in about 1.1s after a death and the unit leaves the turn strip.
+- Sprites are compressed WebP; `SPRITE_SCALE` tunes small creatures.
+- Modals (retreat, stage sheet, dialogue, results, summon reveal) have landscape variants; verified at 844x390 and 1280x720.
