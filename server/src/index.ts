@@ -1,0 +1,86 @@
+/**
+ * Emberfall API Worker (api.hemiller.com) - SKELETON. Every endpoint returns 501 with its contract.
+ * Not deployed. No secrets. Must not import app code at build time of this skeleton; the planned shared-engine reuse
+ * is described under POST /v1/economy/claim.
+ *
+ * Conventions
+ *  - JSON in/out. `Authorization: Bearer <session token>` on everything except /auth/* and /content/manifest.
+ *  - Every JSON response includes `serverTime` (ms epoch) and the `Date` header; the client's OffsetClock syncs to it.
+ *  - Errors: { error: '<code>' } with a 4xx/5xx status.
+ *  - Roles (admin/support) are read from D1 `admin_roles` per request - the real admin gate.
+ */
+export interface Env {
+  DB: D1Database;
+  FILES: R2Bucket;
+  ALLOWED_ORIGINS: string;
+  CONTENT_PREFIX: string;
+  // secrets (wrangler secret put): JWT_SECRET, GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET
+}
+
+type Handler = (req: Request, env: Env, params: Record<string, string>) => Promise<Response>;
+interface Route { method: string; pattern: string; handler: Handler; contract: string }
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
+  new Response(JSON.stringify({ ...(body as object), serverTime: Date.now() }), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+const notImplemented = (contract: string): Handler => async () => json({ error: 'not_implemented', contract }, 501);
+
+export const routes: Route[] = [
+  { method: 'POST', pattern: '/v1/auth/register', contract: 'body {username,password,guestAccountId?} -> 200 {token, accountId, role} | 409 username_taken. Creates accounts+identities(local_password); if guestAccountId is given the guest account is UPGRADED (same accountId).',
+    handler: notImplemented('POST /v1/auth/register  {username,password,guestAccountId?} -> {token,accountId,role}') },
+  { method: 'POST', pattern: '/v1/auth/login', contract: 'body {username,password} -> 200 {token, accountId, role} | 401 bad_credentials | 429 locked',
+    handler: notImplemented('POST /v1/auth/login  {username,password} -> {token,accountId,role}') },
+  { method: 'POST', pattern: '/v1/auth/google', contract: 'body {playerId, serverAuthCode, accountId?} -> 200 {token, accountId}. Exchange serverAuthCode with Google (never trust playerId alone); map identities(google_play_games, playerId) -> account; link to accountId if given and free, else create.',
+    handler: notImplemented('POST /v1/auth/google  {playerId,serverAuthCode,accountId?} -> {token,accountId}') },
+  { method: 'GET', pattern: '/v1/save', contract: '-> 200 {save, revision} | 404',
+    handler: notImplemented('GET /v1/save -> {save,revision}') },
+  { method: 'PUT', pattern: '/v1/save', contract: 'If-Match: <revision>|* body {save} -> 200 {revision} | 409 {save,revision} on mismatch. Reject saves whose ledger fails replay or whose currencies drift from the verified ledger.',
+    handler: notImplemented('PUT /v1/save  If-Match -> {revision} | 409 {save,revision}') },
+  { method: 'GET', pattern: '/v1/save/backups', contract: '-> 200 [{slot,savedAt}]', handler: notImplemented('GET /v1/save/backups') },
+  { method: 'POST', pattern: '/v1/save/backups/:slot/restore', contract: '-> 200 {save,revision}', handler: notImplemented('POST /v1/save/backups/:slot/restore') },
+  { method: 'DELETE', pattern: '/v1/save', contract: '-> 204', handler: notImplemented('DELETE /v1/save') },
+  { method: 'POST', pattern: '/v1/economy/claim',
+    contract: 'body {txns: EconomyTxn[], saveBeforeRevision} -> 200 {accepted: txnId[], rejected: {txnId, reason}[], save}. For each txn: load save_before, check nonce == save.rngNonce and seed == txnSeed(account, kind, nonce), re-run the SAME pure engine (src/engine/*, src/core/rng.ts, shared via a build step or npm workspace) with mulberry32(seed) and the pinned ContentPack version, compare result+deltas; for stage_clear also replay createBattle(squad snapshot, waves, claim.seed) and require claim.seed unused (battle_seeds).',
+    handler: notImplemented('POST /v1/economy/claim  {txns} -> {accepted,rejected,save}') },
+  { method: 'POST', pattern: '/v1/purchases/verify', contract: 'body {sku, purchaseToken, accountId} -> 200 VerifiedReceipt {sku,receiptId,provider:"google_play",verifiedBy:"server",at} | 402 rejected. Google Play Developer API check, acknowledge/consume, INSERT purchases (receipt UNIQUE), idempotent per token.',
+    handler: notImplemented('POST /v1/purchases/verify  {sku,purchaseToken,accountId} -> VerifiedReceipt') },
+  { method: 'GET', pattern: '/v1/content/manifest', contract: '-> 200 {version,url,sha256,minAppVersion} from content_versions WHERE active=1 (url is relative to https://files.hemiller.com/). Clients may also read content/manifest.json straight from R2.',
+    handler: notImplemented('GET /v1/content/manifest -> ContentManifest') },
+];
+
+function match(pattern: string, path: string): Record<string, string> | null {
+  const a = pattern.split('/'), b = path.split('/');
+  if (a.length !== b.length) return null;
+  const params: Record<string, string> = {};
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]!.startsWith(':')) params[a[i]!.slice(1)] = decodeURIComponent(b[i]!);
+    else if (a[i] !== b[i]) return null;
+  }
+  return params;
+}
+
+function cors(req: Request, env: Env, res: Response): Response {
+  const origin = req.headers.get('Origin') ?? '';
+  const h = new Headers(res.headers);
+  if (env.ALLOWED_ORIGINS.split(',').includes(origin)) {
+    h.set('Access-Control-Allow-Origin', origin); h.set('Vary', 'Origin');
+    h.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, If-Match');
+    h.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    h.set('Access-Control-Expose-Headers', 'Date, ETag');
+  }
+  return new Response(res.body, { status: res.status, headers: h });
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    if (req.method === 'OPTIONS') return cors(req, env, new Response(null, { status: 204 }));
+    const path = new URL(req.url).pathname;
+    let pathMatched = false;
+    for (const r of routes) {
+      const params = match(r.pattern, path);
+      if (!params) continue;
+      pathMatched = true;
+      if (r.method === req.method) return cors(req, env, await r.handler(req, env, params));
+    }
+    return cors(req, env, json({ error: pathMatched ? 'method_not_allowed' : 'not_found' }, pathMatched ? 405 : 404));
+  },
+};

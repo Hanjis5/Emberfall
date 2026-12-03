@@ -1,0 +1,23 @@
+# LOCAL SKELETON ONLY. Nothing here has been deployed; no cloud resources exist. Do not run `wrangler deploy`,
+# `wrangler d1 create`, or touch DNS until the owner explicitly approves. All ids below are placeholders.
+name = "emberfall-api"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+# Route (to be enabled only at deploy time, after the zone is confirmed):
+# routes = [{ pattern = "api.hemiller.com/*", zone_name = "hemiller.com" }]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "emberfall"
+database_id = "00000000-0000-0000-0000-000000000000"   # placeholder
+
+[[r2_buckets]]
+binding = "FILES"                  # art + content packs, public at files.hemiller.com
+bucket_name = "emberfall-files"    # placeholder
+
+[vars]
+ALLOWED_ORIGINS = "https://localhost,capacitor://localhost,http://localhost:5173"
+CONTENT_PREFIX = "content/"
+# Secrets are set with `wrangler secret put` at deploy time (never committed):
+#   JWT_SECRET, GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET

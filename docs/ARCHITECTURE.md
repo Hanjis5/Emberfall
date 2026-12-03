@@ -1,0 +1,59 @@
+# Architecture: local-first, online-ready
+
+Target: Cloudflare Worker `api.hemiller.com` (D1 player data), R2 `files.hemiller.com` (art + content packs), Android via Capacitor.
+The Worker/D1/R2 are **local skeleton code only** (`server/`); nothing is deployed.
+
+```
+ UI (src/ui, main.ts)  -- only talks to -->  GameServices  (services/bootstrap.ts, createGameServices)
+                                               |
+   +-------------+--------------+--------------+----------------+----------------+
+   | clock       | economy      | saves        | content        | purchases      |  auth
+   | core/clock  | LocalEconomy | Local|Remote | Bundled|Remote | provider +     |  LocalAuth
+   | Offset/Sys  | (ONLY mutator| (If-Match    | (sha256, cache | ReceiptVerifier|  (+identities)
+   |             |  of currency)|  revisions)  |  fallback)     | Placeholder|   |
+   +------+------+------+-------+------+-------+--------+-------+ Remote ----+---+
+          |             |              |                |             |
+          |   pure engine (src/engine, core/rng mulberry32)           |
+          v             v              v                v             v
+     server time   save.ledger     ApiClient  ---->  api.hemiller.com (Worker + D1)      files.hemiller.com (R2)
+                   (last 50 txns)  retry/queue                                            content/manifest.json
+```
+
+## Requirement -> files
+| Concern | Where |
+|---|---|
+| Data layer | `src/data/*` (static) -> `services/content.ts` (ContentPack) -> `data/registry.ts` (`setActiveContent`; `getHero/getStage/getEnemy` read it). `allHeroes`/`chapters` stay static exports. |
+| Economy | `core/economy.ts` (contract), `services/economy.ts` (`LocalEconomyService`, `createLocalEconomy`, `replayTxn`). Only file allowed to write `currencies`/scroll+shard counters/apply rewards (guarded by `tests/architecture.test.ts`). Shop catalog: `services/catalog.ts`; legacy `store.ts` is a thin wrapper. |
+| Determinism | `core/rng.ts`: seed = `txnSeed(accountId, kind, save.rngNonce)`, `mulberry32`. Every txn stores `{seed, input, result, deltas}` in `save.ledger` (ring of 50). `replayTxn(saveBefore, txn, content)` re-executes and compares. `bootstrap.createSeeder` makes battle-claim seeds. |
+| Clock | `core/clock.ts` (`systemClock`, `OffsetClock.sync`, `FakeClock`). `ApiClient` syncs it from `Date`/`serverTime`. No `Date.now`/`Math.random` elsewhere (architecture test). |
+| Save versioning | `CONFIG.saveVersion` = 2; `services/save.ts` MIGRATIONS (v0->1, v1->2 adds `rngNonce`, `identities`, `ledger`), checksum + backups. Tests: `services-economy.test.ts`. |
+| Accounts | `core/identity.ts`, `services/auth.ts` (stable `acc_<uuid>`, `linkIdentity`, `changeUsername`), `services/identity.ts` (`GooglePlayGamesAuthProvider` stub). |
+| Purchases + odds | `services/purchases.ts`: `PurchaseProvider` -> `ReceiptVerifier` (Local placeholder / Remote) -> `economy.grantPurchase` (`buyDiamonds`), `SUMMON_ODDS_DISCLOSURE` (derived from `engine/summon.ts`). |
+| Admin gating | `src/admin/index.ts` is the only entry, loaded via `if (__ADMIN_BUILD__) await import('../admin')`; `vite.config.ts` defines the flag (false in production); `scripts/verify-release.mjs` (`npm run verify:release`) builds and greps `dist/`. `guard.ts` role check stays in the service layer; cheats go through `economy.adminGrant/adminSetCurrencies/adminPatch` (logged as `admin` txns). |
+| Content packs | `services/content.ts` (`validateContentPack`, `RemoteContentProvider`), `data/version.ts` (`CONTENT_VERSION`), `npm run content:build` -> `dist-content/` for R2. |
+| Remote | `services/remote/api.ts` (`ApiClient`, offline queue), `services/remote/saveService.ts` (`RemoteSaveService`), `server/` skeleton (501s). |
+| Android | Capacitor wraps `dist/`; `capacitor.config.ts`; billing + Play Games via plugins behind `PurchaseProvider` / `ExternalAuthProvider`; localStorage store can swap to Capacitor Preferences behind `KeyValueStore`. |
+
+## Future API contract (Bearer token; every JSON reply carries `serverTime`)
+| Endpoint | Request | Response |
+|---|---|---|
+| `POST /v1/auth/register` | `{username,password,guestAccountId?}` | `{token,accountId,role}` |
+| `POST /v1/auth/login` | `{username,password}` | `{token,accountId,role}` |
+| `POST /v1/auth/google` | `{playerId,serverAuthCode,accountId?}` | `{token,accountId}` |
+| `GET /v1/save` | - | `{save,revision}` / 404 |
+| `PUT /v1/save` | `If-Match: rev\|*`, `{save}` | `{revision}` / 409 `{save,revision}` |
+| `POST /v1/economy/claim` | `{txns}` | `{accepted,rejected,save}` (server replays seeds with the shared engine) |
+| `POST /v1/purchases/verify` | `{sku,purchaseToken,accountId}` | `VerifiedReceipt` |
+| `GET /v1/content/manifest` | - | `{version,url,sha256,minAppVersion}` |
+
+Conflict policy (409): `lastWriteWins` on `lastSeen`, optional `onConflict` hook; loser is kept in the local backup ring.
+
+## Migration checklist: local -> online
+1. Owner approves cloud work; create D1 + R2, fill `server/wrangler.toml`, `wrangler secret put` secrets, apply `server/schema.sql`.
+2. Implement the 501 handlers; share `src/engine` + `src/core/rng.ts` with the Worker (workspace/build step); pin ContentPack version per txn.
+3. Implement a remote `AuthService` (`/v1/auth/*`) and use it in `bootstrap.ts` when online (auth is still local today); wire `GooglePlayGamesAuthProvider`.
+4. Upload art and `npm run content:build` output to R2 (`content/`, manifest last).
+5. Implement Play Billing plugin + `/v1/purchases/verify`; online builds already refuse placeholder receipts.
+6. Server rejects saves whose ledger fails replay; server-side admin roles replace local flag.
+7. Build with `VITE_ONLINE=1`, `mode=production`; run `npm run verify:release`; Capacitor sync.
+8. Staged rollout; keep local mirror/offline mode as the fallback.

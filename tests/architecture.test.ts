@@ -2,16 +2,16 @@
 //  1. Only services/economy.ts (and pure engine fns it wraps) may write currencies.
 //  2. Time and randomness come from core/clock.ts and core/rng.ts only.
 //  3. UI never reaches into storage/save/admin directly.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, posix, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const ROOT = join(__dirname, '..', 'src');
-function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(n) && !n.endsWith('.d.ts') ? [p] : []; });
-}
-const rel = (p: string) => relative(join(ROOT, '..'), p).split(sep).join('/');
-const FILES = walk(ROOT).map((p) => ({ path: rel(p), text: readFileSync(p, 'utf8') }));
+// No node typings in this project: read sources through vite's glob (raw text) and use tiny posix helpers.
+const RAW = import.meta.glob('../src/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const FILES = Object.entries(RAW).map(([k, text]) => ({ path: k.replace('../', ''), text })).filter((f) => !f.path.endsWith('.d.ts'));
+const posix = {
+  dirname: (p: string) => p.slice(0, p.lastIndexOf('/')),
+  join: (...p: string[]) => p.join('/'),
+  normalize: (p: string) => { const out: string[] = []; for (const seg of p.split('/')) { if (seg === '..') out.pop(); else if (seg !== '.' && seg !== '') out.push(seg); } return out.join('/'); },
+};
 const isUi = (p: string) => p.startsWith('src/ui/') || p === 'src/main.ts';
 
 /** Strips comments (naively) but keeps line numbers. */
