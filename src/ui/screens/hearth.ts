@@ -92,6 +92,7 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
     chestBtn.innerHTML = wait > 0 ? `${icon('gold', 18)} Chest in ${fmtCountdown(wait)}` : `${icon('gold', 18)} Free Chest`;
     chestBtn.classList.toggle('is-disabled', wait > 0);
     chestBtn.classList.toggle('ef-btn--gold', wait <= 0);
+    chestBtn.classList.toggle('ef-btn--secondary', wait > 0); // secondary overrides gold's gradient but not its dark text
   };
   if (chest) {
     chestBtn = button('', 'ef-btn--secondary ef-grow', () => {

@@ -142,3 +142,7 @@ body { overflow: hidden; }
 
 /* settings */
 .ef-settings { padding-bottom: 28px; }
+
+/* QA: enlarge tap targets to >=40px without changing the visual size */
+.ef-currency__plus, .ef-topbar__btn { position: relative; }
+.ef-currency__plus::after, .ef-topbar__btn::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
