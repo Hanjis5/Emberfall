@@ -1,0 +1,296 @@
+// App shell: top currency bar, content area with route transitions, bottom tab bar, toasts, modals,
+// AppContext implementation, autosave, daily reset, error boundary.
+import type { PlayerSave } from '../core/types';
+import type { Session } from '../services/auth';
+import { createAutosaver, type SaveService } from '../services/save';
+import type { AuthService } from '../services/auth';
+import { regenEnergy, msToNextEnergy, ENERGY_MAX, syncQuests } from '../engine/rewards';
+import { icon, type UiIcon } from '../art/icons';
+import type { Clock } from '../core/clock';
+import type { EconomyService } from '../core/economy';
+import type { ContentPack } from '../core/content';
+import type { AppContext, Route, Screen } from './context';
+import { screenRegistry } from './screens/registry';
+import { applyDailyLogin, claimableCount, esc, fmtCountdown, fmtNum, h, loadUiSettings, saveUiSettings } from './util';
+
+export interface AdminStateShape { godMode: boolean; speedMultiplier: number; infiniteEnergy: boolean; skipBattles: boolean }
+/** Subset of GameServices (src/services/bootstrap.ts) that the shell needs. */
+export interface Services { clock: Clock; auth: AuthService; saves: SaveService; economy: EconomyService; content: ContentPack; newSeed(kind: string): number }
+
+/** AppContext plus shell-only capabilities used by settings/admin/login flows. */
+export interface ShellContext extends AppContext {
+  services: Services;
+  setSession(s: Session): void;
+  replaceSave(s: PlayerSave): void;
+  saveNow(): Promise<void>;
+  logout(): Promise<void>;
+  /** Tear the shell down without touching auth (after account deletion). */
+  leave(): void;
+  currentRoute(): Route;
+}
+
+export interface ShellOptions {
+  root: HTMLElement;
+  session: Session;
+  save: PlayerSave;
+  services: Services;
+  adminState: AdminStateShape;
+  /** Called after logout / account deletion so the caller can show the login screen. */
+  onExit: () => void;
+}
+
+const TABS: { route: Route; label: string; icon: UiIcon }[] = [
+  { route: 'hearth', label: 'Camp', icon: 'camp' },
+  { route: 'heroes', label: 'Heroes', icon: 'heroes' },
+  { route: 'campaign', label: 'Realm', icon: 'map' },
+  { route: 'summon', label: 'Summon', icon: 'summon' },
+  { route: 'shop', label: 'Shop', icon: 'shop' },
+];
+const ADMIN_ON = typeof __ADMIN_BUILD__ !== 'undefined' && __ADMIN_BUILD__;
+const IMMERSIVE: Route[] = ['battle'];
+const TAB_FOR: Partial<Record<Route, Route>> = { quests: 'hearth', battle: 'campaign' };
+
+export function mountShell(opts: ShellOptions): { destroy(): void } {
+  const { root, services } = opts;
+  let session = opts.session;
+  let save = opts.save;
+  let route: Route = 'hearth';
+  let params: Record<string, string> = {};
+  let screen: Screen | null = null;
+  let destroyed = false;
+  let navToken = 0;
+  const now = () => services.clock.now();
+  const quests = services.content.quests;
+  const DAILY_IDS = quests.filter((q) => q.kind === 'daily').map((q) => q.id);
+
+  // ----- bookkeeping
+  const bookkeep = (s: PlayerSave): PlayerSave => syncQuests({ ...s, lastSeen: now() }, quests);
+  save = bookkeep(applyDailyLogin(save, now(), DAILY_IDS));
+
+  const autosaver = createAutosaver(services.saves, () => save, {
+    onError: (e) => toast(`Autosave failed: ${(e as Error).message ?? e}`, 'bad'),
+  });
+  autosaver.schedule();
+
+  // ----- DOM skeleton
+  root.innerHTML = '';
+  const app = h('div', 'ef-app');
+  const topbar = h('header', 'ef-topbar');
+  const content = h('main', 'ef-content');
+  const tabbar = h('nav', 'ef-tabbar');
+  const toastHost = h('div', 'ef-toast-host');
+  app.append(topbar, content, tabbar);
+  root.append(app, toastHost);
+  tabbar.setAttribute('aria-label', 'Main navigation');
+
+  // ----- top bar
+  topbar.innerHTML =
+    `<div class="ef-currency" data-cur="gold" title="Gold"><span class="ef-currency__icon">${icon('gold', 26)}</span><span class="ef-currency__value" data-v="gold"></span><button class="ef-currency__plus" data-go="shop" aria-label="Get gold">+</button></div>` +
+    `<div class="ef-currency ef-currency--gem" data-cur="gem" title="Diamonds"><span class="ef-currency__icon">${icon('gem', 26)}</span><span class="ef-currency__value" data-v="gem"></span><button class="ef-currency__plus" data-go="shop" aria-label="Get diamonds">+</button></div>` +
+    `<div class="ef-currency ef-currency--energy" data-cur="energy" title="Energy"><span class="ef-currency__icon">${icon('energy', 26)}</span><span class="ef-currency__value" data-v="energy"></span><span class="ef-currency__sub" data-v="regen"></span></div>` +
+    `<div class="ef-topbar__tools"></div>`;
+  const tools = topbar.querySelector<HTMLElement>('.ef-topbar__tools')!;
+  const q = <T extends HTMLElement>(sel: string) => topbar.querySelector<T>(sel)!;
+  const vGold = q('[data-v=gold]'), vGem = q('[data-v=gem]'), vEnergy = q('[data-v=energy]'), vRegen = q('[data-v=regen]');
+  topbar.querySelectorAll<HTMLElement>('[data-go]').forEach((b) => b.addEventListener('click', () => ctx.navigate(b.dataset.go as Route)));
+
+  const toolBtn = (ic: UiIcon, label: string, r: Route, cls = '') => {
+    const b = h('button', `ef-topbar__btn ${cls}`, icon(ic, 22));
+    b.type = 'button'; b.setAttribute('aria-label', label); b.title = label;
+    b.addEventListener('click', () => ctx.navigate(r));
+    return b;
+  };
+  const settingsBtn = toolBtn('settings', 'Settings', 'settings');
+  tools.append(settingsBtn);
+  // Role is re-checked by src/admin in every cheat call; this is only visibility.
+  if (ADMIN_ON && session.role === 'admin') tools.prepend(toolBtn('admin', 'Admin panel', 'admin', 'ef-topbar__btn--admin'));
+
+  let lastCur = '';
+  function renderTopbar(): void {
+    const e = regenEnergy(save.energy, now());
+    vGold.textContent = fmtNum(save.currencies.gold);
+    vGem.textContent = fmtNum(save.currencies.diamonds);
+    vEnergy.textContent = `${opts.adminState.infiniteEnergy && session.role === 'admin' ? '∞' : e.value}/${ENERGY_MAX}`;
+    vRegen.textContent = e.value >= ENERGY_MAX ? '' : fmtCountdown(msToNextEnergy(save.energy, now()));
+    const sig = `${save.currencies.gold}|${save.currencies.diamonds}`;
+    if (sig !== lastCur) {
+      if (lastCur) for (const el of [vGold, vGem]) { el.classList.remove('ef-pop-in'); void el.offsetWidth; el.classList.add('ef-pop-in'); }
+      lastCur = sig;
+    }
+  }
+
+  // ----- tab bar
+  function renderTabbar(): void {
+    const activeRoute = TAB_FOR[route] ?? route;
+    const claim = claimableCount(save, quests);
+    tabbar.innerHTML = '';
+    for (const t of TABS) {
+      const b = h('button', `ef-tab${t.route === activeRoute ? ' is-active' : ''}`);
+      b.type = 'button';
+      b.innerHTML = `<span class="ef-tab__icon">${icon(t.icon, 28)}</span><span class="ef-tab__label">${t.label}</span>` +
+        (t.route === 'hearth' && claim > 0 ? '<span class="ef-tab__dot"></span>' : '');
+      if (t.route === activeRoute) b.setAttribute('aria-current', 'page');
+      b.addEventListener('click', () => { if (route !== t.route) ctx.navigate(t.route); });
+      tabbar.append(b);
+    }
+  }
+
+  function chrome(): void {
+    const immersive = IMMERSIVE.includes(route);
+    topbar.classList.toggle('ef-hidden', immersive);
+    tabbar.classList.toggle('ef-hidden', immersive);
+    renderTopbar();
+    renderTabbar();
+  }
+
+  // ----- toast / modal
+  function toast(message: string, kind: 'info' | 'good' | 'bad' = 'info'): void {
+    const t = h('div', `ef-toast${kind === 'good' ? ' ef-toast--ok' : kind === 'bad' ? ' ef-toast--err' : ''}`);
+    t.setAttribute('role', 'status');
+    t.textContent = message;
+    toastHost.append(t);
+    while (toastHost.children.length > 3) toastHost.firstElementChild?.remove();
+    setTimeout(() => {
+      t.style.transition = 'opacity .3s, transform .3s'; t.style.opacity = '0'; t.style.transform = 'translateY(-8px)';
+      setTimeout(() => t.remove(), 320);
+    }, 2600);
+  }
+
+  const modalStack: HTMLElement[] = [];
+  function modal(contentEl: HTMLElement, o: { title?: string; dismissable?: boolean } = {}): { close(): void } {
+    const dismissable = o.dismissable !== false;
+    const back = h('div', 'ef-modal-backdrop ef-fade-in');
+    const box = h('div', 'ef-modal ef-pop-in');
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    if (o.title) box.append(h('h2', 'ef-modal__title', esc(o.title)));
+    const body = h('div', 'ef-modal__body');
+    body.append(contentEl);
+    box.append(body);
+    let closed = false;
+    const close = () => {
+      if (closed) return; closed = true;
+      const i = modalStack.indexOf(back); if (i >= 0) modalStack.splice(i, 1);
+      back.style.transition = 'opacity .16s'; back.style.opacity = '0';
+      setTimeout(() => back.remove(), 170);
+    };
+    if (dismissable) {
+      const x = h('button', 'ef-modal__close', icon('close', 16));
+      x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', close);
+      box.append(x);
+      back.addEventListener('pointerdown', (ev) => { if (ev.target === back) close(); });
+    }
+    back.append(box);
+    modalStack.push(back);
+    document.body.append(back);
+    return { close };
+  }
+  const onKey = (ev: KeyboardEvent) => {
+    if (ev.key === 'Escape' && modalStack.length) modalStack[modalStack.length - 1].querySelector<HTMLButtonElement>('.ef-modal__close')?.click();
+  };
+  document.addEventListener('keydown', onKey);
+
+  // ----- routing
+  function errorScreen(err: unknown): Screen {
+    console.error(err);
+    const el = h('div', 'ef-screen ef-error');
+    el.innerHTML = `<div class="ef-panel ef-panel--glow ef-error__card ef-pop-in"><div class="ef-error__moth">${icon('summon', 48)}</div>` +
+      `<h2 class="ef-h2">The lantern flickered</h2><p class="ef-small ef-dim">Something went wrong drawing this page. Your progress is safe.</p>` +
+      `<pre class="ef-error__msg">${esc(String((err as Error)?.message ?? err)).slice(0, 240)}</pre>` +
+      `<div class="ef-flex ef-gap-2"><button class="ef-btn ef-btn--primary ef-grow" data-act="home">Back to Camp</button><button class="ef-btn ef-btn--secondary ef-grow" data-act="reload">Reload</button></div></div>`;
+    el.querySelector('[data-act=home]')!.addEventListener('click', () => ctx.navigate('hearth'));
+    el.querySelector('[data-act=reload]')!.addEventListener('click', () => { void autosaver.flush().finally(() => location.reload()); });
+    return { el };
+  }
+
+  function mountRoute(): void {
+    const token = ++navToken;
+    try { screen?.destroy?.(); } catch (e) { console.error(e); }
+    content.innerHTML = '';
+    let s: Screen;
+    try { s = screenRegistry[route](ctx); } catch (e) { s = errorScreen(e); }
+    if (token !== navToken) return;
+    screen = s;
+    let el = s.el;
+    if (!el.classList.contains('ef-screen') && !el.classList.contains('ef-screen--bleed')) {
+      const wrap = h('div', route === 'battle' ? 'ef-screen ef-screen--bleed' : 'ef-screen');
+      wrap.append(el); el = wrap;
+    }
+    el.classList.add('ef-route-in');
+    content.append(el);
+    chrome();
+  }
+
+  function navigate(r: Route, p: Record<string, string> = {}): void {
+    if (destroyed) return;
+    if (r === 'admin' && !ADMIN_ON) r = 'hearth';
+    route = r; params = p;
+    mountRoute();
+  }
+
+  // ----- context
+  const ctx: ShellContext = {
+    get session() { return session; },
+    get params() { return params; },
+    services,
+    adminState: opts.adminState,
+    clock: services.clock,
+    content: services.content,
+    economy: services.economy,
+    saves: services.saves,
+    newSeed: (k) => services.newSeed(k),
+    now,
+    getSave: () => save,
+    update(fn) {
+      try { save = bookkeep(fn(save)); } catch (e) { toast(`Update failed: ${(e as Error).message}`, 'bad'); console.error(e); return; }
+      autosaver.schedule();
+      chrome();
+    },
+    navigate,
+    toast,
+    modal,
+    setSession(s) { session = s; },
+    replaceSave(s) { save = bookkeep(applyDailyLogin(s, now(), DAILY_IDS)); autosaver.schedule(); mountRoute(); },
+    async saveNow() { autosaver.cancel(); await services.saves.save(save.accountId, save); },
+    async logout() { await this.saveNow().catch(() => undefined); await services.auth.logout(); exit(); },
+    leave: () => exit(),
+    currentRoute: () => route,
+  };
+
+  // ----- timers & lifecycle
+  const secondTimer = setInterval(renderTopbar, 1000);
+  const minuteTimer = setInterval(() => {
+    const next = applyDailyLogin(save, now(), DAILY_IDS);
+    if (next !== save) { save = bookkeep(next); autosaver.schedule(); chrome(); if (route === 'hearth' || route === 'quests') mountRoute(); }
+  }, 60_000);
+  const flush = () => { void autosaver.flush(); };
+  const onVis = () => { if (document.visibilityState === 'hidden') flush(); };
+  document.addEventListener('visibilitychange', onVis);
+  window.addEventListener('pagehide', flush);
+  const onErr = (ev: ErrorEvent | PromiseRejectionEvent) => {
+    const e = 'reason' in ev ? ev.reason : ev.error;
+    console.error(e);
+    toast(`Unexpected error: ${(e as Error)?.message ?? 'unknown'}`, 'bad');
+  };
+  window.addEventListener('error', onErr);
+  window.addEventListener('unhandledrejection', onErr);
+
+  function destroy(): void {
+    if (destroyed) return;
+    destroyed = true;
+    clearInterval(secondTimer); clearInterval(minuteTimer);
+    document.removeEventListener('visibilitychange', onVis);
+    document.removeEventListener('keydown', onKey);
+    window.removeEventListener('pagehide', flush);
+    window.removeEventListener('error', onErr);
+    window.removeEventListener('unhandledrejection', onErr);
+    try { screen?.destroy?.(); } catch { /* ignore */ }
+    modalStack.splice(0).forEach((m) => m.remove());
+    autosaver.cancel();
+    root.innerHTML = '';
+  }
+  function exit(): void { destroy(); opts.onExit(); }
+
+  saveUiSettings(loadUiSettings());
+  navigate('hearth');
+  return { destroy };
+}

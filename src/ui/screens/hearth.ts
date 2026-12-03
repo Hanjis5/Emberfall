@@ -1,0 +1,123 @@
+// The Hearth: living campfire home screen.
+import type { Screen, ScreenFactory } from '../context';
+import type { ShellContext } from '../app';
+import { hearthSceneSVG, hearthSeats } from '../../art/scenes';
+import { heroCardHTML } from '../../art/frames';
+import { icon } from '../../art/icons';
+import { campQuips } from '../../data/story';
+import { mulberry32 } from '../../core/rng';
+import { shopCatalog, cooldownRemaining } from '../../services/store';
+import { getCounter } from '../../engine/rewards';
+import { button, claimableCount, esc, fmtCountdown, h, hearthLevel, nextUnclearedStage } from '../util';
+
+/** Pick a quip that mentions the hero when one exists, else any. */
+export function quipFor(heroName: string, rng: () => number, quipsIn: string[] = campQuips): string {
+  const first = heroName.split(' ')[0].toLowerCase();
+  const own = quipsIn.filter((q) => q.toLowerCase().includes(first));
+  const pool = own.length ? own : quipsIn;
+  return pool[Math.floor(rng() * pool.length) % pool.length] ?? '...';
+}
+
+export const hearthScreen: ScreenFactory = (c): Screen => {
+  const ctx = c as ShellContext;
+  const save = ctx.getSave();
+  const { chapters, quests } = ctx.content;
+  const getHero = (id: string) => ctx.content.heroes.find((x) => x.id === id);
+  const el = h('div', 'ef-screen ef-screen--bleed ef-hearth');
+  const level = hearthLevel(save, chapters);
+
+  // ----- scene
+  const scene = h('div', 'ef-hearth__scene', hearthSceneSVG(level));
+  const seats = h('div', 'ef-hearth__seats');
+  const bubble = h('div', 'ef-bubble ef-hidden');
+  scene.append(seats, bubble);
+
+  let bubbleTimer: ReturnType<typeof setTimeout> | undefined;
+  const squad = save.squad.map((uid) => save.heroes.find((x) => x.uid === uid)).filter((x) => !!x);
+  squad.slice(0, hearthSeats.length).forEach((inst, i) => {
+    const def = getHero(inst!.defId);
+    if (!def) return;
+    const seat = hearthSeats[i];
+    const b = h('button', 'ef-seat');
+    b.type = 'button';
+    b.setAttribute('aria-label', `${def.name}: tap to talk`);
+    b.style.left = `${seat.x * 100}%`; b.style.top = `${seat.y * 100}%`;
+    b.style.setProperty('--d', `${-i * 0.9}s`);
+    b.innerHTML = `<div class="ef-seat__inner">${heroCardHTML(def, { width: 74, mini: true, level: inst!.level })}</div>`;
+    b.addEventListener('click', () => {
+      b.classList.remove('is-talk'); void b.offsetWidth; b.classList.add('is-talk');
+      const q = quipFor(def.name, mulberry32(ctx.newSeed('quip')));
+      bubble.innerHTML = `<div class="ef-bubble__who">${esc(def.name)}</div><div>${esc(q)}</div>`;
+      bubble.classList.remove('ef-hidden', 'ef-pop-in'); void bubble.offsetWidth; bubble.classList.add('ef-pop-in');
+      const x = Math.min(0.78, Math.max(0.22, seat.x));
+      bubble.style.left = `${x * 100}%`;
+      bubble.style.top = `${Math.max(0.08, seat.y - 0.36) * 100}%`;
+      clearTimeout(bubbleTimer);
+      bubbleTimer = setTimeout(() => bubble.classList.add('ef-hidden'), 5200);
+    });
+    seats.append(b);
+  });
+
+  // ----- overlays on the scene
+  const claim = claimableCount(save, quests);
+  const hud = h('div', 'ef-hearth__hud');
+  hud.innerHTML = `<div class="ef-hearth__name"><div class="ef-label">Lantern-Bearer</div><div class="ef-h2">${esc(save.displayName)}</div>` +
+    `<div class="ef-caption">Hearth fire: ${level}/6</div></div>`;
+  const scroll = h('button', 'ef-scrollbtn');
+  scroll.type = 'button'; scroll.setAttribute('aria-label', 'Daily quests');
+  scroll.innerHTML = `${icon('quest', 30)}${claim > 0 ? `<span class="ef-badge ef-badge--count ef-scrollbtn__count">${claim}</span>` : ''}`;
+  scroll.addEventListener('click', () => ctx.navigate('quests'));
+  hud.append(scroll);
+  scene.append(hud);
+
+  // ----- actions
+  const actions = h('div', 'ef-hearth__actions');
+  const stage = nextUnclearedStage(save, chapters);
+  const cont = button(
+    stage ? `<span class="ef-btn__stack"><span>Continue Campaign</span><small>${esc(stage.name)}</small></span>` : 'Campaign complete - replay stages',
+    'ef-btn--primary ef-btn--lg ef-btn--block',
+    () => ctx.navigate('campaign', stage ? { stage: stage.id, stageId: stage.id, chapter: String(stage.chapter) } : {}),
+  );
+  actions.append(cont);
+
+  const row = h('div', 'ef-flex ef-gap-2');
+  const dq = button(`${icon('quest', 18)} Daily Quests${claim > 0 ? ` <span class="ef-badge ef-badge--count">${claim}</span>` : ''}`, 'ef-btn--secondary ef-grow', () => ctx.navigate('quests'));
+  row.append(dq);
+
+  const chest = shopCatalog.find((i) => i.kind === 'daily_chest');
+  let chestBtn: HTMLButtonElement | null = null;
+  const paintChest = () => {
+    if (!chest || !chestBtn) return;
+    const wait = cooldownRemaining(ctx.getSave(), chest.sku, ctx.now());
+    chestBtn.innerHTML = wait > 0 ? `${icon('gold', 18)} Chest in ${fmtCountdown(wait)}` : `${icon('gold', 18)} Free Chest`;
+    chestBtn.classList.toggle('is-disabled', wait > 0);
+    chestBtn.classList.toggle('ef-btn--gold', wait <= 0);
+  };
+  if (chest) {
+    chestBtn = button('', 'ef-btn--secondary ef-grow', () => {
+      try {
+        const before = ctx.getSave().currencies;
+        const r = ctx.economy.claimDailyChest(ctx.getSave());
+        ctx.update(() => r.save);
+        ctx.toast(`Hearth chest: +${(r.save.currencies.gold - before.gold).toLocaleString('en-US')} gold, +${r.save.currencies.diamonds - before.diamonds} diamonds`, 'good');
+        paintChest();
+      } catch (e) { ctx.toast((e as Error).message ?? String(e), 'bad'); }
+    });
+    row.append(chestBtn);
+    paintChest();
+  }
+  actions.append(row);
+
+  // login streak progress
+  const days = getCounter(save, 'login_days');
+  const goal = days < 7 ? 7 : 30;
+  const pct = Math.min(100, Math.round((Math.min(days, goal) / goal) * 100));
+  const streak = h('div', 'ef-panel ef-panel--inset ef-hearth__streak');
+  streak.innerHTML = `<div class="ef-flex" style="justify-content:space-between"><span class="ef-label">Hearth days</span><span class="ef-small ef-num">${days} / ${goal} <span class="ef-dim">${goal === 7 ? 'Hearth Keeper' : 'Eternal Flame'}</span></span></div>` +
+    `<div class="ef-progress ef-progress--thin"><div class="ef-progress__fill" style="width:${pct}%"></div></div>`;
+  actions.append(streak);
+
+  el.append(scene, actions);
+  const timer = setInterval(paintChest, 1000);
+  return { el, destroy() { clearInterval(timer); clearTimeout(bubbleTimer); } };
+};
