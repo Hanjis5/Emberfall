@@ -37,7 +37,8 @@ const CSS = `
 .efs-face { position: absolute; inset: 0; transform: rotateY(180deg); }
 .efs-back { width: 100%; height: 100%; border-radius: 10px; border: 2px solid var(--ef-gold-lo); background: radial-gradient(circle at 50% 45%, #5a2ea8, #170b36 70%); display: grid; place-items: center; box-shadow: 0 0 14px rgba(160,110,255,.5); }
 .efs-back svg { width: 46%; opacity: .9; animation: ef-glow 2s ease-in-out infinite; }
-.efs-tag { position: absolute; z-index: 9; left: 50%; bottom: -17px; transform: translateX(-50%); white-space: nowrap; }
+.efs-tag { position: absolute; z-index: 9; left: 50%; bottom: -17px; transform: translateX(-50%); white-space: nowrap; font-size: 9px !important; padding: 1px 5px !important; letter-spacing: 0 !important; }
+.efs-grid.is-ten > :nth-child(5n+1) .efs-tag { left: 0; transform: none; } .efs-grid.is-ten > :nth-child(5n) .efs-tag { left: auto; right: 0; transform: none; }
 .efs-actions { display: flex; gap: 10px; z-index: 3; }
 .efs-burst { position: absolute; inset: -20%; z-index: 1; pointer-events: none; background: conic-gradient(from var(--ef-ang), #ff5f6d, #ffc371, #fff17a, #5fffa8, #5fd4ff, #b58bff, #ff5f6d); -webkit-mask: radial-gradient(circle, #000 0%, transparent 62%); mask: radial-gradient(circle, #000 0%, transparent 62%); animation: efs-burst 2.2s ease-out both, ef-ang 3s linear infinite; }
 .efs-ov.is-ultra { animation: ef-fade .3s both, ef-shake .5s .1s; }
