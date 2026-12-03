@@ -161,3 +161,9 @@ body { overflow: hidden; }
 .ef-btn--sm { min-height: 40px; }
 .ef-modal__close { position: relative; }
 .ef-modal__close::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+/* QA: with the admin button present (dev builds) the bar is even tighter */
+.ef-topbar:has(.ef-topbar__btn--admin) { gap: 4px; }
+.ef-topbar:has(.ef-topbar__btn--admin) .ef-currency__icon, .ef-topbar:has(.ef-topbar__btn--admin) .ef-currency__icon svg { width: 16px; height: 16px; }
+.ef-topbar:has(.ef-topbar__btn--admin) .ef-currency__value { font-size: 12px; }
+.ef-topbar:has(.ef-topbar__btn--admin) .ef-currency__plus { width: 20px; height: 20px; }
+.ef-topbar:has(.ef-topbar__btn--admin) .ef-currency { gap: 3px; padding: 0 3px; }
