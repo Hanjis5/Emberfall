@@ -37,7 +37,7 @@ const CSS = `
 .efb-q.is-enemy { border-color: #e2483b; } .efb-q.is-now { transform: scale(1.22); box-shadow: 0 0 10px var(--ef-gold); border-color: var(--ef-gold); margin-right: 4px; }
 .efb-queue__lbl { font-size: 9.5px; color: var(--ef-text-faint); font-weight: 800; letter-spacing: .1em; margin-right: 2px; }
 .efb-stage { position: absolute; z-index: 2; inset: 0; container-type: size; pointer-events: none; }
-.efb-mid { position: absolute; z-index: 8; left: 0; right: 0; top: 17%; height: 34px; pointer-events: none; }
+.efb-mid { position: absolute; z-index: 8; left: 0; right: 0; top: calc(var(--ef-safe-top) + 68px); height: 34px; pointer-events: none; }
 .efb-banner { position: absolute; z-index: 8; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; padding: 6px 16px; border-radius: 999px; background: linear-gradient(180deg, rgba(30,46,80,.96), rgba(8,12,24,.96)); border: 1.5px solid var(--ef-line); font-weight: 800; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.6); animation: efb-banner 1s var(--ef-ease) both; display: flex; align-items: center; gap: 6px; pointer-events: none; }
 .efb-banner.is-ult { border-color: var(--ef-gold); color: var(--ef-gold-hi); font-size: 15px; box-shadow: 0 0 22px rgba(255,200,87,.6); }
 .efb-banner.is-pas { opacity: .85; font-size: 11px; }
@@ -77,10 +77,15 @@ const CSS = `
 .efb-u.is-healed .efb-u__img { animation: efb-healed .55s ease-out; }
 .efb-u.is-dead { opacity: 0; translate: -50% calc(-100% + 8px); pointer-events: none; }
 .efb-u.is-dead .efb-u__img, .efb-u.is-dead .efb-u__fallback { filter: brightness(.35) grayscale(1); transition: filter .35s; }
+.efb-ghost { --uh: 27cqh; --h: calc(var(--uh) * var(--sc, 1)); position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -100%; z-index: 1; display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: ef-fade .8s .3s both; }
+.efb-ghost__sil { display: block; height: var(--h); width: auto; max-width: none; opacity: .26; filter: brightness(0) invert(1) drop-shadow(0 0 3px #8fd8ff); }
+.efb-ghost__fire { position: absolute; left: 50%; top: 30%; width: 16px; height: 24px; filter: drop-shadow(0 0 6px #7fd8ff); translate: -50% 0; border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%; background: radial-gradient(ellipse at 50% 80%, #eaffff 0%, #7fd8ff 40%, #3a7fe0 72%, transparent 78%); opacity: .95; animation: efb-flick 1.1s ease-in-out infinite alternate; }
+.efb-ghost__nm { margin-top: 2px; font-size: 10px; font-weight: 800; color: #cdeeff; opacity: .9; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+@keyframes efb-flick { from { transform: scale(.9, 1) translateY(0); } to { transform: scale(1.08, 1.12) translateY(-3px); } }
 .efb-u.is-leaving { opacity: 0; transition: opacity .4s; }
 .efb-u.is-entering { animation: efb-enter .55s var(--ef-ease) both; animation-delay: var(--ed, 0s); }
 .efb-u--player.is-entering { --from: -46px; } .efb-u--enemy.is-entering { --from: 46px; }
-.efb-fxl { position: absolute; inset: 0; z-index: 400; pointer-events: none; overflow: visible; }
+.efb-fxl { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: visible; }
 .efb-fx { position: absolute; width: 0; height: 0; --c: #ffb347; }
 .efb-fx i { position: absolute; display: block; }
 .fx-slash i { left: -62px; top: -3px; width: 124px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, transparent, #fff 38%, var(--c) 72%, transparent); box-shadow: 0 0 12px var(--c); transform-origin: 0 50%; animation: fx-slash .36s ease-out both; }
@@ -272,6 +277,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     v.el.style.setProperty('--d', `${-delay}s`); v.el.style.setProperty('--ed', `${delay * 0.12}s`);
   }
 
+  const ghosts = new Map<string, HTMLElement>();
   const battleName = (n: string): string => n.split(',')[0]!.replace(/^The /, '').trim();
   const nameSize = (n: string, boss: boolean): number => Math.max(7.5, Math.min(boss ? 12 : 10, (boss ? 150 : 104) / (n.length * 0.58 + 2)));
   function makeView(u: BattleUnit, x: number, y: number, idx: number): UV {
@@ -302,7 +308,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
       if (id === bossId) { x = 69; y = 80; }
       else if (bossId) { const k = rest.indexOf(id); const ys = rest.length === 1 ? [74] : rest.length === 2 ? [66, 80] : [58, 70, 82]; x = 87; y = ys[Math.min(k, ys.length - 1)]!; }
       else { const [sx, sy] = slotFor(ids.indexOf(id), ids.length); x = 100 - sx; y = sy; }
-      const v = makeView(u, x, y, ids.indexOf(id)); v.el.classList.add('is-entering'); arena.appendChild(v.el);
+      const v = makeView(u, x, y, ids.indexOf(id)); v.el.classList.add('is-entering'); v.el.addEventListener('animationend', (ev) => { if (ev.target === v.el) v.el.classList.remove('is-entering'); }); arena.appendChild(v.el);
     });
   }
   function paintHp(v: UV): void {
@@ -311,7 +317,18 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     v.hpBar.classList.toggle('is-low', r < 0.3);
   }
   function paintStatuses(v: UV): void { v.st.innerHTML = v.statuses.map((s) => statusIconHTML(s.id, s.turns)).join(''); }
-  function setAlive(v: UV, alive: boolean): void { v.alive = alive; v.el.classList.toggle('is-dead', !alive); }
+  function setAlive(v: UV, alive: boolean): void {
+    v.alive = alive; v.el.classList.toggle('is-dead', !alive);
+    ghosts.get(v.id)?.remove(); ghosts.delete(v.id);
+    if (!alive && v.side === 'player') {
+      const g = h('div', 'efb-ghost');
+      for (const k of ['--x', '--y', '--sc']) g.style.setProperty(k, v.el.style.getPropertyValue(k));
+      const img = v.spr.querySelector('img');
+      if (img) { const c = img.cloneNode(true) as HTMLImageElement; c.className = 'efb-ghost__sil'; g.appendChild(c); }
+      g.append(h('div', 'efb-ghost__fire'), h('div', 'efb-ghost__nm', esc(battleName(v.name))));
+      arena.appendChild(g); ghosts.set(v.id, g);
+    }
+  }
 
   function syncAll(): void {
     for (const v of views.values()) {
@@ -374,7 +391,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     p.animate([{ transform: 'translate(0,0) scale(.6)' }, { transform: `translate(${(c.x - a.x) * 0.5}px, ${(c.y - a.y) * 0.5 - 18}px) scale(1.2)`, offset: 0.5 }, { transform: `translate(${c.x - a.x}px, ${c.y - a.y}px) scale(.9)` }], { duration: ms, easing: 'ease-in' });
     timers.timeout(() => p.remove(), ms - 10);
   }
-  if (location.search.includes('efbdebug')) (window as unknown as Record<string, unknown>).__efb = { spawnFx, anchor, views };
+  if (location.search.includes('efbdebug')) (window as unknown as Record<string, unknown>).__efb = { spawnFx, anchor, views, kill: (id: string) => { const v = views.get(id); if (v) { setAlive(v, false); b.players.concat(b.enemies).forEach((u) => { if (u.id === id) u.alive = false; }); renderQueue(); } } };
   const later = (ms: number, fn: () => void): void => { if (!skipping) timers.timeout(fn, ms / spd()); };
   // Attack / cast animation + skill effects on top. Returns how long the caller should wait (ms at x1) before damage numbers appear.
   function animateSkill(v: UV, u: BattleUnit, skillIdx: number, targetIds: string[], passive: boolean): number {
@@ -491,7 +508,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
         }
         case 'status_resisted': float(views.get(e.targetId), 'Resist', 'is-txt'); await wait(90); break;
         case 'status_expired': case 'status_removed': { const v = views.get(e.targetId); if (v) { v.statuses = v.statuses.filter((s) => s.id !== e.status); paintStatuses(v); } break; }
-        case 'death': { const v = views.get(e.unitId); if (v) { v.hp = 0; paintHp(v); setAlive(v, false); v.statuses = []; paintStatuses(v); pushLog(`${v.name} falls.`); } await wait(420); break; }
+        case 'death': { const v = views.get(e.unitId); if (v) { v.hp = 0; paintHp(v); setAlive(v, false); v.statuses = []; paintStatuses(v); pushLog(`${v.name} falls.`); } renderQueue(); await wait(420); break; }
         case 'revive': { const v = views.get(e.unitId); if (v) { v.hp = e.hp; paintHp(v); setAlive(v, true); float(v, 'Revived!', 'is-heal is-txt'); } await wait(400); break; }
         case 'wave_clear': { await wait(260); for (const v of views.values()) if (v.side === 'enemy') v.el.classList.add('is-leaving'); await wait(380); break; }
         default: break;
@@ -678,7 +695,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
   b.players.forEach((p, i) => {
     const [x, y] = slotFor(i, b.players.length);
-    const v = makeView(p, x, y, i); v.el.classList.add('is-entering'); arena.appendChild(v.el);
+    const v = makeView(p, x, y, i); v.el.classList.add('is-entering'); v.el.addEventListener('animationend', (ev) => { if (ev.target === v.el) v.el.classList.remove('is-entering'); }); arena.appendChild(v.el);
   });
   refreshControls();
   renderLog();
