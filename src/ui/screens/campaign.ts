@@ -286,13 +286,12 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
       ctx.toast(e instanceof Error ? e.message : 'Sweep unavailable.', 'bad');
       return;
     }
-    closeSheet();
+    renderChapter(c); // repaints (and closes any open sheet) before the result modal is opened, otherwise it would be closed at once
     const body = h('div', 'efc-sheet');
     body.innerHTML = `<div class="ef-caption" style="text-align:center">${n} ${n === 1 ? 'run' : 'runs'} swept, +${fmt(stageXp(st) * n)} XP per hero</div>${tilesHTML(items)}`;
     body.appendChild(btn('Collect', 'ef-btn--primary ef-btn--block', () => { m.close(); renderChapter(c); }));
     const m = ctx.modal(body, { title: 'Sweep Complete', dismissable: true });
     sheet = m;
-    renderChapter(c);
   }
 
   // ---------- boot ----------
