@@ -105,8 +105,8 @@ const CSS = `
 .efb-proj { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(circle, #fff 0%, var(--c) 45%, transparent 72%); box-shadow: 0 0 16px var(--c); }
 @keyframes efb-breath { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.014, 1.032); } }
 @keyframes efb-enter { from { opacity: 0; transform: translateX(var(--from)); } to { opacity: 1; transform: none; } }
-@keyframes efb-hit { 0% { filter: brightness(3.2) saturate(0); transform: translateX(0); } 14% { transform: translateX(-8px); } 30% { filter: brightness(1.7) sepia(1) saturate(7) hue-rotate(-40deg); transform: translateX(7px); } 50% { transform: translateX(-5px); } 75% { transform: translateX(2px); } 100% { filter: var(--rim); transform: none; } }
-@keyframes efb-healed { 0% { filter: brightness(1.9) sepia(1) saturate(5) hue-rotate(60deg); } 100% { filter: var(--rim); } }
+@keyframes efb-hit { 0% { filter: brightness(2.2) saturate(.4) var(--rim); transform: translateX(0); } 14% { transform: translateX(-8px); } 30% { filter: brightness(1.15) var(--rim) drop-shadow(0 0 5px #ff3b30) drop-shadow(0 0 12px rgba(255,59,48,.8)); transform: translateX(7px); } 50% { transform: translateX(-5px); } 75% { transform: translateX(2px); } 100% { filter: var(--rim); transform: none; } }
+@keyframes efb-healed { 0% { filter: brightness(1.12) var(--rim) drop-shadow(0 0 4px #5dff8a) drop-shadow(0 0 12px rgba(93,255,138,.85)); } 100% { filter: var(--rim); } }
 @keyframes fx-slash { 0% { transform: scaleX(0); opacity: 1; } 40% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1.12); opacity: 0; } }
 @keyframes fx-pop { 0% { transform: scale(.2); opacity: 0; } 30% { opacity: .95; } 100% { transform: scale(1.35); opacity: 0; } }
 @keyframes fx-ring { 0% { transform: scale(.2); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
@@ -289,13 +289,21 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     v.el.style.setProperty('--d', `${-delay}s`); v.el.style.setProperty('--ed', `${delay * 0.12}s`);
   }
 
+  function ensureQueueArt(u: BattleUnit): { url: string; svg: string } | undefined {
+    const def = u.side === 'player' ? content.heroes.find((z) => z.id === u.defId) : enemyDef(u.defId);
+    if (!def) return undefined;
+    const svg = u.side === 'player' ? heroPortraitSVG(def.art, { size: 40 }) : enemyPortraitSVG(def.art, { size: 40 });
+    const qa = { url: spriteUrl(u.side, u.defId), svg };
+    queueArt.set(u.id, qa);
+    return qa;
+  }
   const ghosts = new Map<string, HTMLElement>();
   const battleName = (n: string): string => n.split(',')[0]!.replace(/^The /, '').trim();
   const nameSize = (n: string, boss: boolean): number => Math.max(7.5, Math.min(boss ? 12 : 10, (boss ? 150 : 104) / (n.length * 0.58 + 2)));
   function makeView(u: BattleUnit, x: number, y: number, idx: number): UV {
     const def = u.side === 'player' ? content.heroes.find((z) => z.id === u.defId) : enemyDef(u.defId);
     const fb = (px: number) => def ? (u.side === 'player' ? heroPortraitSVG(def.art, { size: px }) : enemyPortraitSVG(def.art, { size: px })) : '';
-    queueArt.set(u.id, { url: spriteUrl(u.side, u.defId), svg: fb(40) });
+    ensureQueueArt(u);
     const el = h('div', `efb-u efb-u--${u.side}${u.boss ? ' efb-u--boss' : ''}`);
     el.dataset.id = u.id;
     el.innerHTML = `<div class="efb-u__lbl"><div class="efb-u__nm" style="font-size:${nameSize(battleName(u.name), u.boss).toFixed(1)}px">${icon(u.element, 12)}<span>${esc(battleName(u.name))}</span></div><div class="efb-hp"><i></i></div><div class="efb-status"></div></div>
@@ -355,12 +363,17 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   function renderQueue(): void {
     queue.innerHTML = '<span class="efb-queue__lbl">TURNS</span>';
     if (b.state !== 'running') return;
-    predictQueue(b, 8).forEach((id, i) => {
-      const v = views.get(id);
-      const q = h('div', `efb-q ${v?.side === 'enemy' ? 'is-enemy' : ''}${i === 0 ? ' is-now' : ''}`);
-      const qa = queueArt.get(id); if (qa) mountSprite(q, qa.url, qa.svg, 'efb-q__img');
+    let shown = 0;
+    for (const id of predictQueue(b, 10)) {
+      const u = getUnit(b, id);
+      if (!u || !u.alive) continue;
+      const qa = queueArt.get(id) ?? ensureQueueArt(u);
+      if (!qa) continue;
+      const q = h('div', `efb-q ${u.side === 'enemy' ? 'is-enemy' : ''}${shown === 0 ? ' is-now' : ''}`);
+      mountSprite(q, qa.url, qa.svg, 'efb-q__img');
       queue.appendChild(q);
-    });
+      if (++shown === 8) break;
+    }
   }
 
   // Position of a unit's sprite relative to the stage (used by floating numbers and skill FX).
