@@ -6,6 +6,8 @@ import type { SaveService } from '../services/save';
 import type { PurchaseProvider, ReceiptVerifier } from '../services/purchases';
 import type { AuthService } from '../services/auth';
 import { regenEnergy, msToNextEnergy, energyCap, syncQuests } from '../engine/rewards';
+import { CONFIG } from '../core/config';
+import { startFpsMeter } from './fpsMeter';
 import { openEnergyRefill } from './screens/shared/energyRefill';
 import { icon, type UiIcon } from '../art/icons';
 import type { Clock } from '../core/clock';
@@ -92,6 +94,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   const toastHost = h('div', 'ef-toast-host');
   app.append(topbar, content, tabbar);
   root.append(app, toastHost);
+  const stopFps = CONFIG.testBuild ? startFpsMeter(root) : null;
   tabbar.setAttribute('aria-label', 'Main navigation');
 
   // ----- top bar
@@ -293,7 +296,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   function destroy(): void {
     if (destroyed) return;
     destroyed = true;
-    clearInterval(secondTimer); clearInterval(minuteTimer);
+    clearInterval(secondTimer); clearInterval(minuteTimer); stopFps?.();
     document.removeEventListener('visibilitychange', onVis);
     document.removeEventListener('keydown', onKey);
     window.removeEventListener('pagehide', flush);

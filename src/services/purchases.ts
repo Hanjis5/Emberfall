@@ -42,6 +42,13 @@ export class LocalMockPurchaseProvider implements PurchaseProvider {
   async restore(): Promise<PurchaseResult[]> { return [...this.issued]; }
 }
 
+/** Release default until Google Play Billing is wired: nothing can be bought, nothing is granted. */
+export class UnavailablePurchaseProvider implements PurchaseProvider {
+  readonly name = 'unavailable (billing not live)';
+  async purchase(sku: string): Promise<PurchaseResult> { return { ok: false, sku, error: 'Purchases are not available in this build yet.' }; }
+  async restore(): Promise<PurchaseResult[]> { return []; }
+}
+
 /**
  * STUB. Integration plan (Capacitor + Google Play Billing Library 7+):
  *  1. Capacitor plugin (custom or community) wrapping BillingClient; expose: initialize(), queryProductDetails(skus),

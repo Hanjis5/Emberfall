@@ -14,7 +14,7 @@ import { setActiveContent } from '../data/registry';
 import { LocalAuthService, type AuthService } from './auth';
 import { BundledContentProvider, RemoteContentProvider, buildBundledPack } from './content';
 import { createLocalEconomy, type LocalEconomyService } from './economy';
-import { GooglePlayBillingProvider, LocalMockPurchaseProvider, LocalPlaceholderVerifier, RemoteReceiptVerifier, type PurchaseProvider, type ReceiptVerifier } from './purchases';
+import { GooglePlayBillingProvider, LocalMockPurchaseProvider, UnavailablePurchaseProvider, LocalPlaceholderVerifier, RemoteReceiptVerifier, type PurchaseProvider, type ReceiptVerifier } from './purchases';
 import { ApiClient, KeyValueOfflineQueue } from './remote/api';
 import { RemoteSaveService } from './remote/saveService';
 import { LocalSaveService, type SaveService } from './save';
@@ -74,7 +74,7 @@ export async function createGameServices(opts: BootOptions = {}): Promise<GameSe
   return {
     clock, store, auth, saves, api, content,
     economy: createLocalEconomy({ clock, content }),
-    purchaseProvider: online ? new GooglePlayBillingProvider() : new LocalMockPurchaseProvider(),
+    purchaseProvider: online ? new GooglePlayBillingProvider() : CONFIG.testBuild ? new LocalMockPurchaseProvider() : new UnavailablePurchaseProvider(),
     verifier: api ? new RemoteReceiptVerifier(api) : new LocalPlaceholderVerifier(clock),
     newSeed: seed,
     bindSave: (g) => { getSave = g; },
