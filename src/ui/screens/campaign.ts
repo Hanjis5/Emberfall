@@ -1,6 +1,5 @@
 // Campaign: Dusk Map -> chapter detail (10 stages + elite) -> stage sheet -> story -> battle.
 import type { Chapter, EnemyDef, PlayerSave, Stage } from '../../core/types';
-import { duskMapSVG, mapNodes } from '../../art/scenes';
 import { enemyPortraitSVG, heroPortraitSVG } from '../../art/portrait';
 import { icon } from '../../art/icons';
 import { regenEnergy, stageXp } from '../../engine/rewards';
@@ -15,6 +14,22 @@ import { bindContent, chipsHTML, tilesHTML } from './shared/rewardView';
 import { btn, esc, fmt, h, injectStyles, Timers } from './shared/ui';
 
 const CSS = `
+.efc-map { background: #0b1020 center / cover no-repeat; aspect-ratio: auto; height: 100%; }
+.efc-head { padding: 8px 14px 26px; }
+.efc-pin { transform: translate(-50%, -50%); }
+.efc-pin::before { content: ''; position: absolute; left: 50%; top: -9px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--ef-ember); box-shadow: 0 0 0 3px rgba(0,0,0,.6), 0 0 14px 4px rgba(255,138,61,.7); }
+.efc-pin.is-locked::before { background: #667; box-shadow: 0 0 0 3px rgba(0,0,0,.6); }
+.efc-pin.is-cleared::before { background: var(--ef-gold-hi); }
+.efc-pin { margin-top: 18px; }
+.efc-chapter { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 12px; padding: 8px 12px 8px 12px; overflow: hidden; }
+.efc-side { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; }
+.efc-main { overflow-y: auto; min-height: 0; padding-right: 4px; }
+.efc-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.efc-top { margin-bottom: 0; }
+.efc-hero { margin-bottom: 0; }
+.efc-sec { margin: 8px 0 6px; }
+.efc-sheet { max-height: 88dvh; overflow-y: auto; }
+
 .efc { padding: 0 !important; }
 .efc .ef-row__sub .ef-icon, .efc .ef-pill .ef-icon, .efc-note .ef-icon { display: inline-block; vertical-align: -2px; }
 .efc-map { position: relative; width: 100%; aspect-ratio: 390 / 640; overflow: hidden; }
@@ -50,17 +65,26 @@ const CSS = `
 .efc-pw--ok { color: var(--ef-ok); } .efc-pw--warn { color: var(--ef-warn); } .efc-pw--bad { color: #ff7a6a; }
 .efc-stars { display: inline-flex; gap: 1px; } .efc-stars .ef-star { width: 16px; height: 16px; display: inline-grid; }
 .efc-sec { display: flex; align-items: center; gap: 8px; margin: 16px 0 8px; }
-.efc-sheet { text-align: left; display: flex; flex-direction: column; gap: 12px; }
+.efc-sheet { text-align: left; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px 16px; align-items: start; }
+.efc-sheet--flow { display: flex; flex-direction: column; }
+.efc-actions .ef-btn:not(.efc-fight) { padding-block: 6px; font-size: 12px; white-space: nowrap; }
+
+
+.efc-col--r { gap: 6px; }
+.efc-fight { white-space: nowrap; padding-block: 10px; font-size: 14px; }
+.efc-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .efc-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .efc-story { font-style: italic; font-size: 13px; color: #e8dcc0; line-height: 1.45; padding: 8px 10px; border-left: 3px solid var(--ef-ember); background: rgba(0,0,0,.3); border-radius: 0 8px 8px 0; }
-.efc-waves { display: flex; flex-direction: column; gap: 6px; }
-.efc-wave { display: flex; align-items: center; gap: 6px; }
+.efc-waves { display: flex; flex-direction: row; flex-wrap: wrap; gap: 10px 18px; }
+.efc-wave { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.efc-wave > span.ef-caption { width: auto; }
+.efc-wave .ef-thumb, .efc-wave > * :not(span) { max-height: 46px; }
 .efc-wave > span.ef-caption { width: 52px; flex: none; }
 .efc-en { position: relative; width: 44px; height: 50px; border-radius: 10px; overflow: hidden; background: #0b0710; border: 1.5px solid var(--ef-line-soft); flex: none; }
 .efc-en svg { width: 100%; height: 100%; } .efc-en--boss { border-color: var(--ef-danger); box-shadow: 0 0 10px rgba(226,72,59,.6); }
 .efc-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.efc-cmp > div { padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,.4); border: 1px solid var(--ef-line-soft); }
-.efc-cmp b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+.efc-cmp > div { padding: 6px 10px; display: flex; flex-direction: column; gap: 0; line-height: 1.15; border-radius: 10px; background: rgba(0,0,0,.4); border: 1px solid var(--ef-line-soft); }
+.efc-cmp b { display: block; font-size: 17px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .efc-bonds { display: flex; flex-wrap: wrap; gap: 4px; }
 .efc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .efc-actions .ef-btn--primary { grid-column: 1 / -1; }
@@ -69,6 +93,12 @@ const CSS = `
 .efc-sq { position: relative; width: 38px; height: 44px; border-radius: 8px; overflow: hidden; border: 1.5px solid var(--ef-line); background: #0b0710; }
 .efc-sq svg { width: 100%; height: 100%; }
 `;
+
+// Pin positions (fractions of the painted map) for chapters 1-6.
+const mapNodes = [
+  { chapter: 1, xPct: 0.24, yPct: 0.62 }, { chapter: 2, xPct: 0.27, yPct: 0.2 }, { chapter: 3, xPct: 0.52, yPct: 0.72 },
+  { chapter: 4, xPct: 0.6, yPct: 0.22 }, { chapter: 5, xPct: 0.76, yPct: 0.26 }, { chapter: 6, xPct: 0.9, yPct: 0.4 },
+];
 
 const seenKey = (acct: string, ch: number) => `emberfall:b:intro:${acct}:${ch}`;
 const wasSeen = (acct: string, ch: number): boolean => { try { return localStorage.getItem(seenKey(acct, ch)) === '1'; } catch { return false; } };
@@ -101,7 +131,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const lit = chaptersLit(s, chapters);
     const power = squadPower(s, content);
     const map = h('div', 'efc-map');
-    map.innerHTML = duskMapSVG(lit);
+    map.style.backgroundImage = `url(${import.meta.env.BASE_URL}art/bg/map.jpg)`;
     const head = h('div', 'efc-head', `<h1>Dusk Map</h1><span class="efc-power"><small>Squad</small>${icon('striker', 16)}${fmt(power)}</span>`);
     map.appendChild(head);
     for (const n of mapNodes) {
@@ -121,13 +151,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
       if (g) openChapter(Number(g.getAttribute('data-chapter')));
     });
     root.appendChild(map);
-    const legend = h('div', 'efc-legend');
-    legend.innerHTML = `<span class="ef-caption">Tap a glowing chapter to begin. Each cleared region relights the map.</span>`;
-    root.appendChild(legend);
     // scroll so the current chapter is centred
-    const cur = Math.min(6, lit + 1);
-    const node = mapNodes[cur - 1];
-    timers.timeout(() => { root.scrollTop = Math.max(0, node.yPct * map.offsetHeight - root.clientHeight / 2); }, 30);
   }
 
   async function openChapter(chId: number, openStageId?: string): Promise<void> {
@@ -164,7 +188,9 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
     top.appendChild(h('div', 'ef-grow ef-caption', `CHAPTER ${c.id} OF ${chapters.length}`));
     const energy = ctx.adminState.infiniteEnergy ? '∞' : String(energyNow());
     top.appendChild(h('span', 'efc-power', `${icon('energy', 16)}${energy}`));
-    root.appendChild(top);
+    const side = h('div', 'efc-side'), main = h('div', 'efc-main');
+    root.append(side, main);
+    side.appendChild(top);
 
     const hero = h('div', 'ef-panel ef-panel--glow efc-hero');
     hero.innerHTML = `<h2 class="ef-h1">${esc(c.name)}</h2><p>${esc(c.blurb)}</p>
@@ -176,15 +202,15 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
       b.style.marginTop = '8px';
       hero.appendChild(b);
     }
-    root.appendChild(hero);
+    side.appendChild(hero);
 
-    const list = h('ul', 'ef-list');
+    const list = h('ul', 'ef-list efc-list');
     for (const st of [...c.stages].sort((a, b) => a.index - b.index)) list.appendChild(stageRow(st, c, power));
-    root.appendChild(list);
+    main.appendChild(list);
 
-    root.appendChild(h('div', 'efc-sec', `<h3 class="ef-h3">Elite Challenge</h3><span class="ef-badge ef-badge--warn">Optional</span>`));
+    main.appendChild(h('div', 'efc-sec', `<h3 class="ef-h3">Elite Challenge</h3><span class="ef-badge ef-badge--warn">Optional</span>`));
     const el = eliteStage(c.id, content);
-    if (el) { const l2 = h('ul', 'ef-list'); l2.appendChild(stageRow(el, c, power)); root.appendChild(l2); }
+    if (el) { const l2 = h('ul', 'ef-list efc-list'); l2.appendChild(stageRow(el, c, power)); main.appendChild(l2); }
   }
 
   function stageRow(st: Stage, c: Chapter, power: number): HTMLElement {
@@ -231,17 +257,17 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const squadHTML = members.length
       ? `<div class="efc-squad">${members.map((m) => `<div class="efc-sq" title="${esc(m.def.name)}">${heroPortraitSVG(m.def.art, { size: 44, rarity: m.def.rarity })}</div>`).join('')}</div>`
       : `<span class="ef-small" style="color:var(--ef-warn)">No squad set. Build one in Heroes.</span>`;
-    body.innerHTML = `
+    body.innerHTML = `<div class="efc-col efc-col--l">
       <div class="efc-sheet__head"><div>${starsHTML(stars)}</div><span class="ef-pill">${icon('energy', 14)} ${infinite ? '∞' : st.energy} energy</span></div>
       ${st.story?.[0] ? `<div class="efc-story">${esc(st.story[0])}</div>` : ''}
-      <div><div class="ef-label" style="margin-bottom:6px">Enemies</div><div class="efc-waves">${waves}</div></div>
+      <div><div class="ef-label" style="margin-bottom:6px">Enemies</div><div class="efc-waves">${waves}</div></div></div><div class="efc-col efc-col--r">
       <div class="efc-cmp"><div><span class="ef-caption">RECOMMENDED</span><b>${fmt(st.recommendedPower)}</b></div><div><span class="ef-caption">YOUR SQUAD</span><b class="efc-pw--${tone}">${fmt(power)}</b></div></div>
       <div class="ef-flex ef-gap-3" style="align-items:center;justify-content:space-between">${squadHTML}</div>
       ${bonds.length ? `<div class="efc-bonds">${bonds.map((b) => `<span class="ef-badge ef-badge--ok" title="${esc(b.blurb)}">Echo Bond: ${esc(b.name)} ${bondLabel(b)}</span>`).join('')}</div>` : ''}
-      <div><div class="ef-label" style="margin-bottom:6px">${stars ? 'Repeat rewards' : 'First-clear rewards'}${stars ? '' : ' <span class="ef-badge ef-badge--new">NEW</span>'}</div>${chipsHTML(reward.items)}<div class="ef-caption" style="margin-top:4px">+${fmt(stageXp(st))} XP to every squad hero</div></div>`;
+      <div><div class="ef-label" style="margin-bottom:6px">${stars ? 'Repeat rewards' : 'First-clear rewards'}${stars ? '' : ' <span class="ef-badge ef-badge--new">NEW</span>'}</div>${chipsHTML(reward.items)}<div class="ef-caption" style="margin-top:4px">+${fmt(stageXp(st))} XP to every squad hero</div></div></div>`;
     const acts = h('div', 'efc-actions');
     const canPay = (n: number) => infinite || energyNow() >= st.energy * n;
-    const fight = btn(`Fight${infinite ? '' : ` (${st.energy} energy)`}`, 'ef-btn--primary ef-btn--lg ef-btn--block', () => void startFight(st, c));
+    const fight = btn(`Fight${infinite ? '' : ` (${st.energy} energy)`}`, 'ef-btn--primary ef-btn--block efc-fight', () => void startFight(st, c));
     if (!members.length) fight.setAttribute('disabled', '');
     acts.appendChild(fight);
     const sweeps: [number, string][] = [[1, 'Sweep x1'], [5, 'Sweep x5']];
@@ -250,9 +276,10 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
       if (stars < 3 || !canPay(n)) b.setAttribute('disabled', '');
       acts.appendChild(b);
     }
-    body.appendChild(acts);
-    if (stars < 3) body.appendChild(h('div', 'efc-note', 'Earn 3 stars (no hero falls) to unlock instant sweeping.'));
-    else if (!canPay(1)) body.appendChild(h('div', 'efc-note', 'Not enough energy to sweep.'));
+    const right = body.querySelector('.efc-col--r') as HTMLElement;
+    right.appendChild(acts);
+    if (stars < 3) right.appendChild(h('div', 'efc-note', 'Earn 3 stars (no hero falls) to unlock instant sweeping.'));
+    else if (!canPay(1)) right.appendChild(h('div', 'efc-note', 'Not enough energy to sweep.'));
     sheet = ctx.modal(body, { title: elite ? st.name : `${c.id}-${st.index} ${st.name}`, dismissable: true });
   }
 
@@ -287,7 +314,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
       return;
     }
     renderChapter(c); // repaints (and closes any open sheet) before the result modal is opened, otherwise it would be closed at once
-    const body = h('div', 'efc-sheet');
+    const body = h('div', 'efc-sheet efc-sheet--flow');
     body.innerHTML = `<div class="ef-caption" style="text-align:center">${n} ${n === 1 ? 'run' : 'runs'} swept, +${fmt(stageXp(st) * n)} XP per hero</div>${tilesHTML(items)}`;
     body.appendChild(btn('Collect', 'ef-btn--primary ef-btn--block', () => { m.close(); renderChapter(c); }));
     const m = ctx.modal(body, { title: 'Sweep Complete', dismissable: true });
