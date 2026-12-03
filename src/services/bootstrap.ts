@@ -17,6 +17,8 @@ import { createLocalEconomy, type LocalEconomyService } from './economy';
 import { GooglePlayBillingProvider, LocalMockPurchaseProvider, UnavailablePurchaseProvider, LocalPlaceholderVerifier, RemoteReceiptVerifier, type PurchaseProvider, type ReceiptVerifier } from './purchases';
 import { ApiClient, KeyValueOfflineQueue } from './remote/api';
 import { RemoteSaveService } from './remote/saveService';
+import { LocalFileMailProvider, RemoteMailProvider, type MailProvider } from './mail';
+import { LocalHashedPromoProvider, RemotePromoProvider, type PromoProvider } from './promo';
 import { LocalSaveService, type SaveService } from './save';
 import { getDefaultStore, type KeyValueStore } from './storage';
 
@@ -29,6 +31,8 @@ export interface GameServices {
   content: ContentPack;
   purchaseProvider: PurchaseProvider;
   verifier: ReceiptVerifier;
+  mail: MailProvider;
+  promos: PromoProvider;
   /** Seed for a battle/summon claim, derived from the active save's nonce. Call bindSave first. */
   newSeed(kind: string): number;
   /** Tells the seeder where the current save lives (UI: `bindSave(() => currentSave)`). */
@@ -55,6 +59,7 @@ export function createSeeder(getSave: () => PlayerSave | null): (kind: string) =
 
 export async function createGameServices(opts: BootOptions = {}): Promise<GameServices> {
   const online = opts.online ?? CONFIG.onlineEnabled;
+  const baseUrl: string = (import.meta as unknown as { env: { BASE_URL?: string } }).env.BASE_URL ?? './';
   const store = opts.store ?? getDefaultStore();
   const offset = online && !opts.clock ? new OffsetClock(systemClock) : null;
   const clock: Clock = opts.clock ?? offset ?? systemClock;
@@ -76,6 +81,8 @@ export async function createGameServices(opts: BootOptions = {}): Promise<GameSe
     economy: createLocalEconomy({ clock, content }),
     purchaseProvider: online ? new GooglePlayBillingProvider() : CONFIG.testBuild ? new LocalMockPurchaseProvider() : new UnavailablePurchaseProvider(),
     verifier: api ? new RemoteReceiptVerifier(api) : new LocalPlaceholderVerifier(clock),
+    mail: api ? new RemoteMailProvider(api) : new LocalFileMailProvider(`${baseUrl}mail/mail.json`, opts.fetch),
+    promos: api ? new RemotePromoProvider(api) : new LocalHashedPromoProvider({ store, url: `${baseUrl}promo/codes.json`, fetchFn: opts.fetch, adminCodes: typeof __ADMIN_BUILD__ !== 'undefined' && __ADMIN_BUILD__ }),
     newSeed: seed,
     bindSave: (g) => { getSave = g; },
   };

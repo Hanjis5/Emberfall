@@ -2,6 +2,7 @@
 import type { HeroDef, PlayerSave } from '../core/types';
 import type { AuthService, Session } from '../services/auth';
 import type { SaveService } from '../services/save';
+import { systemClock } from '../core/clock';
 import { isAdmin } from './guard';
 import * as C from './cheats';
 
@@ -103,6 +104,21 @@ export function renderAdminPanel(ctx: AdminPanelContext): HTMLElement {
     row(btn('Reset daily quests', () => apply((s) => C.resetDailyQuests(session, s, ctx.dailyQuestIds ?? [])))),
     row(questId, btn('Complete quest', () => apply((s) => C.completeQuest(session, s, questId.value.trim())))),
     row(pityR, pityU, btn('Set pity (rare, ultra)', () => apply((s) => C.setPity(session, s, { rare: +pityR.value, ultra: +pityU.value })))));
+
+  // Mail and promo codes
+  const mTitle = el('input', { placeholder: 'title', value: 'Test gift' }), mBody = el('input', { placeholder: 'text', value: 'A test message from the admin panel.' });
+  const mGems = num('50', 'gems'), mEnergy = num('30', 'energy'), mHours = num('48', 'expires (hours)');
+  const pCode = el('input', { placeholder: 'CODE', value: 'TESTCODE' });
+  const pGems = num('100', 'gems'), pEnergy = num('20', 'energy'), pMax = num('0', 'max uses (0 = none)'), pDays = num('30', 'valid for (days)');
+  sec('Mail and promo codes (debug only)',
+    row(mTitle, mBody), row(mGems, mEnergy, mHours),
+    row(btn('Send test mail to me', () => apply((s) => C.sendTestMail(session, s, { title: mTitle.value, body: mBody.value, reward: { diamonds: +mGems.value, energy: +mEnergy.value }, expiresInHours: +mHours.value || undefined })))),
+    row(pCode, pGems, pEnergy), row(pMax, pDays),
+    row(btn('Create promo code', async () => {
+      const now = systemClock.now();
+      const e = await C.createPromoCode(session, { code: pCode.value, reward: { diamonds: +pGems.value, energy: +pEnergy.value }, startsAt: new Date(now - 60_000).toISOString(), endsAt: new Date(now + (+pDays.value || 30) * 86_400_000).toISOString(), maxUses: +pMax.value > 0 ? +pMax.value : undefined });
+      say(`Created ${e.id}. Redeem "${pCode.value.toUpperCase()}" in Settings. Only its hash is stored.`);
+    })));
 
   // Battle toggles
   const toggle = (label: string, key: 'godMode' | 'infiniteEnergy' | 'skipBattles') => {

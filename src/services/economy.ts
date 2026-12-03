@@ -6,13 +6,14 @@
  * Failures throw EconomyError / StoreError and leave the save (and nonce) untouched.
  */
 import type { PlayerSave, Reward, Stage, Quest } from '../core/types';
-import type { BattleClaim, EconomyService, EconomyTxn, TxnKind, TxnResult, VerifiedReceipt } from '../core/economy';
+import type { BattleClaim, EconomyService, EconomyTxn, PromoGrant, TxnKind, TxnResult, VerifiedReceipt } from '../core/economy';
 import type { ContentPack } from '../core/content';
 import { CONFIG } from '../core/config';
 import { FakeClock, type Clock } from '../core/clock';
 import { mulberry32, txnSeed, type Rng } from '../core/rng';
 import { ITEM, addCounter, addEnergy, buyEnergyRefill, claimFreeEnergy, ascendHero, applyReward, claimQuest, completeStage, levelUpHero, performSummon, startStage, starUpHero } from '../engine/rewards';
 import type { BattleResult } from '../engine/types';
+import { addMail, claimAllMail, claimMail, getMail } from '../engine/mail';
 import { StoreError, cooldownRemaining, findItem, owns, passActive, type FullGrants, type Receipt, type ShopItem } from './catalog';
 
 export const LEDGER_CAP = 50;
@@ -146,6 +147,32 @@ export class LocalEconomyService implements EconomyService {
     });
   }
 
+  // ---- inbox / promo --------------------------------------------------------------
+  claimMail(save: PlayerSave, mailId: string): TxnResult {
+    return this.commit(save, 'mail_claim', { mailId }, (s, rng, now) => {
+      const r = claimMail(s, mailId, rng, now, { heroRarity: this.heroRarity });
+      if (!r.ok) throw new EconomyError(r.reason);
+      return { save: r.save, result: { mailId, grants: r.grants } };
+    });
+  }
+  claimAllMail(save: PlayerSave): TxnResult {
+    return this.commit(save, 'mail_claim', { all: true }, (s, rng, now) => {
+      const r = claimAllMail(s, rng, now, { heroRarity: this.heroRarity });
+      if (!r.claimed.length) throw new EconomyError('nothing_to_claim', 'There is nothing to claim.');
+      return { save: r.save, result: { claimed: r.claimed, grants: r.grants } };
+    });
+  }
+  redeemPromo(save: PlayerSave, promo: PromoGrant): TxnResult {
+    return this.commit(save, 'promo_redeem', { promo }, (s, _r, now) => {
+      const mail = getMail(s);
+      if (mail.promoUsed.includes(promo.id)) throw new EconomyError('promo_used', 'You have already used this code.');
+      const days = promo.mailExpiresInDays ?? 30;
+      const withMsg = addMail(s, { id: `promo_${promo.id}`, title: promo.title, body: promo.body, reward: promo.reward, sentAt: now, expiresAt: now + days * 86_400_000, source: 'promo' });
+      const m2 = getMail(withMsg);
+      return { save: { ...withMsg, mail: { ...m2, promoUsed: [...m2.promoUsed, promo.id] } }, result: { promoId: promo.id, mailId: `promo_${promo.id}` } };
+    });
+  }
+
   spendOnHero(save: PlayerSave, a: { kind: 'level_up' | 'star_up' | 'ascend'; heroUid: string; levels?: number }): TxnResult {
     const input = { kind: a.kind, heroUid: a.heroUid, levels: a.levels };
     return this.commit(save, a.kind, input, (s) => {
@@ -256,6 +283,8 @@ function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSa
     case 'daily_chest': return inp.sku === 'daily_chest' ? e.claimDailyChest(before) : e.claimPassDaily(before, inp.sku);
     case 'energy_refill': return e.buyEnergy(before, inp.pack);
     case 'energy_free': return e.claimFreeEnergy(before, inp.tzOffsetMin);
+    case 'mail_claim': return inp.all ? e.claimAllMail(before) : e.claimMail(before, inp.mailId);
+    case 'promo_redeem': return e.redeemPromo(before, inp.promo);
     case 'purchase': return e.grantPurchase(before, inp.sku, inp.receipt);
     case 'admin': if (inp.op === 'grant') return e.adminGrant(before, inp.reward, inp.reason); if (inp.op === 'setCurrencies') return e.adminSetCurrencies(before, inp.v, inp.reason);
       throw new EconomyError('not_replayable');

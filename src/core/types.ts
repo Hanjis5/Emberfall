@@ -64,6 +64,16 @@ export interface Stage { id: string; chapter: number; index: number; name: strin
 export interface Chapter { id: number; name: string; blurb: string; boss: string; stages: Stage[]; }
 export interface Quest { id: string; kind: 'daily' | 'story' | 'achievement'; title: string; desc: string; goal: { metric: string; target: number }; reward: Reward; }
 
+/** Inbox message. Rewards are free and are only applied through EconomyService.claimMail. */
+export interface MailMsg { id: string; title: string; body: string; reward?: Reward; sentAt: number; expiresAt?: number; source?: 'file' | 'daily_login' | 'promo' | 'admin' | 'server' }
+export interface MailState {
+  inbox: MailMsg[];
+  /** id -> time claimed (reward mail) or read (info mail). Kept after the message is pruned so it is never re-delivered. */
+  done: Record<string, number>;
+  /** Promo ids this account has redeemed (one use per account). */
+  promoUsed: string[];
+}
+
 export interface PlayerSave {
   version: number; accountId: string; displayName: string; createdAt: number; lastSeen: number;
   currencies: Currencies; energy: { value: number; updatedAt: number };
@@ -78,4 +88,6 @@ export interface PlayerSave {
   identities: LinkedIdentity[];
   /** v2: last 50 economy transactions (ring buffer) for support / server sync. */
   ledger: EconomyTxn[];
+  /** Inbox (optional for older saves; read through getMail). */
+  mail?: MailState;
 }

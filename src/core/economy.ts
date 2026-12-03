@@ -1,8 +1,8 @@
 // ECONOMY CONTRACT. Gold, diamonds, shards, scrolls, loot and quest rewards change ONLY through an EconomyService.
 // Local implementation runs in-app; the same interface later calls the Worker, which re-runs the pure engine with `txn.seed` and compares `txn.result`.
-import type { PlayerSave, Reward, Stage, Quest } from './types';
+import type { MailMsg, PlayerSave, Reward, Stage, Quest } from './types';
 
-export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'admin' | 'starter' | 'sweep';
+export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep';
 export interface EconomyTxn {
   id: string;            // `${accountId}:${nonce}`
   kind: TxnKind; at: number; nonce: number; seed: number;
@@ -35,9 +35,19 @@ export interface EconomyService {
   buyEnergy(save: PlayerSave, pack: 'full' | 'small'): TxnResult;
   /** Free noon/evening energy window (local time via tzOffsetMin). Throws EconomyError('not_ready'). Placeholder for a future rewarded-ad refill: same txn shape, kind 'energy_free'. */
   claimFreeEnergy(save: PlayerSave, tzOffsetMin: number): TxnResult;
+  /** Claims one inbox reward (free reward only). Throws EconomyError('unknown_mail'|'already_claimed'|'expired'|'no_reward'). */
+  claimMail(save: PlayerSave, mailId: string): TxnResult;
+  /** Claims every claimable inbox reward. */
+  claimAllMail(save: PlayerSave): TxnResult;
+  /** Records one promo redemption and delivers its reward as an inbox message (never straight into the account). Throws EconomyError('promo_used'). The caller has already validated code, dates and total cap. */
+  redeemPromo(save: PlayerSave, promo: PromoGrant): TxnResult;
   /** ADMIN ONLY (caller must have passed requireAdmin; server checks role). Absolute set; logged as kind 'admin'. */
   adminSetCurrencies(save: PlayerSave, v: { gold?: number; diamonds?: number }, reason: string): TxnResult;
   /** ADMIN ONLY escape hatch for non-reward state edits (hero level, progress, energy...). Logged; NOT replayable. */
   adminPatch(save: PlayerSave, reason: string, fn: (s: PlayerSave) => PlayerSave): TxnResult;
 }
 export interface VerifiedReceipt { sku: string; receiptId: string; provider: 'google_play' | 'local_mock'; verifiedBy: 'server' | 'local_placeholder'; at: number }
+
+/** What a validated promo code turns into: one inbox message. */
+export interface PromoGrant { id: string; title: string; body: string; reward: Reward; mailExpiresInDays?: number }
+export type { MailMsg };

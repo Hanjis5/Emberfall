@@ -7,7 +7,7 @@ import type { ContentPack } from '../core/content';
 import type { SaveService } from '../services/save';
 import type { PurchaseProvider, ReceiptVerifier } from '../services/purchases';
 
-export type Route = 'hearth' | 'heroes' | 'campaign' | 'summon' | 'shop' | 'quests' | 'battle' | 'squad' | 'admin' | 'settings';
+export type Route = 'hearth' | 'heroes' | 'campaign' | 'summon' | 'shop' | 'quests' | 'battle' | 'squad' | 'inbox' | 'admin' | 'settings';
 
 export interface Screen {
   el: HTMLElement;                 // root element, mounted in the shell's content area

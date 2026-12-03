@@ -7,7 +7,10 @@ import type { PurchaseProvider, ReceiptVerifier } from '../services/purchases';
 import type { AuthService } from '../services/auth';
 import { regenEnergy, msToNextEnergy, energyCap, syncQuests } from '../engine/rewards';
 import { CONFIG } from '../core/config';
+import { mergeMail, unreadCount } from '../engine/mail';
 import { startFpsMeter } from './fpsMeter';
+import type { MailProvider } from '../services/mail';
+import type { PromoProvider } from '../services/promo';
 import { openEnergyRefill } from './screens/shared/energyRefill';
 import { icon, type UiIcon } from '../art/icons';
 import type { Clock } from '../core/clock';
@@ -19,7 +22,7 @@ import { applyDailyLogin, claimableCount, esc, fmtCompact, fmtCountdown, fmtNum,
 
 export interface AdminStateShape { godMode: boolean; speedMultiplier: number; infiniteEnergy: boolean; skipBattles: boolean }
 /** Subset of GameServices (src/services/bootstrap.ts) that the shell needs. */
-export interface Services { purchaseProvider: PurchaseProvider; verifier: ReceiptVerifier; clock: Clock; auth: AuthService; saves: SaveService; economy: EconomyService; content: ContentPack; newSeed(kind: string): number; bindSave(getSave: () => PlayerSave | null): void }
+export interface Services { mail: MailProvider; promos: PromoProvider; purchaseProvider: PurchaseProvider; verifier: ReceiptVerifier; clock: Clock; auth: AuthService; saves: SaveService; economy: EconomyService; content: ContentPack; newSeed(kind: string): number; bindSave(getSave: () => PlayerSave | null): void }
 
 /** AppContext plus shell-only capabilities used by settings/admin/login flows. */
 export interface ShellContext extends AppContext {
@@ -52,7 +55,7 @@ const TABS: { route: Route; label: string; icon: UiIcon }[] = [
 ];
 const ADMIN_ON = typeof __ADMIN_BUILD__ !== 'undefined' && __ADMIN_BUILD__;
 const IMMERSIVE: Route[] = ['battle', 'squad'];
-const TAB_FOR: Partial<Record<Route, Route>> = { quests: 'hearth', battle: 'campaign', squad: 'heroes' };
+const TAB_FOR: Partial<Record<Route, Route>> = { quests: 'hearth', battle: 'campaign', squad: 'heroes', inbox: 'hearth' };
 
 export function mountShell(opts: ShellOptions): { destroy(): void } {
   const { root, services } = opts;
@@ -116,7 +119,10 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     return b;
   };
   const settingsBtn = toolBtn('settings', 'Settings', 'settings');
-  tools.append(settingsBtn);
+  const mailBtn = toolBtn('mail', 'Inbox', 'inbox');
+  const mailBadge = h('span', 'ef-topbar__badge ef-hidden');
+  mailBtn.append(mailBadge);
+  tools.append(mailBtn, settingsBtn);
   // Role is re-checked by src/admin in every cheat call; this is only visibility.
   if (ADMIN_ON && session.role === 'admin') tools.prepend(toolBtn('admin', 'Admin panel', 'admin', 'ef-topbar__btn--admin'));
 
@@ -128,6 +134,9 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     vGem.textContent = fmtCompact(save.currencies.diamonds);
     vEnergy.textContent = `${opts.adminState.infiniteEnergy && session.role === 'admin' ? '∞' : e.value}/${cap}`;
     vEnergy.classList.toggle('is-over', e.value > cap);
+    const unread = unreadCount(save, now());
+    mailBadge.textContent = unread > 9 ? '9+' : String(unread);
+    mailBadge.classList.toggle('ef-hidden', unread === 0);
     vRegen.textContent = e.value >= cap ? '' : fmtCountdown(msToNextEnergy(save.energy, now(), cap));
     const sig = `${save.currencies.gold}|${save.currencies.diamonds}`;
     if (sig !== lastCur) {
@@ -275,6 +284,18 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     currentRoute: () => route,
   };
 
+  // ----- mail delivery (provider only fetches; claiming goes through the economy)
+  async function syncMail(): Promise<void> {
+    try {
+      const msgs = await services.mail.fetch(save.accountId, now());
+      if (destroyed) return;
+      const next = mergeMail(save, msgs, now());
+      if (next !== save) { save = bookkeep(next); autosaver.schedule(); chrome(); if (route === 'inbox') mountRoute(); }
+    } catch (e) { console.warn('mail sync failed', e); }
+  }
+  void syncMail();
+  const mailTimer = setInterval(() => void syncMail(), 5 * 60_000);
+
   // ----- timers & lifecycle
   const secondTimer = setInterval(renderTopbar, 1000);
   const minuteTimer = setInterval(() => {
@@ -296,7 +317,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   function destroy(): void {
     if (destroyed) return;
     destroyed = true;
-    clearInterval(secondTimer); clearInterval(minuteTimer); stopFps?.();
+    clearInterval(secondTimer); clearInterval(minuteTimer); clearInterval(mailTimer); stopFps?.();
     document.removeEventListener('visibilitychange', onVis);
     document.removeEventListener('keydown', onKey);
     window.removeEventListener('pagehide', flush);

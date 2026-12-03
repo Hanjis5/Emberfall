@@ -1,0 +1,30 @@
+{
+  "_help": "Edit me. 'to' is \"all\" or a list of account ids. Dates are ISO strings. Reward keys: gold, diamonds, energy, shards, scrollStandard, scrollPremium, heroId. Delivered messages are copied into the save, so editing an old message does not change mail players already received.",
+  "messages": [
+    {
+      "id": "welcome_gift",
+      "to": "all",
+      "title": "Welcome to Emberfall!",
+      "body": "The Last Ember is glad you came. Take this welcome gift and light your first lantern.",
+      "sentAt": "2026-12-01T00:00:00Z",
+      "expiresAt": "2027-12-31T00:00:00Z",
+      "reward": { "diamonds": 150, "gold": 5000, "energy": 50, "scrollStandard": 3 }
+    },
+    {
+      "id": "apology_sample",
+      "to": "all",
+      "title": "Sorry about the lag",
+      "body": "The squad editor was slow on some phones. This small gift is our apology.",
+      "sentAt": "2026-12-03T00:00:00Z",
+      "expiresAt": "2027-01-31T00:00:00Z",
+      "reward": { "diamonds": 50, "energy": 30 }
+    },
+    {
+      "id": "news_energy_update",
+      "to": "all",
+      "title": "New: refill your energy",
+      "body": "Energy now regenerates every 3 minutes, and you can claim a free refill at noon and 6 pm. Tap the energy bar any time to refill.",
+      "sentAt": "2026-12-03T00:00:00Z"
+    }
+  ]
+}

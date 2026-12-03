@@ -1,0 +1,63 @@
+{
+  "codes": [
+    {
+      "id": "welcome_gift_code",
+      "codeHash": "349c1d0602b42506e98217f3324439de3e8eec94cf32fce39bfb2d485fd9141c",
+      "title": "Welcome Gift Code",
+      "body": "Thank you for joining the Last Ember. Here is a little warmth.",
+      "reward": {
+        "diamonds": 100,
+        "energy": 30
+      },
+      "startsAt": "2026-12-01T00:00:00Z",
+      "endsAt": "2027-12-31T00:00:00Z"
+    },
+    {
+      "id": "lantern_promo",
+      "codeHash": "93b69b46db9d140c65ba354323e84e28dbef9188e37697e88132f79e4d1f01c2",
+      "title": "Lantern Promo",
+      "body": "A lantern-bearer left this for you.",
+      "reward": {
+        "energy": 50,
+        "scrollPremium": 1
+      },
+      "startsAt": "2026-12-01T00:00:00Z",
+      "endsAt": "2027-06-30T00:00:00Z",
+      "maxUses": 1000
+    },
+    {
+      "id": "old_gift",
+      "codeHash": "97a8113205f86cc7f41f77eacda3cf4e972ee66d7ffb98f4307e9c2060718168",
+      "title": "Old Ember",
+      "body": "An old gift.",
+      "reward": {
+        "gold": 5000
+      },
+      "startsAt": "2025-01-01T00:00:00Z",
+      "endsAt": "2025-02-01T00:00:00Z"
+    },
+    {
+      "id": "soon_gift",
+      "codeHash": "52be89a6995dd93fbd938ff50c2ed375f7322faaf91e3039bca1abf668c06da5",
+      "title": "Coming Soon",
+      "body": "Not yet.",
+      "reward": {
+        "gold": 5000
+      },
+      "startsAt": "2027-06-01T00:00:00Z",
+      "endsAt": "2027-12-31T00:00:00Z"
+    },
+    {
+      "id": "single_use_gift",
+      "codeHash": "58f5b81d0ffb0c3b8a86c2fb14bb4d971386a56dd8b3bc9a53d3af196aca38b4",
+      "title": "Single-Use Code",
+      "body": "Only one lantern-bearer can claim this one.",
+      "reward": {
+        "diamonds": 200
+      },
+      "startsAt": "2026-12-01T00:00:00Z",
+      "endsAt": "2027-12-31T00:00:00Z",
+      "maxUses": 1
+    }
+  ]
+}

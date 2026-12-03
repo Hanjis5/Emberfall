@@ -3,7 +3,7 @@
  * Local-only caveat: a determined user can edit storage (and recompute checksums); the checksum
  * detects accidental corruption and casual edits, not tampering. Server-side validation is the real fix.
  */
-import type { PlayerSave } from '../core/types';
+import type { MailState, PlayerSave } from '../core/types';
 import { systemClock } from '../core/clock';
 import { CONFIG } from '../core/config';
 import { getDefaultStore, type KeyValueStore } from './storage';
@@ -68,6 +68,15 @@ const MIGRATIONS: Record<number, (r: Raw) => Raw> = {
 
 const isObj = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+function cleanMail(raw: unknown): PlayerSave['mail'] {
+  if (!isObj(raw)) return undefined;
+  const inbox = (Array.isArray(raw.inbox) ? raw.inbox : []).filter((m): m is Record<string, unknown> => isObj(m) && typeof m.id === 'string' && typeof m.title === 'string') as unknown as MailState['inbox'];
+  const done: Record<string, number> = {};
+  if (isObj(raw.done)) for (const [k, v] of Object.entries(raw.done)) if (typeof v === 'number') done[k] = v;
+  const promoUsed = (Array.isArray(raw.promoUsed) ? raw.promoUsed : []).filter((x): x is string => typeof x === 'string');
+  return { inbox, done, promoUsed };
+}
+
 export function migrate(raw: unknown): PlayerSave {
   if (!isObj(raw)) throw new SaveError('invalid', 'Save is not an object.');
   let cur: Raw = { ...raw };
@@ -110,6 +119,7 @@ function normalise(r: Raw): PlayerSave {
     },
     summon: o('summon', d.summon) as PlayerSave['summon'],
     purchases: arr('purchases') as PlayerSave['purchases'],
+    mail: cleanMail(r.mail),
     flags: o('flags', d.flags) as PlayerSave['flags'],
     rngNonce: Math.max(0, Math.floor(num(r.rngNonce, 0))),
     identities: arr('identities') as PlayerSave['identities'],

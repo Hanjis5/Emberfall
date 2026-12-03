@@ -4,7 +4,7 @@
 import type { Element, Role, FactionId, GearSlot, Rarity } from '../core/types';
 import { mix, lighten, shade, uniquePrefix } from './rng';
 
-export type UiIcon = 'camp' | 'heroes' | 'map' | 'summon' | 'shop' | 'settings' | 'quest' | 'admin';
+export type UiIcon = 'camp' | 'heroes' | 'map' | 'summon' | 'shop' | 'settings' | 'quest' | 'admin' | 'mail';
 export type MiscIcon = 'star' | 'lock' | 'check' | 'close' | 'plus' | 'chevron';
 export type IconName = 'gold' | 'gem' | 'energy' | Element | Role | FactionId | GearSlot | UiIcon | MiscIcon;
 
@@ -18,7 +18,7 @@ export const ICON_GROUPS: Record<string, IconName[]> = {
   roles: ['warden', 'striker', 'mystic', 'ranger', 'support'],
   factions: ['cinder_throne', 'tidebound', 'wildroot', 'hollow_court', 'dawn_order'],
   gear: ['weapon', 'helm', 'chest', 'boots', 'ring', 'amulet'],
-  ui: ['camp', 'heroes', 'map', 'summon', 'shop', 'settings', 'quest', 'admin'],
+  ui: ['camp', 'heroes', 'map', 'summon', 'shop', 'settings', 'quest', 'admin', 'mail'],
   misc: ['lock', 'check', 'close', 'plus', 'chevron'],
 };
 export const ICON_NAMES: IconName[] = Object.values(ICON_GROUPS).flat();
@@ -114,6 +114,7 @@ function mono(name: IconName): string {
       let teeth = ''; for (let i = 0; i < 8; i++) teeth += `<rect x="13.6" y="2.6" width="4.8" height="6" rx="1.4" transform="rotate(${i * 45} 16 16)" fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>`;
       return `${teeth}<circle cx="16" cy="16" r="8" ${T}/><circle cx="16" cy="16" r="3.2" ${S}/>`;
     }
+    case 'mail': return `<rect x="4.5" y="8" width="23" height="16" rx="3" ${T}/><path d="M5.5 10L16 18L26.5 10" ${S}/>`;
     case 'quest': return `<path d="M10.5 5H25.5V22A5 5 0 0 1 20.5 27H7.5A4 4 0 0 0 10.5 23Z" ${T}/><path d="M10.5 5A2.8 2.8 0 0 0 10.5 10.6" ${S}/><path d="M14.5 11H21.5M14.5 15.5H21.5M14.5 20H18.5" ${S}/>`;
     case 'admin': return `<path d="M16 3L27 7V15C27 22 22 27 16 29C10 27 5 22 5 15V7Z" ${T}/><circle cx="16" cy="13.5" r="3.3" ${S}/><path d="M16 16.8V22M16 19.5H19M16 22H18.5" ${S}/>`;
     case 'lock': return `<rect x="6.5" y="14" width="19" height="14" rx="3" ${T}/><path d="M10.5 14V10.5A5.5 5.5 0 0 1 21.5 10.5V14" ${S}/><circle cx="16" cy="21" r="1.8" fill="currentColor"/>`;

@@ -2,6 +2,7 @@
 import type { Screen, ScreenFactory } from '../context';
 import type { ShellContext } from '../app';
 import { AuthError } from '../../services/auth';
+import { PROMO_MESSAGES, PromoError } from '../../services/promo';
 import { button, esc, h, loadUiSettings, saveUiSettings, validateCredentials } from '../util';
 
 const errText = (e: unknown): string => (e instanceof AuthError ? e.message : (e as Error)?.message ?? String(e));
@@ -35,6 +36,31 @@ export const settingsScreen: ScreenFactory = (c): Screen => {
   acc.append(h('div', 'ef-caption', `Hero collection: ${save.heroes.length} owned. `));
   acc.append(h('div', 'ef-row', `<div class="ef-row__body"><div class="ef-row__sub">Account ID</div><div class="ef-small ef-num" style="word-break:break-all;user-select:all">${esc(session.accountId)}</div></div>`));
   acc.append(h('div', 'ef-row is-locked', `<div class="ef-row__body"><div class="ef-row__title">Link Google Play Games</div><div class="ef-row__sub">Coming soon: sign in on any device</div></div><div class="ef-row__end"><button class="ef-btn ef-btn--sm" disabled>Link</button></div>`));
+
+  const rd = panel('Redeem code');
+  rd.append(h('p', 'ef-small ef-dim', 'Have a promo code? Rewards are delivered to your inbox.'));
+  const codeField = input('Code', 'text', 'off', 'ENTER-CODE');
+  codeField.querySelector('input')!.setAttribute('autocapitalize', 'characters');
+  const rm = msg();
+  const redeem = button('Redeem', 'ef-btn--primary ef-btn--block', async (b) => {
+    const code = val(codeField).trim();
+    if (!code) return fail(rm, PROMO_MESSAGES.empty);
+    b.classList.add('is-busy');
+    try {
+      const grant = await ctx.services.promos.lookup(code, session.accountId, ctx.now());
+      const t = ctx.economy.redeemPromo(ctx.getSave(), grant);
+      ctx.update(() => t.save);
+      await ctx.services.promos.confirm(grant.id);
+      codeField.querySelector('input')!.value = '';
+      good(rm, 'Code accepted! Your reward is waiting in the inbox.');
+      rm.append(' ', button('Open inbox', 'ef-btn--sm ef-btn--secondary', () => ctx.navigate('inbox')));
+    } catch (e) {
+      if (e instanceof PromoError) fail(rm, e.message);
+      else if ((e as { code?: string }).code === 'promo_used') fail(rm, PROMO_MESSAGES.used);
+      else fail(rm, errText(e));
+    } finally { b.classList.remove('is-busy'); }
+  });
+  rd.append(codeField, rm, redeem);
 
   if (session.guest) {
     const up = panel('Upgrade guest to account');
