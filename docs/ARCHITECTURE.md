@@ -74,3 +74,10 @@ Conflict policy (409): `lastWriteWins` on `lastSeen`, optional `onConflict` hook
 
 ## Online accounts: password rule (owner requirement)
 When the server is built, passwords are hashed server-side with a salted slow hash (Argon2id, scrypt or PBKDF2) and never stored, logged or returned in plain text; the client sends the password only over TLS. Today's local `AuthService` already stores only a salted PBKDF2 hash (`hashNew`), but local hashing is not a substitute for the server rule.
+
+## Squad editor and card performance
+
+- `src/ui/screens/squad.ts` is a full-screen route (`squad`, immersive): arena with four full-body figures on top, filterable horizontal roster below. Tap a roster card to fill the next open slot, tap a figure to remove it, drag a figure onto another slot to swap (onto an empty slot sends it to the back). Auto-fill brute-forces the best 4 of the top 14 heroes by power including bond bonuses. Three presets are stored in localStorage (`emberfall:squad-presets:<accountId>`), not in the save.
+- The roster is windowed: only items near the viewport exist in the DOM (about 12-18 of 120), moved by an rAF scroll handler; thumbnails are preloaded ahead of the scroll.
+- Grids use `heroCardHTML(def, { lite: true })`: flat CSS border, text stars, no SVG frame/filter/animation, `contain: layout paint style`. The full card (rarity SVG frame, shine) is kept for the detail view and summon reveal.
+- Card art is `public/art/thumbs/{sm,lg}/{heroes,enemies}/<id>.webp` (128x180 / 256x358), cropped from the painted sprites by `scripts/make-thumbs.py` (`uv run --with pillow scripts/make-thumbs.py`). Re-run it after adding sprites. The old SVG portraits are still used only in the battle turn strip fallback and the art preview.

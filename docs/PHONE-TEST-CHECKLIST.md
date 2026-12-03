@@ -26,3 +26,11 @@ Install: copy `emberfall-debug.apk` to the phone, open it, allow "Install unknow
    - [ ] Wrong password shows an error and does not log in.
 6. Anything odd
    - [ ] Note screen, step and a screenshot for any overlap, cut-off text or crash.
+
+## Squad editor (new)
+- Heroes > Edit squad opens a full screen; Back returns to Heroes.
+- Scroll the bottom roster fast: should stay smooth, thumbnails should not pop in late.
+- Tap a roster card to add, tap a figure to remove, drag a figure onto another to swap.
+- Filters (rarity, element, role) and Power/Level sort work; Auto-fill best team fills 4 heroes.
+- Save a team into preset 1/2/3, change the squad, tap the preset to restore it.
+- 10-pull: the "new heroes / shards" line sits below the cards, not under the NEW badges.
