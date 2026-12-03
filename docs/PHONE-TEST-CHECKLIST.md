@@ -34,3 +34,13 @@ Install: copy `emberfall-debug.apk` to the phone, open it, allow "Install unknow
 - Filters (rarity, element, role) and Power/Level sort work; Auto-fill best team fills 4 heroes.
 - Save a team into preset 1/2/3, change the squad, tap the preset to restore it.
 - 10-pull: the "new heroes / shards" line sits below the cards, not under the NEW badges.
+
+## Energy, shop, inbox, promo (new)
+- Energy bar shows value/cap; tap it (or the +) for the refill pop-up. Above the cap it turns green (for example 144/100) and the timer disappears.
+- Full refill prices go 50, 75, 100, 150 gems on repeat use today; small +30 is 20 gems. With too few gems the button says how many more you need and the link opens the gem shop.
+- Start a stage with too little energy: the refill pop-up opens instead of a plain error.
+- Free refill: claim at noon / 6 pm local (Shop > Energy). Second tap does nothing until the next window.
+- Shop tabs: Diamonds ($0.99-$49.99 packs), Energy (free refill, gem refill, Energy Pass), Gold, Offers (Starter Pack with a Rare hero). Test builds show "Test mode, no real charge".
+- Mail icon (top right) shows an unread badge. Claim one, then Claim all; claimed mail turns grey.
+- Settings > Redeem code. Test codes (test builds only): `EMBERFALL` (100 gems + 30 energy), `LANTERN50` (50 energy + a premium scroll), `OLDEMBER` (expired), `NOTYET` (not started), `ONEUSE` (global limit of 1). Using the same code twice says already used; five wrong tries lock redeeming for a minute. The reward arrives in the inbox, not the account.
+- FPS meter bottom-left (test builds): scroll the squad roster quickly; green means 55+ fps.
