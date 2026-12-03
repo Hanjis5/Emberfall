@@ -8,6 +8,7 @@ type Arch =
 
 const dmg = (mult: number, extra: Partial<Extract<Effect, { kind: 'damage' }>> = {}): Effect => ({ kind: 'damage', mult, ...extra });
 const st = (status: Extract<Effect, { kind: 'status' }>['status'], turns: number, chance: number): Effect => ({ kind: 'status', status, turns, chance: Math.round(chance * 100) });
+const stp = (status: Extract<Effect, { kind: 'status' }>['status'], turns: number, chance: number, power: number): Effect => ({ kind: 'status', status, turns, chance: Math.round(chance * 100), power });
 
 const ARCH: Record<Arch, { cd: number; target: Target; fx: Effect[]; desc: string }> = {
   basic: { cd: 0, target: 'enemy', fx: [dmg(1)], desc: 'A plain, honest hit.' },
@@ -23,9 +24,9 @@ const ARCH: Record<Arch, { cd: number; target: Target; fx: Effect[]; desc: strin
   silence: { cd: 3, target: 'enemy', fx: [dmg(0.7), st('silence', 2, 0.75)], desc: 'Chance to silence skills.' },
   weaken: { cd: 3, target: 'enemy', fx: [dmg(0.7), st('weaken', 2, 0.8)], desc: 'Lowers target damage.' },
   slow: { cd: 3, target: 'all_enemies', fx: [dmg(0.5), st('spd_down', 2, 0.7)], desc: 'Slows the squad.' },
-  shield: { cd: 4, target: 'all_allies', fx: [st('shield', 2, 1)], desc: 'Shields all allies.' },
-  mend: { cd: 3, target: 'lowest_hp_ally', fx: [{ kind: 'heal', mult: 1.2 }], desc: 'Heals the weakest ally.' },
-  regen: { cd: 4, target: 'all_allies', fx: [st('regen', 3, 1)], desc: 'Regeneration for all allies.' },
+  shield: { cd: 4, target: 'all_allies', fx: [stp('shield', 2, 1, 12)], desc: 'Shields all allies.' },
+  mend: { cd: 3, target: 'lowest_hp_ally', fx: [{ kind: 'heal', mult: 0.12, scale: 'hp' }], desc: 'Heals the weakest ally.' },
+  regen: { cd: 4, target: 'all_allies', fx: [stp('regen', 3, 1, 3)], desc: 'Regeneration for all allies.' },
   taunt: { cd: 4, target: 'self', fx: [st('taunt', 2, 1), st('def_up', 2, 1)], desc: 'Draws fire and hardens.' },
   rally: { cd: 4, target: 'all_allies', fx: [st('atk_up', 2, 1)], desc: 'Boosts ally attack.' },
   drain: { cd: 3, target: 'enemy', fx: [dmg(1.1), { kind: 'lifesteal', pct: 50 }], desc: 'Steals life.' },
@@ -34,11 +35,11 @@ const ARCH: Record<Arch, { cd: number; target: Target; fx: Effect[]; desc: strin
   dispel: { cd: 3, target: 'enemy', fx: [{ kind: 'dispel' }, dmg(0.8)], desc: 'Strips buffs, then hits.' },
   mark: { cd: 3, target: 'enemy', fx: [st('mark', 3, 1), dmg(0.5)], desc: 'Marks a target for extra damage.' },
   execute: { cd: 4, target: 'lowest_hp_enemy', fx: [dmg(1.7)], desc: 'Hunts the weakest hero.' },
-  cleanse: { cd: 3, target: 'all_allies', fx: [{ kind: 'cleanse' }, { kind: 'heal', mult: 0.5 }], desc: 'Cleanses and mends allies.' },
+  cleanse: { cd: 3, target: 'all_allies', fx: [{ kind: 'cleanse' }, { kind: 'heal', mult: 0.05, scale: 'hp' }], desc: 'Cleanses and mends allies.' },
   volley: { cd: 3, target: 'random_enemies', fx: [dmg(0.6, { hits: 4 })], desc: 'Four shots at random targets.' },
   hpslam: { cd: 3, target: 'enemy', fx: [dmg(0.3, { scale: 'hp' })], desc: 'Damage scales with its own max HP.' },
   rage: { cd: 4, target: 'self', fx: [st('atk_up', 3, 1), st('spd_up', 3, 1)], desc: 'Works itself into a frenzy.' },
-  revive: { cd: 6, target: 'lowest_hp_ally', fx: [{ kind: 'revive', hpPct: 40 }, { kind: 'heal', mult: 1 }], desc: 'Calls a fallen ally back.' },
+  revive: { cd: 6, target: 'lowest_hp_ally', fx: [{ kind: 'revive', hpPct: 30 }], desc: 'Calls a fallen ally back.' },
   invuln: { cd: 6, target: 'self', fx: [st('invulnerable', 1, 1), st('def_up', 2, 1)], desc: 'Briefly cannot be harmed.' },
 };
 
@@ -62,12 +63,21 @@ const mkSkills = (id: string, specs: SkillSpec[]): Skill[] => [
     return { id: `${id}_s${i + 1}`, name, desc: x.desc, cooldown: x.cd, target: x.target, effects: x.fx };
   }),
 ];
+// Enemies are always level 1 in battle, so chapter growth is baked into their base stats. G tracks the stat multiplier of a
+// player squad at the middle of the chapter (levels ~ 8 per chapter, a star per two chapters) so stage ramps come from wave size.
+const growth = (chapter: number): number => {
+  const level = 1 + 8 * (chapter - 1) + 3, stars = 1 + Math.floor((chapter - 1) / 2);
+  return (1 + 0.06 * (level - 1)) * (1 + 0.2 * (stars - 1)) / 1.18;
+};
+export const ENEMY_BASE = { hp: 170, atk: 800, def: 40, spd: 25 };
+// Per-chapter lethality trim (index = chapter - 1), calibrated against the headless squad sim in tests/balance.test.ts.
+export const CH_ATK = [1.00, 1.31, 1.49, 1.29, 1.24, 1.26, 1.00];
 const statsFor = (role: Role, chapter: number, mul: { hp: number; atk: number; def: number }): Stats => {
-  const g = Math.pow(1.25, chapter - 1);
+  const g = growth(chapter);
   const [h, a, d, s] = ROLE_MUL[role];
   return {
-    hp: Math.round(2200 * g * h * mul.hp), atk: Math.round(190 * g * a * mul.atk), def: Math.round(100 * g * d * mul.def),
-    spd: Math.round(100 * s + chapter * 2), critRate: 10 + chapter * 2, critDmg: 150, res: 10 + chapter * 4, acc: 10 + chapter * 4,
+    hp: Math.round(ENEMY_BASE.hp * g * h * mul.hp), atk: Math.round(ENEMY_BASE.atk * g * a * mul.atk * (CH_ATK[chapter - 1] ?? 1)), def: Math.round(ENEMY_BASE.def * g * d * mul.def),
+    spd: Math.round(100 * s + chapter * 2 + ENEMY_BASE.spd), critRate: 10 + chapter * 2, critDmg: 150, res: 10 + chapter * 4, acc: 10 + chapter * 4,
   };
 };
 const art = (pal: string, silhouette: HeroArt['silhouette'], eyes: HeroArt['eyes'], weapon: HeroArt['weapon'], motif: string): HeroArt =>
@@ -79,10 +89,10 @@ const regular = (r: Row): EnemyDef => ({
   base: statsFor(r[3], r[4], { hp: 1, atk: 1, def: 1 }),
   skills: mkSkills(r[0], r[10]), art: art(r[5], r[6], r[7], r[8], r[9]),
 });
-const bossOf = (r: Row, drops: Reward, tier: number, passive?: Skill): EnemyDef => {
+const bossOf = (r: Row, drops: Reward, tier: number, passive?: Skill, hpMul = 1.8): EnemyDef => {
   const e: EnemyDef = {
     id: r[0], name: r[1], element: r[2], role: r[3], boss: true,
-    base: statsFor(r[3], r[4] + tier, { hp: 5, atk: 1.15, def: 1.15 }),
+    base: statsFor(r[3], r[4] + tier, { hp: hpMul, atk: 2.2, def: 1.15 }),
     skills: mkSkills(r[0], r[10]), art: art(r[5], r[6], r[7], r[8], r[9]), drops,
   };
   if (passive) e.skills.push(passive);
@@ -196,7 +206,7 @@ const ELITE: [Row, Reward][] = [
 export const enemies: EnemyDef[] = [
   ...REG.map(regular),
   ...BOSS.slice(0, 5).map(([r, d, p]) => bossOf(r, d, 0, p)),
-  bossOf(REGENT_P1[0], REGENT_P1[1], 0, REGENT_P1[2]),
+  bossOf(REGENT_P1[0], REGENT_P1[1], 0, REGENT_P1[2], 1.2),
   bossOf(BOSS[5][0], BOSS[5][1], 0, BOSS[5][2]),
   ...ELITE.map(([r, d]) => bossOf(r, d, 1)),
 ];

@@ -32,6 +32,11 @@ export function normStat(stat: keyof Stats, v: number): number {
   return v;
 }
 
+/** Hero data writes crit damage as a bonus in points (62 = +62% => 1.62x); enemies write the total (150 = 1.5x). */
+function baseCritDmg(v: number): number { const n = normStat('critDmg', v); return n < 1 ? 1 + n : n; }
+/** Base res/acc are written in percent points (2 = 2%); the >3 heuristic in normStat would read 2 as 200%. */
+function basePoints(v: number): number { return v > 1 ? v / 100 : v; }
+
 export function gearMainValue(g: GearItem): number { return g.main.value * (1 + (Math.max(1, g.level) - 1) * 0.1); }
 
 export function computeStats(def: StatSource, inst: LevelInfo, gear: GearItem[] = [], bonds?: StatBonus): Stats {
@@ -53,9 +58,9 @@ export function computeStats(def: StatSource, inst: LevelInfo, gear: GearItem[] 
   return {
     hp: mk('hp'), atk: mk('atk'), def: mk('def'), spd: mk('spd'),
     critRate: clamp(normStat('critRate', b.critRate) + flat.critRate, 0, 1),
-    critDmg: normStat('critDmg', b.critDmg) + flat.critDmg,
-    res: Math.max(0, normStat('res', b.res) + flat.res),
-    acc: Math.max(0, normStat('acc', b.acc) + flat.acc),
+    critDmg: baseCritDmg(b.critDmg) + flat.critDmg,
+    res: Math.max(0, basePoints(b.res) + flat.res),
+    acc: Math.max(0, basePoints(b.acc) + flat.acc),
   };
 }
 

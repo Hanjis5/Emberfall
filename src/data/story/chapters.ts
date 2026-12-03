@@ -3,18 +3,78 @@ import type { Chapter, Stage, Reward, RewardItem, GearSlot } from '../../core/ty
 type StageSpec = [name: string, story: string[]];
 interface ChapterSpec { id: number; name: string; blurb: string; boss: string; pool: string[]; stages: StageSpec[]; }
 
-// Waves: 2 waves on early stages, 3 later; wave size grows with stage index (1..4). Boss stage ends on the boss.
-function buildWaves(c: ChapterSpec, i: number): string[][] {
-  const waveCount = i <= 3 ? 2 : 3;
-  const waves: string[][] = [];
-  for (let w = 0; w < waveCount; w++) {
-    const n = Math.min(4, 1 + Math.floor((i + w * 1.5) / 3));
-    const wave: string[] = [];
-    for (let k = 0; k < n; k++) wave.push(c.pool[(i * 3 + w * 2 + k * 5) % c.pool.length]);
-    waves.push(wave);
-  }
-  return waves;
-}
+// Wave compositions (EnemyDef ids), tuned with tests/engine-balance-sim.ts: enemy head-count ramps through each chapter and
+// boss stages are two light waves then the boss (ch6 adds the Regent's two phases).
+const WAVES: Record<string, string[][]> = {
+  // Chapter 1
+  c1s1: [['tollgate_bogle'], ['tollgate_bogle']],
+  c1s2: [['tollgate_bogle'], ['soot_hound']],
+  c1s3: [['lampless_brigand', 'ash_crow'], ['soot_hound']],
+  c1s4: [['lampless_brigand', 'ash_crow'], ['lampless_brigand']],
+  c1s5: [['ash_crow', 'lampless_brigand'], ['dimmer_wisp']],
+  c1s6: [['ash_crow'], ['soot_hound', 'dimmer_wisp', 'ash_crow']],
+  c1s7: [['dimmer_wisp', 'lampless_brigand'], ['ash_crow'], ['lampless_brigand']],
+  c1s8: [['dimmer_wisp', 'lampless_brigand'], ['dimmer_wisp', 'lampless_brigand']],
+  c1s9: [['soot_hound', 'lampless_brigand', 'dimmer_wisp'], ['dimmer_wisp']],
+  c1s10: [['ash_crow', 'dimmer_wisp'], ['dimmer_wisp'], ['old_marrow']],
+  // Chapter 2
+  c2s1: [['coral_knight'], ['brinebound_sailor']],
+  c2s2: [['coral_knight'], ['coral_knight']],
+  c2s3: [['tidepool_mimic', 'brinebound_sailor'], ['tidepool_mimic']],
+  c2s4: [['gull_harrier'], ['tidepool_mimic', 'gull_harrier']],
+  c2s5: [['gull_harrier'], ['brinebound_sailor', 'tidepool_mimic'], ['gull_harrier']],
+  c2s6: [['gull_harrier', 'brinebound_sailor'], ['drowned_deckhand'], ['gull_harrier']],
+  c2s7: [['brinebound_sailor', 'gull_harrier'], ['brinebound_sailor'], ['brinebound_sailor']],
+  c2s8: [['gull_harrier', 'brinebound_sailor'], ['brinebound_sailor'], ['tidepool_mimic', 'brinebound_sailor']],
+  c2s9: [['drowned_deckhand'], ['gull_harrier', 'tidepool_mimic'], ['brinebound_sailor', 'tidepool_mimic']],
+  c2s10: [['tidepool_mimic', 'gull_harrier'], ['gull_harrier'], ['brackish_veil']],
+  // Chapter 3
+  c3s1: [['thistle_archer'], ['thistle_archer']],
+  c3s2: [['thistle_archer'], ['bramble_stalker']],
+  c3s3: [['thistle_archer'], ['bramble_stalker', 'antler_wraith']],
+  c3s4: [['thistle_archer', 'antler_wraith'], ['fungal_witch']],
+  c3s5: [['thistle_archer'], ['antler_wraith', 'fungal_witch'], ['fungal_witch']],
+  c3s6: [['thistle_archer'], ['thistle_archer', 'fungal_witch'], ['thistle_archer']],
+  c3s7: [['thistle_archer'], ['fungal_witch', 'thorn_sprout'], ['thistle_archer']],
+  c3s8: [['fungal_witch'], ['thistle_archer', 'fungal_witch'], ['thorn_sprout', 'thistle_archer']],
+  c3s9: [['thorn_sprout'], ['thorn_sprout', 'thistle_archer', 'fungal_witch'], ['fungal_witch']],
+  c3s10: [['thorn_sprout', 'thistle_archer'], ['thistle_archer'], ['grandmother_bramblethorn']],
+  // Chapter 4
+  c4s1: [['whisper_courtier'], ['clockwork_cherub']],
+  c4s2: [['masked_duelist'], ['masked_duelist']],
+  c4s3: [['masked_duelist', 'cutpurse_shade'], ['whisper_courtier']],
+  c4s4: [['masked_duelist', 'cutpurse_shade'], ['masked_duelist']],
+  c4s5: [['clockwork_cherub'], ['masked_duelist', 'whisper_courtier', 'cutpurse_shade']],
+  c4s6: [['hourglass_butler'], ['clockwork_cherub', 'cutpurse_shade', 'whisper_courtier']],
+  c4s7: [['hourglass_butler'], ['masked_duelist', 'whisper_courtier', 'cutpurse_shade']],
+  c4s8: [['cutpurse_shade'], ['cutpurse_shade'], ['whisper_courtier', 'masked_duelist', 'clockwork_cherub']],
+  c4s9: [['masked_duelist'], ['masked_duelist'], ['masked_duelist', 'whisper_courtier', 'cutpurse_shade']],
+  c4s10: [['cutpurse_shade', 'whisper_courtier'], ['cutpurse_shade'], ['duchess_absent_faces']],
+  // Chapter 5
+  c5s1: [['candle_choir'], ['candle_choir']],
+  c5s2: [['sunwarden_lancer'], ['mirror_penitent']],
+  c5s3: [['sunwarden_lancer'], ['sunwarden_lancer', 'ember_scribe']],
+  c5s4: [['sunwarden_lancer'], ['ember_scribe', 'sunwarden_lancer']],
+  c5s5: [['candle_choir'], ['halo_zealot', 'candle_choir', 'sunwarden_lancer']],
+  c5s6: [['sunwarden_lancer'], ['candle_choir'], ['ember_scribe', 'sunwarden_lancer']],
+  c5s7: [['ember_scribe'], ['halo_zealot', 'sunwarden_lancer', 'ember_scribe']],
+  c5s8: [['candle_choir'], ['dawn_acolyte'], ['candle_choir', 'ember_scribe', 'sunwarden_lancer']],
+  c5s9: [['mirror_penitent'], ['sunwarden_lancer', 'ember_scribe', 'mirror_penitent'], ['sunwarden_lancer']],
+  c5s10: [['sunwarden_lancer'], ['ember_scribe', 'sunwarden_lancer'], ['high_luminant_aurelian']],
+  // Chapter 6
+  c6s1: [['ashen_titan'], ['ashen_titan']],
+  c6s2: [['cinder_husk'], ['cinder_husk']],
+  c6s3: [['ashen_titan'], ['fallen_echo', 'hollow_herald']],
+  c6s4: [['ashen_titan'], ['hollow_herald', 'fallen_echo']],
+  c6s5: [['fallen_echo'], ['fallen_echo', 'cinder_husk', 'hollow_herald']],
+  c6s6: [['fallen_echo', 'hollow_herald'], ['fallen_echo', 'hollow_herald']],
+  c6s7: [['fallen_echo'], ['cinder_husk', 'fallen_echo', 'hollow_herald']],
+  c6s8: [['fallen_echo', 'hollow_herald'], ['fallen_echo', 'hollow_herald'], ['fallen_echo']],
+  c6s9: [['fallen_echo', 'hollow_herald'], ['fallen_echo', 'cinder_husk'], ['fallen_echo']],
+  c6s10: [['hollow_herald'], ['hollow_knight'], ['hollow_regent'], ['hollow_regent_unmasked']],
+};
+
+const buildWaves = (id: string): string[][] => WAVES[id].map(w => [...w]);
 
 const SLOTS: GearSlot[] = ['weapon', 'helm', 'chest', 'boots', 'ring', 'amulet'];
 
@@ -40,15 +100,14 @@ function buildStage(c: ChapterSpec, i: number, spec: StageSpec): Stage {
     { kind: 'hero_xp', amount: Math.round(40 * (1 + n * 0.12)) },
     { kind: 'shards', amount: boss ? 4 : 1 + (n % 3) },
   ] };
-  const base = Math.round(1200 * Math.pow(1.045, n) / 10) * 10;
-  let waves = buildWaves(c, i);
-  if (boss) {
-    waves = [waves[0], waves[1].slice(0, 3), [c.boss]];
-    if (c.id === 6) waves = [waves[0], ['hollow_knight', 'grief_wraith'], ['hollow_regent'], [c.boss]];
-  }
+  // Power of the implied starter-style squad: ~4 levels per 5 stages, a star per two chapters. hp/atk/def scale with level and
+  // stars (~274 power per hero at Lv1), spd and crit/res/acc do not (~215 per hero). Mirrors heroPower() in engine/stats.ts.
+  const level = 1 + Math.round(n * 0.8), stars = 1 + Math.floor((c.id - 1) / 2);
+  const base = 4 * (274 * (1 + (level - 1) * 0.06) * (1 + (stars - 1) * 0.2) + 215);
+  const waves = buildWaves(`c${c.id}s${i}`);
   return {
     id: `c${c.id}s${i}`, chapter: c.id, index: i, name: spec[0], energy: boss ? 10 : 6, waves,
-    firstClear: { items }, repeat, recommendedPower: boss ? Math.round(base * 1.1 / 10) * 10 : base, story: spec[1],
+    firstClear: { items }, repeat, recommendedPower: Math.round((boss ? base * 1.08 : base) / 10) * 10, story: spec[1],
   };
 }
 
