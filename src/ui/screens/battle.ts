@@ -41,10 +41,10 @@ const CSS = `
 .efb-banner { position: absolute; z-index: 8; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; padding: 6px 16px; border-radius: 999px; background: linear-gradient(180deg, rgba(30,46,80,.96), rgba(8,12,24,.96)); border: 1.5px solid var(--ef-line); font-weight: 800; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.6); animation: efb-banner 1s var(--ef-ease) both; display: flex; align-items: center; gap: 6px; pointer-events: none; }
 .efb-banner.is-ult { border-color: var(--ef-gold); color: var(--ef-gold-hi); font-size: 15px; box-shadow: 0 0 22px rgba(255,200,87,.6); }
 .efb-banner.is-pas { opacity: .85; font-size: 11px; }
-.efb-wave { position: absolute; z-index: 9; left: 0; right: 0; top: 30%; text-align: center; pointer-events: none; font-family: var(--ef-font-display); font-size: 44px; font-weight: 800; color: var(--ef-gold-hi); text-shadow: 0 3px 0 #000, 0 0 30px rgba(255,138,61,.9); animation: efb-wave 1.4s var(--ef-ease) both; }
-.efb-wave small { display: block; font-size: 14px; letter-spacing: .2em; color: var(--ef-text); }
+.efb-wave { position: absolute; z-index: 20; left: 0; right: 0; top: 38%; text-align: center; pointer-events: none; font-family: var(--ef-font-display); font-size: 44px; font-weight: 800; color: var(--ef-gold-hi); text-shadow: 0 3px 0 #000, 0 0 30px rgba(255,138,61,.9); animation: efb-wave 1s var(--ef-ease) both; }
+.efb-wave small { display: block; width: max-content; margin: 0 auto 4px; padding: 2px 12px; border-radius: 10px; background: rgba(4,6,14,.7); font-size: 12px; letter-spacing: .1em; line-height: 1.3; color: var(--ef-text); text-shadow: none; }
 .efb-wave.is-boss { color: #ff8a7a; text-shadow: 0 3px 0 #000, 0 0 34px rgba(226,72,59,.95); }
-.efb-u { --uh: 30cqh; --h: calc(var(--uh) * var(--sc, 1)); position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -100%; z-index: calc(var(--y) * 1); display: flex; flex-direction: column; align-items: center; pointer-events: auto; -webkit-tap-highlight-color: transparent; transition: opacity .6s ease .15s, translate .6s ease; }
+.efb-u { --uh: 37cqh; --h: calc(var(--uh) * var(--sc, 1)); position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -100%; z-index: calc(var(--y) * 1); display: flex; flex-direction: column; align-items: center; pointer-events: auto; -webkit-tap-highlight-color: transparent; transition: opacity .6s ease .15s, translate .6s ease; }
 .efb-u.is-lunging { z-index: 200; }
 .efb-u__lbl { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 74px; width: max-content; margin-bottom: 3px; pointer-events: none; }
 .efb-u--boss .efb-u__lbl { min-width: 124px; }
@@ -77,10 +77,10 @@ const CSS = `
 .efb-u.is-healed .efb-u__img { animation: efb-healed .55s ease-out; }
 .efb-u.is-dead { opacity: 0; translate: -50% calc(-100% + 8px); pointer-events: none; }
 .efb-u.is-dead .efb-u__img, .efb-u.is-dead .efb-u__fallback { filter: brightness(.35) grayscale(1); transition: filter .35s; }
-.efb-ghost { --uh: 30cqh; --h: calc(var(--uh) * var(--sc, 1)); position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -100%; z-index: 1; display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: ef-fade .8s .3s both; }
-.efb-ghost__sil { display: block; height: var(--h); width: auto; max-width: none; opacity: .26; filter: brightness(0) invert(1) drop-shadow(0 0 3px #8fd8ff); }
-.efb-ghost__fire { position: absolute; left: 50%; top: 30%; width: 16px; height: 24px; filter: drop-shadow(0 0 6px #7fd8ff); translate: -50% 0; border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%; background: radial-gradient(ellipse at 50% 80%, #eaffff 0%, #7fd8ff 40%, #3a7fe0 72%, transparent 78%); opacity: .95; animation: efb-flick 1.1s ease-in-out infinite alternate; }
-.efb-ghost__nm { margin-top: 2px; font-size: 10px; font-weight: 800; color: #cdeeff; opacity: .9; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+.efb-ghost { --uh: 37cqh; --h: calc(var(--uh) * var(--sc, 1)); position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -100%; z-index: 1; display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: ef-fade .8s .3s both; }
+.efb-ghost__sil { display: block; height: var(--h); width: auto; max-width: none; opacity: .5; filter: brightness(0) invert(1) drop-shadow(0 0 4px #8fd8ff) drop-shadow(0 0 10px #3a7fe0); }
+.efb-ghost__fire { position: absolute; left: 50%; top: 30%; width: 26px; height: 38px; filter: drop-shadow(0 0 10px #7fd8ff); translate: -50% 0; border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%; background: radial-gradient(ellipse at 50% 80%, #eaffff 0%, #7fd8ff 40%, #3a7fe0 72%, transparent 78%); opacity: .95; animation: efb-flick 1.1s ease-in-out infinite alternate; }
+.efb-ghost__nm { margin-top: 3px; padding: 1px 7px; border-radius: 9px; background: rgba(6,14,30,.6); font-size: 11px; font-weight: 800; color: #e4f6ff; opacity: .9; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
 @keyframes efb-flick { from { transform: scale(.9, 1) translateY(0); } to { transform: scale(1.08, 1.12) translateY(-3px); } }
 .efb-u.is-leaving { opacity: 0; transition: opacity .4s; }
 .efb-u.is-entering { animation: efb-enter .55s var(--ef-ease) both; animation-delay: var(--ed, 0s); }
@@ -125,7 +125,10 @@ const CSS = `
 .efb-float small { font-size: 12px; margin-left: 2px; }
 .efb-panel { position: absolute; z-index: 6; right: calc(env(safe-area-inset-right, 0px) + 10px); bottom: calc(var(--ef-safe-bottom) + 8px); width: min(52%, 470px); text-shadow: 0 1px 2px #000; }
 .efb-panel:empty { display: none; }
-.efb-logbox { position: absolute; z-index: 6; left: calc(env(safe-area-inset-left, 0px) + 10px); bottom: calc(var(--ef-safe-bottom) + 8px); width: min(34%, 320px); padding: 5px 8px; border-radius: 8px; background: rgba(4,6,14,.55); text-shadow: 0 1px 2px #000; pointer-events: none; }
+.efb-logbox { position: absolute; z-index: 6; left: calc(env(safe-area-inset-left, 0px) + 10px); bottom: calc(var(--ef-safe-bottom) + 8px); width: min(30%, 250px); padding: 3px 8px; border-radius: 8px; background: rgba(4,6,14,.38); text-shadow: 0 1px 2px #000; pointer-events: auto; cursor: pointer; opacity: .9; }
+.efb-logbox:not(.is-open) .efb-log div:not(:last-child), .efb-logbox:not(.is-open) .efb-hint { display: none; }
+.efb-logbox:not(.is-open) .efb-log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.efb-logbox.is-open { width: min(46%, 340px); background: rgba(4,6,14,.78); }
 .efb-logbox .efb-hint { margin-top: 3px; text-align: left; font-size: 11px; }
 .efb-log { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--ef-text-dim); }
 .efb-log div { animation: ef-fade .3s both; } .efb-log div:last-child { color: var(--ef-text); font-weight: 700; }
@@ -154,7 +157,7 @@ const CSS = `
 }
 .efb-res li.is-met { color: var(--ef-ok); } .efb-res li.is-miss { color: var(--ef-text-faint); }
 @keyframes efb-banner { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.7); } 15%, 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -80%) scale(1); } }
-@keyframes efb-wave { 0% { opacity: 0; transform: scale(1.6); } 20%, 70% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.95); } }
+@keyframes efb-wave { 0% { opacity: 0; transform: scale(1.4); } 18%, 60% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.97); } }
 @keyframes efb-float { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.6); } 15% { opacity: 1; transform: translate(-50%, -6px) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -52px) scale(1); } }
 @keyframes efb-crit { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.4) rotate(-6deg); } 20% { opacity: 1; transform: translate(-50%, -10px) scale(1.5) rotate(3deg); } 100% { opacity: 0; transform: translate(-50%, -64px) scale(1.1); } }
 @keyframes efb-pulse { to { filter: brightness(1.3); } }
@@ -255,6 +258,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   arena.append(mid, fxl);
   const panel = h('div', 'efb-panel');
   const logBox = h('div', 'efb-logbox');
+  logBox.addEventListener('click', () => logBox.classList.toggle('is-open'));
   root.append(bg, arena, top, logBox, panel);
 
   const logLines: string[] = [];
@@ -274,8 +278,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
   // Formations in stage percent (feet position). Players on the left, enemies mirrored on the right; front column nearer the centre.
   const SLOTS: Record<number, [number, number][]> = {
-    1: [[36, 74]], 2: [[40, 65], [32, 80]], 3: [[41, 64], [33, 80], [20, 72]],
-    4: [[42, 64], [33, 80], [24, 57], [14, 72]], 5: [[43, 62], [35, 77], [27, 55], [19, 68], [11, 81]],
+    1: [[40, 78]], 2: [[44, 70], [34, 84]], 3: [[45, 68], [35, 83], [24, 73]],
+    4: [[46, 68], [36, 83], [24, 66], [15, 77]], 5: [[47, 67], [38, 82], [27, 66], [18, 75], [10, 86]],
   };
   const slotFor = (i: number, n: number): [number, number] => (SLOTS[Math.min(5, Math.max(1, n))] ?? SLOTS[5]!)[i % 5]!;
   function placeUnit(v: UV, x: number, y: number, sc: number, delay: number): void {
@@ -313,8 +317,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     ids.forEach((id) => {
       const u = getUnit(b, id); if (!u) return;
       let x: number, y: number;
-      if (id === bossId) { x = 69; y = 80; }
-      else if (bossId) { const k = rest.indexOf(id); const ys = rest.length === 1 ? [74] : rest.length === 2 ? [66, 80] : [58, 70, 82]; x = 87; y = ys[Math.min(k, ys.length - 1)]!; }
+      if (id === bossId) { x = 65; y = 82; }
+      else if (bossId) { const k = rest.indexOf(id); const ys = rest.length === 1 ? [74] : rest.length === 2 ? [66, 80] : [66, 75, 85]; x = 84; y = ys[Math.min(k, ys.length - 1)]!; }
       else { const [sx, sy] = slotFor(ids.indexOf(id), ids.length); x = 100 - sx; y = sy; }
       const v = makeView(u, x, y, ids.indexOf(id)); v.el.classList.add('is-entering'); v.el.addEventListener('animationend', (ev) => { if (ev.target === v.el) v.el.classList.remove('is-entering'); }); arena.appendChild(v.el);
     });
@@ -456,7 +460,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   function waveSplash(text: string, sub: string, boss: boolean): void {
     if (skipping) return;
     const w = h('div', `efb-wave${boss ? ' is-boss' : ''}`, `<small>${esc(sub)}</small>${esc(text)}`);
-    root.appendChild(w); timers.timeout(() => w.remove(), 1500);
+    root.appendChild(w); timers.timeout(() => w.remove(), 1000);
   }
 
   function setActive(id: string | null): void {
@@ -474,7 +478,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
           const boss = e.enemyIds.some((id) => getUnit(b, id)?.boss);
           bg.classList.toggle('is-boss', boss);
           (title.querySelector('[data-w]') as HTMLElement).innerHTML = `Wave ${e.wave + 1} / ${e.totalWaves} &middot; Turn ${b.turn}`;
-          waveSplash(boss ? 'BOSS' : `Wave ${e.wave + 1}`, e.wave === 0 ? st.name : `of ${e.totalWaves}`, boss);
+          waveSplash(boss ? 'BOSS' : `Wave ${e.wave + 1}`, boss ? `Wave ${e.wave + 1} of ${e.totalWaves}` : e.wave === 0 ? st.name : `${e.wave + 1} of ${e.totalWaves}`, boss);
           renderQueue();
           await wait(e.wave === 0 ? 1100 : 900);
           break;
