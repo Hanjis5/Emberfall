@@ -39,15 +39,15 @@ export function oddsDoc(): OddsDoc & { fromService: boolean } {
     const ratesRaw = (t.rates ?? t.odds ?? t.rarities) as unknown;
     if (!ratesRaw || typeof ratesRaw !== 'object') continue;
     const entries: [string, number][] = Array.isArray(ratesRaw)
-      ? (ratesRaw as Record<string, unknown>[]).map((r) => [String(r.rarity ?? r.name), Number(r.rate ?? r.pct ?? r.chance)])
+      ? (ratesRaw as Record<string, unknown>[]).map((r) => [String(r.rarity ?? r.name), r.ratePct !== undefined ? Number(r.ratePct) / 100 : Number(r.rate ?? r.pct ?? r.chance)])
       : Object.entries(ratesRaw as Record<string, number>).map(([k, v]) => [k, Number(v)]);
     const rows = entries.filter(([k]) => k in RARITY_LABEL).map(([k, v]) => ({ rarity: k as Rarity, label: RARITY_LABEL[k as Rarity], pct: `${+((v <= 1 ? v * 100 : v)).toFixed(2)}%` }));
-    const pityRaw = t.pity ?? t.pityRules ?? [];
+    const pityRaw = t.rules ?? (typeof t.pity === 'object' && !Array.isArray(t.pity) ? [] : t.pity) ?? [];
     const pity = Array.isArray(pityRaw) ? pityRaw.map(String) : [typeof pityRaw === 'string' ? pityRaw : JSON.stringify(pityRaw)];
     if (rows.length) tiers.push({ name: String(t.title ?? t.label ?? t.name ?? 'Rift').replace(/^./, (c) => c.toUpperCase()), rows, pity });
   }
   const notesRaw = o.notes ?? o.rules ?? [];
-  const notes = Array.isArray(notesRaw) ? notesRaw.map(String) : [];
+  const notes = [...(typeof o.tenPullGuarantee === 'string' ? [o.tenPullGuarantee] : []), ...(Array.isArray(notesRaw) ? notesRaw.map(String) : [])];
   return tiers.length ? { tiers, notes, fromService: true } : { ...fb, fromService: false };
 }
 

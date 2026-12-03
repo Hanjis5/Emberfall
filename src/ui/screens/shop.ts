@@ -17,13 +17,13 @@ const CSS = `
 .efp-item b { font-size: 12.5px; font-family: var(--ef-font-display); color: var(--ef-gold-hi); line-height: 1.15; }
 .efp-item .big { font-size: 20px; font-weight: 900; display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
 .efp-item .bonus { font-size: 11px; color: var(--ef-ok); font-weight: 800; min-height: 14px; }
-.efp-badge { position: absolute; top: 6px; right: -26px; transform: rotate(40deg); width: 100px; text-align: center; background: linear-gradient(180deg, #ff6a5a, #c4261f); color: #fff; font-size: 9px; font-weight: 900; letter-spacing: .08em; padding: 2px 0; box-shadow: 0 2px 4px rgba(0,0,0,.5); }
+.efp-badge { position: absolute; top: 10px; right: -30px; transform: rotate(40deg); width: 110px; text-align: center; background: linear-gradient(180deg, #ff6a5a, #c4261f); color: #fff; font-size: 9px; font-weight: 900; letter-spacing: .08em; padding: 2px 0; box-shadow: 0 2px 4px rgba(0,0,0,.5); }
 .efp-offer { display: flex; flex-direction: column; gap: 8px; padding: 14px; margin-top: 10px; }
 .efp-offer h3 { display: flex; align-items: center; gap: 8px; }
 .efp-offer p { margin: 0; font-size: 13px; color: var(--ef-text-dim); }
 .efp-line { display: flex; flex-wrap: wrap; gap: 6px; }
 .efp-conf { display: flex; flex-direction: column; gap: 10px; text-align: center; }
-.efp-conf .big { font-size: 24px; font-weight: 900; color: var(--ef-gold-hi); }
+.efp-conf .big { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 24px; font-weight: 900; color: var(--ef-gold-hi); }
 `;
 
 type Tab = 'diamonds' | 'gold' | 'offers';

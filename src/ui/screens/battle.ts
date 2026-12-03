@@ -16,7 +16,7 @@ import { btn, esc, fmt, h, injectStyles, Timers } from './shared/ui';
 
 const CSS = `
 .efb { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden !important; padding: 0 !important; background: radial-gradient(120% 60% at 50% 0%, #2a3f6a 0%, #101a30 48%, #070a14 100%); }
-.efb::before { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 30% at 50% 100%, rgba(255,138,61,.18), transparent 70%), var(--ef-noise); opacity: .9; pointer-events: none; }
+.efb::before { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 30% at 50% 100%, rgba(255,138,61,.18), transparent 70%); pointer-events: none; }
 .efb-top { position: relative; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: calc(var(--ef-safe-top) + 8px) 10px 6px; background: linear-gradient(180deg, rgba(3,5,12,.9), rgba(3,5,12,.35)); }
 .efb-top__row { display: flex; align-items: center; gap: 6px; }
 .efb-title { flex: 1; min-width: 0; text-align: center; line-height: 1.1; }
@@ -141,7 +141,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   if (blocked) {
     root.className = 'ef-screen ef-center';
     root.innerHTML = `<div class="ef-panel ef-col ef-gap-3 ef-center" style="padding:24px;text-align:center"><h2 class="ef-h2">Cannot start</h2><p class="ef-small ef-dim">${esc(blocked)}</p></div>`;
-    root.querySelector('.ef-panel')!.appendChild(btn('Back', 'ef-btn--primary', () => ctx.navigate('campaign', { chapter: String(st.chapter) })));
+    root.querySelector('.ef-panel')!.appendChild(btn('Back', 'ef-btn--primary', () => nav('campaign', { chapter: String(st.chapter) })));
     return { el: root };
   }
 
@@ -156,6 +156,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   let skipping = false, finished = false;
   let evPtr = 0;
   let manualWaiter: ((a: 'auto' | { index: number; target?: string }) => void) | null = null;
+  let resModal: { close(): void } | null = null;
+  const nav = (route: 'campaign' | 'battle', p?: Record<string, string>) => { resModal?.close(); resModal = null; ctx.navigate(route, p); };
   let targetMode: { index: number; ids: string[] } | null = null;
 
   // ---------- DOM ----------
@@ -452,7 +454,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
       try { const t = ctx.economy.startStage(ctx.getSave(), next); ctx.update(() => t.save); } catch { ok = false; }
       if (!ok) { ctx.toast('Not enough energy. It refills over time, or visit the Shop.', 'bad'); return; }
     }
-    ctx.navigate('battle', { stageId: next.id, paid: '1', chapter: String(next.chapter) });
+    nav('battle', { stageId: next.id, paid: '1', chapter: String(next.chapter) });
   }
 
   async function playVictory(stars: number): Promise<void> {
@@ -480,16 +482,16 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
       ${levelUps.length ? `<div class="ef-small ef-gold-text">${levelUps.map((l) => `${esc(members.find((m) => m.inst.uid === l.uid)?.def.name ?? 'Hero')} reached Lv ${l.to}`).join(' &middot; ')}</div>` : ''}`;
     const acts = h('div', 'ef-modal__actions');
     const finalFirst = !elite && first && chapter && st.index === Math.max(...chapter.stages.map((s) => s.index));
-    const back = () => ctx.navigate('campaign', { chapter: String(st.chapter) });
+    const back = () => nav('campaign', { chapter: String(st.chapter) });
     const goBack = async () => {
-      if (finalFirst && chapterOutros[st.chapter]) { await showDialogue(chapterOutros[st.chapter], { title: `${chapter?.name ?? ''} complete` }).done; ctx.navigate('campaign'); }
+      if (finalFirst && chapterOutros[st.chapter]) { await showDialogue(chapterOutros[st.chapter], { title: `${chapter?.name ?? ''} complete` }).done; nav('campaign'); }
       else back();
     };
     const nextSt = !elite && chapter ? chapter.stages.find((s) => s.index === st.index + 1) : undefined;
     acts.append(btn('Map', 'ef-btn--secondary', () => void goBack()), btn('Replay', 'ef-btn--secondary', () => launch(st)));
     if (nextSt && stageOpen(after, nextSt, content.chapters)) acts.append(btn('Next', 'ef-btn--primary', () => launch(nextSt)));
     body.append(acts);
-    ctx.modal(body, { title: 'Victory!', dismissable: false });
+    resModal = ctx.modal(body, { title: 'Victory!', dismissable: false });
   }
   const r0 = () => getResult(b);
 
@@ -501,9 +503,9 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
       <div class="ef-panel ef-panel--inset"><div class="ef-caption">YOUR SQUAD POWER</div><b class="ef-num efc-pw--${tone}" style="font-size:20px;color:${tone === 'ok' ? 'var(--ef-ok)' : tone === 'warn' ? 'var(--ef-warn)' : '#ff7a6a'}">${fmt(power)}</b> <span class="ef-dim ef-small">/ recommended ${fmt(st.recommendedPower)}</span></div>
       <div class="ef-small ef-dim">Tip: level up heroes, equip gear, or build Echo Bonds, then try again.</div>`;
     const acts = h('div', 'ef-modal__actions');
-    acts.append(btn('Back', 'ef-btn--secondary', () => ctx.navigate('campaign', { chapter: String(st.chapter) })), btn('Retry', 'ef-btn--primary', () => launch(st)));
+    acts.append(btn('Back', 'ef-btn--secondary', () => nav('campaign', { chapter: String(st.chapter) })), btn('Retry', 'ef-btn--primary', () => launch(st)));
     body.append(acts);
-    ctx.modal(body, { title: 'Defeat', dismissable: false });
+    resModal = ctx.modal(body, { title: 'Defeat', dismissable: false });
     void wins;
   }
 
@@ -512,13 +514,14 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const body = h('div', 'ef-col ef-gap-3', `<p class="ef-body">Leave the battle? The energy spent is not refunded.</p>`);
     const acts = h('div', 'ef-modal__actions');
     let m: { close(): void } | null = null;
-    acts.append(btn('Keep fighting', 'ef-btn--secondary', () => m?.close()), btn('Retreat', 'ef-btn--danger', () => { m?.close(); ctx.navigate('campaign', { chapter: String(st.chapter) }); }));
+    acts.append(btn('Keep fighting', 'ef-btn--secondary', () => m?.close()), btn('Retreat', 'ef-btn--danger', () => { m?.close(); nav('campaign', { chapter: String(st.chapter) }); }));
     body.append(acts);
     m = ctx.modal(body, { title: 'Retreat?', dismissable: true });
   }
 
+  for (const p of b.players) { const v = makeView(p); playerRow.appendChild(v.el); }
   refreshControls();
   renderLog();
   void loop();
-  return { el: root, destroy: () => { timers.clear(); manualWaiter = null; } };
+  return { el: root, destroy: () => { timers.clear(); manualWaiter = null; resModal?.close(); } };
 };

@@ -16,6 +16,7 @@ import { btn, esc, fmt, h, injectStyles, Timers } from './shared/ui';
 
 const CSS = `
 .efc { padding: 0 !important; }
+.efc .ef-row__sub .ef-icon, .efc .ef-pill .ef-icon, .efc-note .ef-icon { display: inline-block; vertical-align: -2px; }
 .efc-map { position: relative; width: 100%; aspect-ratio: 390 / 640; overflow: hidden; }
 .efc-map > svg { position: absolute; inset: 0; }
 .efc-map .ef-map-node { transition: transform var(--ef-t) var(--ef-ease-bounce); }

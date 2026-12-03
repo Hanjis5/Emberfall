@@ -12,12 +12,12 @@ import { btn, esc, fmt, h, injectStyles, Timers } from './shared/ui';
 
 const CSS = `
 .efs { padding: 0 !important; }
-.efs-scene { position: relative; height: 330px; overflow: hidden; }
+.efs-scene { position: relative; height: 300px; overflow: hidden; }
 .efs-scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .efs-scene::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 90px; background: linear-gradient(180deg, transparent, var(--ef-bg-1)); }
 .efs-tabs { position: absolute; z-index: 3; top: 10px; left: 12px; right: 12px; }
 .efs-odds { position: absolute; z-index: 3; right: 12px; bottom: 12px; }
-.efs-body { padding: 0 12px 20px; margin-top: -26px; position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px; }
+.efs-body { padding: 0 12px 20px; margin-top: 4px; position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px; }
 .efs-pity { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .efs-pity .ef-caption { display: flex; justify-content: space-between; margin-bottom: 3px; }
 .efs-bal { display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; color: var(--ef-gold-hi); }
@@ -29,7 +29,7 @@ const CSS = `
 .efs-dot { aspect-ratio: 1; border-radius: 6px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 30%, #000); }
 .efs-ov { position: fixed; inset: 0; z-index: 110; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px 10px calc(16px + var(--ef-safe-bottom)); background: radial-gradient(circle at 50% 40%, #2b1659, #070411 75%); animation: ef-fade .3s both; overflow: hidden; }
 .efs-ov h2 { margin: 0; z-index: 3; }
-.efs-grid { display: grid; gap: 8px; justify-items: center; z-index: 3; perspective: 900px; width: 100%; max-width: 400px; }
+.efs-grid { display: grid; gap: 24px 8px; justify-items: center; z-index: 3; perspective: 900px; width: 100%; max-width: 400px; }
 .efs-grid.is-one { grid-template-columns: 1fr; } .efs-grid.is-ten { grid-template-columns: repeat(5, 1fr); }
 .efs-flip { position: relative; transform-style: preserve-3d; transition: transform .6s var(--ef-ease); cursor: pointer; }
 .efs-flip.is-up { transform: rotateY(180deg); }
@@ -37,7 +37,7 @@ const CSS = `
 .efs-face { position: absolute; inset: 0; transform: rotateY(180deg); }
 .efs-back { width: 100%; height: 100%; border-radius: 10px; border: 2px solid var(--ef-gold-lo); background: radial-gradient(circle at 50% 45%, #5a2ea8, #170b36 70%); display: grid; place-items: center; box-shadow: 0 0 14px rgba(160,110,255,.5); }
 .efs-back svg { width: 46%; opacity: .9; animation: ef-glow 2s ease-in-out infinite; }
-.efs-tag { position: absolute; z-index: 9; left: 50%; bottom: -8px; transform: translateX(-50%); white-space: nowrap; }
+.efs-tag { position: absolute; z-index: 9; left: 50%; bottom: -17px; transform: translateX(-50%); white-space: nowrap; }
 .efs-actions { display: flex; gap: 10px; z-index: 3; }
 .efs-burst { position: absolute; inset: -20%; z-index: 1; pointer-events: none; background: conic-gradient(from var(--ef-ang), #ff5f6d, #ffc371, #fff17a, #5fffa8, #5fd4ff, #b58bff, #ff5f6d); -webkit-mask: radial-gradient(circle, #000 0%, transparent 62%); mask: radial-gradient(circle, #000 0%, transparent 62%); animation: efs-burst 2.2s ease-out both, ef-ang 3s linear infinite; }
 .efs-ov.is-ultra { animation: ef-fade .3s both, ef-shake .5s .1s; }
