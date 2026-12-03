@@ -20,6 +20,7 @@ const CSS = `
 .efq-t { flex: 1; min-width: 0; } .efq-t b { display: block; font-size: 14px; } .efq-t small { font-size: 12px; color: var(--ef-text-dim); }
 .efq-bot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .efq-sum { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 4px; }
+@media (orientation: landscape) { .efq .ef-list { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; } }
 `;
 
 type Tab = 'daily' | 'story' | 'achievement';
