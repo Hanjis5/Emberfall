@@ -3,7 +3,6 @@ import type { Element, FactionId, GearItem, GearSlot, HeroDef, HeroInstance, Rar
 import type { Screen, ScreenFactory } from '../context';
 import type { ShellContext } from '../app';
 import { heroCardHTML, RARITY_LABEL, starRowHTML } from '../../art/frames';
-import { heroPortraitSVG } from '../../art/portrait';
 import { icon, ELEMENT_COLORS, FACTION_COLORS, RARITY_COLORS } from '../../art/icons';
 import { computeStats, gearMainValue, levelCap, MAX_STARS, statsPower, xpToNext } from '../../engine/stats';
 import {
@@ -64,7 +63,7 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
       const m = members[i]; const d = m && getHero(m.defId);
       const slot = h('button', `ef-squadslot${d ? '' : ' is-empty'}`);
       slot.type = 'button';
-      slot.innerHTML = d && m ? heroCardHTML(d, { width: 60, mini: true, level: m.level }) : `<span class="ef-squadslot__plus">${icon('plus', 18)}</span>`;
+      slot.innerHTML = d && m ? heroCardHTML(d, { width: 60, mini: true, lite: true, level: m.level }) : `<span class="ef-squadslot__plus">${icon('plus', 18)}</span>`;
       slot.addEventListener('click', () => (d && m ? openDetail(m.uid) : openSquadEditor()));
       strip.append(slot);
     }
@@ -99,7 +98,7 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
       const grid = h('div', 'ef-card-grid ef-heroes__grid');
       for (const r of rows) {
         const cell = h('div', 'ef-cell');
-        cell.innerHTML = heroCardHTML(r.def, { width: 100, level: r.inst.level, stars: r.inst.stars, maxStars: MAX_STARS }) +
+        cell.innerHTML = heroCardHTML(r.def, { width: 100, lite: true, level: r.inst.level, stars: r.inst.stars, maxStars: MAX_STARS }) +
           `<div class="ef-cell__power ef-num">${icon('star', 11)} ${fmtNum(r.power)}</div>` +
           (save.squad.includes(r.inst.uid) ? '<span class="ef-badge ef-badge--ok ef-cell__tag">Squad</span>' : '');
         cell.addEventListener('click', () => openDetail(r.inst.uid));
@@ -115,7 +114,7 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
       for (const d of defs) {
         const has = owned.has(d.id);
         const cell = h('div', `ef-cell${has ? '' : ' ef-cell--unknown'}`);
-        cell.innerHTML = heroCardHTML(d, { width: 100, locked: !has, hideName: !has, className: has ? '' : 'ef-card--silhouette' }) +
+        cell.innerHTML = heroCardHTML(d, { width: 100, lite: true, locked: !has, hideName: !has, className: has ? '' : 'ef-card--silhouette' }) +
           (has ? '' : `<div class="ef-cell__power ef-dim">${icon(d.element, 12)} ???</div>`);
         cell.addEventListener('click', () => {
           const inst = save.heroes.find((x) => x.defId === d.id);
@@ -297,53 +296,7 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
     handle = ctx.modal(box, { title: `${titleCase(slot)} gear` });
   }
 
-  // ---------------------------------------------------------------- squad editor
-  function openSquadEditor(): void {
-    const box = h('div', 'ef-col ef-gap-3');
-    let slots: (string | null)[] = [0, 1, 2, 3].map((i) => ctx.getSave().squad[i] ?? null);
-    let sel: number | null = null;
-    const persist = () => { const sq = slots.filter((x): x is string => !!x); ctx.update((s) => ({ ...s, squad: sq })); render(); };
-    const paint = () => {
-      const save = ctx.getSave();
-      box.innerHTML = `<div class="ef-caption">Tap a slot, then tap a hero to assign. Front line is on the left.</div><div class="ef-slots"></div><div class="ef-card-grid ef-pick"></div>`;
-      const row = box.querySelector('.ef-slots')!;
-      slots.forEach((u, i) => {
-        const inst = u ? save.heroes.find((x) => x.uid === u) : null; const d = inst && getHero(inst.defId);
-        const b = h('button', `ef-squadslot ef-squadslot--lg${sel === i ? ' is-sel' : ''}${d ? '' : ' is-empty'}`);
-        b.type = 'button';
-        b.innerHTML = d && inst ? heroCardHTML(d, { width: 66, mini: true, level: inst.level }) : `<span class="ef-squadslot__plus">${i + 1}</span>`;
-        b.addEventListener('click', () => {
-          if (sel === i && u) { if (slots.filter(Boolean).length <= 1) return ctx.toast('The squad needs at least one hero.', 'bad'); slots[i] = null; sel = null; persist(); }
-          else sel = sel === i ? null : i;
-          paint();
-        });
-        row.append(b);
-      });
-      const grid = box.querySelector('.ef-pick')!;
-      const rows = filterSortHeroes(heroRows(save, getHero), {}, 'power');
-      for (const r of rows) {
-        const cell = h('div', 'ef-cell');
-        const at = slots.indexOf(r.inst.uid);
-        cell.innerHTML = heroCardHTML(r.def, { width: 76, level: r.inst.level, selected: at >= 0, hideName: false }) + (at >= 0 ? `<span class="ef-badge ef-badge--ok ef-cell__tag">${at + 1}</span>` : '');
-        cell.addEventListener('click', () => {
-          const at2 = slots.indexOf(r.inst.uid);
-          if (at2 >= 0) {
-            if (sel !== null && sel !== at2) { [slots[sel], slots[at2]] = [slots[at2], slots[sel]]; sel = null; }
-            else { if (slots.filter(Boolean).length <= 1) return ctx.toast('The squad needs at least one hero.', 'bad'); slots[at2] = null; }
-          } else {
-            const target = sel !== null ? sel : slots.indexOf(null);
-            if (target < 0) return ctx.toast('Squad is full. Tap a slot to replace it.', 'bad');
-            slots[target] = r.inst.uid; sel = null;
-          }
-          slots = [...slots];
-          persist(); paint();
-        });
-        grid.append(cell);
-      }
-    };
-    paint();
-    openModals.push(ctx.modal(box, { title: 'Squad' }));
-  }
+  function openSquadEditor(): void { openModals.forEach((m) => m.close()); ctx.navigate('squad'); }
 
   render();
   const open = ctx.params.hero ?? ctx.params.uid;

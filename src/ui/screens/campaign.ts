@@ -1,6 +1,7 @@
 // Campaign: Dusk Map -> chapter detail (10 stages + elite) -> stage sheet -> story -> battle.
 import type { Chapter, EnemyDef, PlayerSave, Stage } from '../../core/types';
-import { enemyPortraitSVG, heroPortraitSVG } from '../../art/portrait';
+import { thumbUrl } from '../../art/sprites';
+const thumbImg = (side: 'player' | 'enemy', id: string): string => `<img src="${thumbUrl(side, id)}" alt="" draggable="false" decoding="async">`;
 import { icon } from '../../art/icons';
 import { regenEnergy, stageXp } from '../../engine/rewards';
 import { chapterIntros, chapterOutros } from '../../data/story/dialogue';
@@ -81,7 +82,7 @@ const CSS = `
 .efc-wave .ef-thumb, .efc-wave > * :not(span) { max-height: 46px; }
 .efc-wave > span.ef-caption { width: 52px; flex: none; }
 .efc-en { position: relative; width: 44px; height: 50px; border-radius: 10px; overflow: hidden; background: #0b0710; border: 1.5px solid var(--ef-line-soft); flex: none; }
-.efc-en svg { width: 100%; height: 100%; } .efc-en--boss { border-color: var(--ef-danger); box-shadow: 0 0 10px rgba(226,72,59,.6); }
+.efc-en img, .efc-sq img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; } .efc-en--boss { border-color: var(--ef-danger); box-shadow: 0 0 10px rgba(226,72,59,.6); }
 .efc-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .efc-cmp > div { padding: 6px 10px; display: flex; flex-direction: column; gap: 0; line-height: 1.15; border-radius: 10px; background: rgba(0,0,0,.4); border: 1px solid var(--ef-line-soft); }
 .efc-cmp b { display: block; font-size: 17px; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -91,7 +92,7 @@ const CSS = `
 .efc-note { font-size: 12px; color: var(--ef-text-dim); text-align: center; }
 .efc-squad { display: flex; gap: 6px; align-items: center; }
 .efc-sq { position: relative; width: 38px; height: 44px; border-radius: 8px; overflow: hidden; border: 1.5px solid var(--ef-line); background: #0b0710; }
-.efc-sq svg { width: 100%; height: 100%; }
+.efc-row .ef-row__icon { overflow: hidden; } .efc-row .ef-row__icon img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
 `;
 
 // Pin positions (fractions of the painted map) for chapters 1-6.
@@ -223,7 +224,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const li = h('li', `ef-row efc-row${boss ? ' efc-row--boss' : ''}${elite ? ' efc-row--elite' : ''}${stars ? ' is-done' : ''}${open ? '' : ' is-locked'}`);
     const eid = st.waves[st.waves.length - 1]?.[0];
     const en = eid ? getEnemy(eid) : undefined;
-    const iconHTML = elite && en ? enemyPortraitSVG(en.art, { size: 46 }) : open ? (boss ? icon('ember', 26) : String(st.index)) : icon('lock', 22);
+    const iconHTML = elite && en ? thumbImg('enemy', en.id) : open ? (boss ? icon('ember', 26) : String(st.index)) : icon('lock', 22);
     const sub = elite && !open
       ? 'Defeat the chapter boss to unlock'
       : `${icon('energy', 12)} ${ctx.adminState.infiniteEnergy ? '∞' : st.energy} &nbsp;<span class="efc-pw--${tone}">Rec. ${fmt(st.recommendedPower)}</span>`;
@@ -239,7 +240,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
   // ---------- stage sheet ----------
   function enemyThumb(e: EnemyDef): string {
-    return `<div class="efc-en${e.boss ? ' efc-en--boss' : ''}" title="${esc(e.name)}">${enemyPortraitSVG(e.art, { size: 50 })}</div>`;
+    return `<div class="efc-en${e.boss ? ' efc-en--boss' : ''}" title="${esc(e.name)}">${thumbImg('enemy', e.id)}</div>`;
   }
 
   function openStageSheet(st: Stage, c: Chapter): void {
@@ -255,7 +256,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const waves = st.waves.map((w, i) => `<div class="efc-wave"><span class="ef-caption">WAVE ${i + 1}</span>${w.map((id) => getEnemy(id)).filter((e): e is EnemyDef => !!e).map(enemyThumb).join('')}</div>`).join('');
     const reward = stars ? st.repeat : st.firstClear;
     const squadHTML = members.length
-      ? `<div class="efc-squad">${members.map((m) => `<div class="efc-sq" title="${esc(m.def.name)}">${heroPortraitSVG(m.def.art, { size: 44, rarity: m.def.rarity })}</div>`).join('')}</div>`
+      ? `<div class="efc-squad">${members.map((m) => `<div class="efc-sq" title="${esc(m.def.name)}">${thumbImg('player', m.def.id)}</div>`).join('')}</div>`
       : `<span class="ef-small" style="color:var(--ef-warn)">No squad set. Build one in Heroes.</span>`;
     body.innerHTML = `<div class="efc-col efc-col--l">
       <div class="efc-sheet__head"><div>${starsHTML(stars)}</div><span class="ef-pill">${icon('energy', 14)} ${infinite ? '∞' : st.energy} energy</span></div>

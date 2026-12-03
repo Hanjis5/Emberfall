@@ -30,7 +30,7 @@ const CSS = `
 .efs-ov { position: fixed; inset: 0; z-index: 110; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px 10px calc(16px + var(--ef-safe-bottom)); background: radial-gradient(circle at 50% 40%, #2b1659, #070411 75%); animation: ef-fade .3s both; overflow: hidden; }
 .efs-ov h2 { margin: 0; z-index: 3; }
 .efs-grid { display: grid; gap: 24px 8px; justify-items: center; z-index: 3; perspective: 900px; width: 100%; max-width: 400px; }
-.efs-grid.is-one { grid-template-columns: 1fr; margin-bottom: 14px; } .efs-grid.is-ten { grid-template-columns: repeat(5, 1fr); }
+.efs-grid.is-one { grid-template-columns: 1fr; margin-bottom: 14px; } .efs-grid.is-ten { grid-template-columns: repeat(5, 1fr); margin-bottom: 22px; }
 .efs-flip { position: relative; transform-style: preserve-3d; transition: transform .6s var(--ef-ease); cursor: pointer; }
 .efs-flip.is-up { transform: rotateY(180deg); }
 .efs-face, .efs-back { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
@@ -42,7 +42,7 @@ const CSS = `
 .efs-actions { display: flex; gap: 10px; z-index: 3; }
 .efs-burst { position: absolute; inset: -20%; z-index: 1; pointer-events: none; background: conic-gradient(from var(--ef-ang), #ff5f6d, #ffc371, #fff17a, #5fffa8, #5fd4ff, #b58bff, #ff5f6d); -webkit-mask: radial-gradient(circle, #000 0%, transparent 62%); mask: radial-gradient(circle, #000 0%, transparent 62%); animation: efs-burst 2.2s ease-out both, ef-ang 3s linear infinite; }
 .efs-ov.is-ultra { animation: ef-fade .3s both, ef-shake .5s .1s; }
-.efs-summary { z-index: 3; text-align: center; font-size: 12px; color: var(--ef-text-dim); min-height: 18px; }
+.efs-summary { position: relative; z-index: 3; text-align: center; font-size: 12px; color: var(--ef-text-dim); min-height: 18px; }
 .efs-odds-t { text-align: left; width: 100%; border-collapse: collapse; font-size: 13px; }
 .efs-odds-t td { padding: 4px 6px; border-bottom: 1px solid var(--ef-line-soft); } .efs-odds-t td:last-child { text-align: right; font-weight: 800; }
 .efs-modal-note { text-align: left; font-size: 12px; color: var(--ef-text-dim); margin: 6px 0 0; padding-left: 16px; }

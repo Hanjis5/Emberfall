@@ -7,6 +7,7 @@ import { shopScreen } from './shop';
 import { questsScreen } from './quests';
 import { hearthScreen } from './hearth';
 import { heroesScreen } from './heroes';
+import { squadScreen } from './squad';
 import { settingsScreen } from './settings';
 import { adminScreen } from './admin';
 export const screenRegistry: Record<Route, ScreenFactory> = {
@@ -18,5 +19,6 @@ export const screenRegistry: Record<Route, ScreenFactory> = {
   shop: shopScreen,
   quests: questsScreen,
   admin: __ADMIN_BUILD__ ? adminScreen : hearthScreen,
+  squad: squadScreen,
   settings: settingsScreen,
 };

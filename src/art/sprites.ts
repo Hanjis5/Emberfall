@@ -3,6 +3,8 @@
 const BASE: string = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
 
 export const spriteUrl = (side: 'player' | 'enemy', id: string): string => `${BASE}art/${side === 'player' ? 'heroes' : 'enemies'}/${id}.webp`;
+/** Pre-cropped 5:7 card art: sm = 128x180 (grids), lg = 256x358 (detail, summon). Painted from the battle sprites. */
+export const thumbUrl = (side: 'player' | 'enemy', id: string, size: 'sm' | 'lg' = 'sm'): string => `${BASE}art/thumbs/${size}/${side === 'player' ? 'heroes' : 'enemies'}/${id}.webp`;
 export const arenaUrl = (chapter: number): string => `${BASE}art/bg/ch${chapter}.jpg`;
 
 // Height multiplier so small creatures do not stand as tall as people (sprites are cropped to their bounding box).

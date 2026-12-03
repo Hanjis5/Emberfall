@@ -48,8 +48,8 @@ const TABS: { route: Route; label: string; icon: UiIcon }[] = [
   { route: 'shop', label: 'Shop', icon: 'shop' },
 ];
 const ADMIN_ON = typeof __ADMIN_BUILD__ !== 'undefined' && __ADMIN_BUILD__;
-const IMMERSIVE: Route[] = ['battle'];
-const TAB_FOR: Partial<Record<Route, Route>> = { quests: 'hearth', battle: 'campaign' };
+const IMMERSIVE: Route[] = ['battle', 'squad'];
+const TAB_FOR: Partial<Record<Route, Route>> = { quests: 'hearth', battle: 'campaign', squad: 'heroes' };
 
 export function mountShell(opts: ShellOptions): { destroy(): void } {
   const { root, services } = opts;
@@ -222,7 +222,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     screen = s;
     let el = s.el;
     if (!el.classList.contains('ef-screen') && !el.classList.contains('ef-screen--bleed')) {
-      const wrap = h('div', route === 'battle' ? 'ef-screen ef-screen--bleed' : 'ef-screen');
+      const wrap = h('div', route === 'battle' || route === 'squad' ? 'ef-screen ef-screen--bleed' : 'ef-screen');
       wrap.append(el); el = wrap;
     }
     el.classList.add('ef-route-in');
