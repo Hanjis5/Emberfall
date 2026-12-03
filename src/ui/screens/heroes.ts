@@ -228,7 +228,7 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
     }
 
     parts.push(`<div class="ef-panel ef-panel--inset"><h3 class="ef-panel__title">Lore</h3><p class="ef-small ef-lore">${esc(def.lore)}</p></div>`);
-    parts.push(`<div class="ef-flex ef-gap-2"><button class="ef-btn ${inSquad ? 'ef-btn--danger' : 'ef-btn--primary'} ef-grow" data-act="squad">${inSquad ? 'Remove from squad' : 'Add to squad'}</button><button class="ef-btn ef-btn--secondary ef-grow" data-act="editsquad">Edit squad</button></div>`);
+    parts.push(`<div class="ef-flex ef-gap-2"><button class="ef-btn ${inSquad ? 'ef-btn--danger' : 'ef-btn--primary'} ef-grow" data-act="squad">${inSquad ? 'Leave squad' : 'Join squad'}</button><button class="ef-btn ef-btn--secondary ef-grow" data-act="editsquad">Edit squad</button></div>`);
     body.innerHTML = parts.join('');
     if (scrollParent) scrollParent.scrollTop = keep;
 
