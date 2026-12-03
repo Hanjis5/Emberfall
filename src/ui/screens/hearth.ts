@@ -74,7 +74,7 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
   const actions = h('div', 'ef-hearth__actions');
   const stage = nextUnclearedStage(save, chapters);
   const cont = button(
-    stage ? `<span class="ef-btn__stack"><span>Continue Campaign</span><small>${esc(stage.name)}</small></span>` : 'Campaign complete - replay stages',
+    stage ? `<span class="ef-btn__stack"><span>Continue Campaign</span><small>${esc(stage.name)}</small></span>` : '<span class="ef-btn__stack"><span>Campaign Complete</span><small>Replay any stage</small></span>',
     'ef-btn--primary ef-btn--lg ef-btn--block',
     () => ctx.navigate('campaign', stage ? { stage: stage.id, stageId: stage.id, chapter: String(stage.chapter) } : {}),
   );
