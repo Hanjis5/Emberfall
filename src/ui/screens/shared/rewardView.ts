@@ -54,9 +54,9 @@ injectStyles('efx-shared-css', `
 .efx-tile small { font-size: 10.5px; color: var(--ef-text-dim); text-transform: capitalize; }
 .efx-tile--rare { border-color: var(--ef-rare); box-shadow: 0 0 12px rgba(79,155,255,.4); } .efx-tile--ultra_rare { border-color: var(--ef-ultra_rare); box-shadow: 0 0 16px rgba(255,200,87,.6); }
 .efx-tile--uncommon { border-color: var(--ef-uncommon); }
-.efx-dlg { position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column; justify-content: flex-end; padding: 16px 12px calc(20px + var(--ef-safe-bottom)); background: linear-gradient(180deg, rgba(2,4,10,.55), rgba(2,4,10,.82)); animation: ef-fade 260ms var(--ef-ease) both; }
-.efx-dlg__title { position: absolute; top: calc(var(--ef-safe-top) + 24px); left: 0; right: 0; text-align: center; font-family: var(--ef-font-display); font-size: 22px; color: var(--ef-gold-hi); text-shadow: 0 2px 0 #000, 0 0 18px rgba(255,138,61,.6); padding: 0 20px; }
-.efx-dlg__skip { position: absolute; top: calc(var(--ef-safe-top) + 12px); right: 12px; }
+.efx-dlg { position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column; justify-content: flex-end; padding: 16px 12px calc(20px + var(--ef-safe-bottom)); background: linear-gradient(180deg, rgba(2,4,10,.82), rgba(2,4,10,.9)); animation: ef-fade 260ms var(--ef-ease) both; }
+.efx-dlg__title { position: absolute; top: calc(var(--ef-safe-top) + 120px); left: 0; right: 0; text-align: center; font-family: var(--ef-font-display); font-size: 22px; color: var(--ef-gold-hi); text-shadow: 0 2px 0 #000, 0 0 18px rgba(255,138,61,.6); padding: 0 20px; }
+.efx-dlg__skip { position: absolute; top: calc(var(--ef-safe-top) + 64px); right: 12px; }
 .efx-dlg__box { position: relative; padding: 18px 16px 14px; min-height: 150px; border-radius: 18px; background: linear-gradient(180deg, #1c2c4c, #0d1628); border: 2px solid var(--ef-line); box-shadow: var(--ef-shadow-2), 0 0 30px rgba(255,138,61,.2); cursor: pointer; }
 .efx-dlg__speaker { position: absolute; top: -15px; left: 16px; padding: 3px 14px; border-radius: 999px; background: linear-gradient(180deg, #ffb347, #e2561a); color: #2a0d02; font-weight: 800; font-size: 13px; border: 2px solid var(--ef-ink); letter-spacing: .04em; }
 .efx-dlg__text { font-size: 16px; line-height: 1.5; min-height: 72px; }
