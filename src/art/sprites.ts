@@ -8,7 +8,7 @@ export const arenaUrl = (chapter: number): string => `${BASE}art/bg/ch${chapter}
 // Height multiplier so small creatures do not stand as tall as people (sprites are cropped to their bounding box).
 export const SPRITE_SCALE: Record<string, number> = {
   soot_hound: 0.62, dimmer_wisp: 0.86, hedge_mender: 0.8, lampless_brigand: 0.94, ash_crow: 0.96, tollgate_bogle: 0.92,
-  do_abbot_percival_whiskerby: 0.92, hc_seneschal_ormund_nil: 0.92,
+  do_abbot_percival_whiskerby: 0.92, thorn_sprout: 0.84, pip_hollowbell: 0.86, clockwork_cherub: 0.86, tidepool_mimic: 0.9, cinderbeak_the_greedy: 0.92, moss_brute: 1.06, old_kelpjaw: 1.08, ashen_titan: 1.1, hc_seneschal_ormund_nil: 0.92,
 };
 export const BOSS_SCALE = 1.5;
 
