@@ -5,3 +5,5 @@ dist-content/
 *.log
 android/build/
 android/.gradle/
+tools/
+release/
