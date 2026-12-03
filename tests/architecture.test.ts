@@ -73,6 +73,21 @@ describe('architecture: UI layering', () => {
   });
 });
 
+describe('architecture: admin code is only reachable via dynamic import', () => {
+  it('no static runtime import of src/admin outside src/admin', () => {
+    const hits: string[] = [];
+    for (const f of FILES.filter((x) => !x.path.startsWith('src/admin/'))) {
+      const stmt = /(?:^|\n)\s*(?:import|export)\s+(type\s+)?([^;'"]*?\bfrom\s+)?['"]([^'"]+)['"]/g;
+      for (let m; (m = stmt.exec(f.text)); ) {
+        if (m[1] || !m[3]!.startsWith('.')) continue;
+        const target = posix.normalize(posix.join(posix.dirname(f.path), m[3]!));
+        if (target === 'src/admin' || target.startsWith('src/admin/')) hits.push(`${f.path}: ${m[3]}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+});
+
 describe('architecture: self-check of the scanner', () => {
   it('detects violations in synthetic input', () => {
     const f = [{ path: 'src/x.ts', text: 'const a = { ...s, currencies: { gold: 1 } };\n// Date.now(\nconst t = Date.now();' }];
