@@ -26,5 +26,14 @@ export interface EconomyService {
   grantPurchase(save: PlayerSave, sku: string, receipt: VerifiedReceipt): TxnResult;
   spendOnHero(save: PlayerSave, action: { kind: 'level_up' | 'star_up' | 'ascend'; heroUid: string; levels?: number }): TxnResult;
   adminGrant(save: PlayerSave, reward: Reward, reason: string): TxnResult;
+  // --- additions (architecture engineer) ---
+  /** Spends energy for a stage attempt (kind 'energy'); throws EconomyError('chapter_locked'|'not_enough_energy'). Call before battle. */
+  startStage(save: PlayerSave, stage: Stage): TxnResult;
+  /** Ember Pass daily reward (free; needs active pass). */
+  claimPassDaily(save: PlayerSave): TxnResult;
+  /** ADMIN ONLY (caller must have passed requireAdmin; server checks role). Absolute set; logged as kind 'admin'. */
+  adminSetCurrencies(save: PlayerSave, v: { gold?: number; diamonds?: number }, reason: string): TxnResult;
+  /** ADMIN ONLY escape hatch for non-reward state edits (hero level, progress, energy...). Logged; NOT replayable. */
+  adminPatch(save: PlayerSave, reason: string, fn: (s: PlayerSave) => PlayerSave): TxnResult;
 }
 export interface VerifiedReceipt { sku: string; receiptId: string; provider: 'google_play' | 'local_mock'; verifiedBy: 'server' | 'local_placeholder'; at: number }

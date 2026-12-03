@@ -96,7 +96,7 @@ const lastPurchaseAt = (save: PlayerSave, sku: string): number | null => {
   for (const p of save.purchases) if (p.id.startsWith(sku + '#') && (best === null || p.at > best)) best = p.at;
   return best;
 };
-const owns = (save: PlayerSave, sku: string) => lastPurchaseAt(save, sku) !== null;
+export const owns = (save: PlayerSave, sku: string) => lastPurchaseAt(save, sku) !== null;
 
 export function emberPassActive(save: PlayerSave, now: number): boolean {
   const at = lastPurchaseAt(save, 'ember_pass');

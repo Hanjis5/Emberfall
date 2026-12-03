@@ -9,6 +9,9 @@
  * identity, server-side role checks, server-authoritative economy) only arrives with the online
  * backend; this interface is shaped so a remote implementation can drop in unchanged.
  */
+import { systemClock, type Clock } from '../core/clock';
+import { newAccountId, type LinkedIdentity } from '../core/identity';
+import { addIdentity } from './identity';
 import { getDefaultStore, type KeyValueStore } from './storage';
 
 export type Role = 'player' | 'admin';
@@ -27,7 +30,7 @@ export interface AccountSummary { accountId: string; username: string; role: Rol
 
 export type AuthErrorCode =
   | 'invalid_input' | 'username_taken' | 'bad_credentials' | 'locked'
-  | 'no_session' | 'forbidden' | 'not_found' | 'not_configured';
+  | 'no_session' | 'forbidden' | 'not_found' | 'not_configured' | 'identity_taken';
 
 export class AuthError extends Error {
   constructor(public readonly code: AuthErrorCode, message: string, public readonly retryAfterMs?: number) {
@@ -63,11 +66,15 @@ interface AccountRecord {
   createdAt: number;
   failedAttempts: number;
   lockedUntil: number;
+  /** Linked sign-in methods. accountId (`id`) never changes; identities/username may. Missing on pre-v2 records. */
+  identities?: LinkedIdentity[];
 }
 
 export interface LocalAuthOptions {
   store?: KeyValueStore;
   now?: () => number;
+  /** Preferred: injected game clock (used when `now` is not given). */
+  clock?: Clock;
   sessionTtlMs?: number;
   /** Defaults to import.meta.env.VITE_ADMIN_BOOTSTRAP_PASSWORD. Empty/undefined => no admin is seeded. */
   adminBootstrapPassword?: string;
@@ -147,7 +154,7 @@ export class LocalAuthService implements AuthService {
 
   constructor(opts: LocalAuthOptions = {}) {
     this.store = opts.store ?? getDefaultStore();
-    this.now = opts.now ?? Date.now;
+    this.now = opts.now ?? (() => (opts.clock ?? systemClock).now());
     this.ttl = opts.sessionTtlMs ?? DEFAULT_SESSION_TTL_MS;
     const it = opts.iterations ?? PBKDF2_ITERATIONS;
     this.iterations = opts.allowWeakHashingForTests ? it : Math.max(it, PBKDF2_ITERATIONS);
@@ -218,10 +225,51 @@ export class LocalAuthService implements AuthService {
     if (this.find(accts, ADMIN_USERNAME)) return;
     const h = await this.hashNew(this.secret);
     accts.push({
-      id: 'acct_' + randomHex(8), username: ADMIN_USERNAME, role: 'admin', guest: false, ...h,
+      id: newAccountId(), username: ADMIN_USERNAME, role: 'admin', guest: false, ...h, identities: [this.pwIdentity(ADMIN_USERNAME)],
       createdAt: this.now(), failedAttempts: 0, lockedUntil: 0,
     });
     await this.writeAccounts(accts);
+  }
+
+  private pwIdentity(username: string): LinkedIdentity {
+    return { provider: 'local_password', externalId: username.toLowerCase(), linkedAt: this.now() };
+  }
+
+  // ---- identities (accountId is stable; these attach/detach sign-in methods) -------------
+  /** Idempotent. Throws identity_taken if provider+externalId belongs to a different account. */
+  linkIdentity(accountId: string, identity: Omit<LinkedIdentity, 'linkedAt'> & { linkedAt?: number }): Promise<LinkedIdentity[]> {
+    return this.run(async () => {
+      const accts = await this.readAccounts();
+      const acct = accts.find((a) => a.id === accountId);
+      if (!acct) throw new AuthError('not_found', 'No such account.');
+      const taken = accts.find((a) => a.id !== accountId && (a.identities ?? []).some((i) => i.provider === identity.provider && i.externalId === identity.externalId));
+      if (taken) throw new AuthError('identity_taken', 'That sign-in method is already linked to another account.');
+      acct.identities = addIdentity(acct.identities ?? [], { ...identity, linkedAt: identity.linkedAt ?? this.now() });
+      await this.writeAccounts(accts);
+      return acct.identities;
+    });
+  }
+  listIdentities(accountId: string): Promise<LinkedIdentity[]> {
+    return this.run(async () => (await this.readAccounts()).find((a) => a.id === accountId)?.identities ?? []);
+  }
+  /** Finds the account an external identity maps to (sign-in with Google Play Games, local mock). */
+  findAccountByIdentity(provider: LinkedIdentity['provider'], externalId: string): Promise<string | null> {
+    return this.run(async () => (await this.readAccounts()).find((a) => (a.identities ?? []).some((i) => i.provider === provider && i.externalId === externalId))?.id ?? null);
+  }
+  /** Rename the signed-in registered account. accountId, identities' owner and the save are unchanged. */
+  changeUsername(newUsername: string): Promise<Session> {
+    return this.run(async () => {
+      const { acct, accts } = await this.requireSession();
+      if (acct.guest) throw new AuthError('forbidden', 'Register first.');
+      validateUsername(newUsername);
+      const clash = this.find(accts, newUsername);
+      if (clash && clash.id !== acct.id) throw new AuthError('username_taken', 'That username is taken.');
+      acct.identities = (acct.identities ?? []).filter((i) => i.provider !== 'local_password');
+      acct.username = newUsername;
+      acct.identities = addIdentity(acct.identities, this.pwIdentity(newUsername));
+      await this.writeAccounts(accts);
+      return this.startSession(acct);
+    });
   }
 
   // ---- AuthService -----------------------------------------------------
@@ -232,7 +280,7 @@ export class LocalAuthService implements AuthService {
       const accts = await this.readAccounts();
       if (this.find(accts, username)) throw new AuthError('username_taken', 'That username is taken.');
       const acct: AccountRecord = {
-        id: 'acct_' + randomHex(8), username, role: 'player', guest: false, ...(await this.hashNew(password)),
+        id: newAccountId(), username, role: 'player', guest: false, ...(await this.hashNew(password)), identities: [this.pwIdentity(username)],
         createdAt: this.now(), failedAttempts: 0, lockedUntil: 0,
       };
       accts.push(acct);
@@ -276,7 +324,7 @@ export class LocalAuthService implements AuthService {
       const accts = await this.readAccounts();
       const id = randomHex(4);
       const acct: AccountRecord = {
-        id: 'acct_' + randomHex(8), username: `guest_${id}`, role: 'player', guest: true, salt: '', hash: '',
+        id: newAccountId(), username: `guest_${id}`, role: 'player', guest: true, salt: '', hash: '', identities: [],
         iterations: 0, createdAt: this.now(), failedAttempts: 0, lockedUntil: 0,
       };
       accts.push(acct);
@@ -293,6 +341,7 @@ export class LocalAuthService implements AuthService {
       validatePassword(password, username);
       if (this.find(accts, username)) throw new AuthError('username_taken', 'That username is taken.');
       Object.assign(acct, await this.hashNew(password), { username, guest: false });
+      acct.identities = addIdentity(acct.identities ?? [], this.pwIdentity(username));
       await this.writeAccounts(accts);
       return this.startSession(acct); // accountId unchanged => save is kept
     });

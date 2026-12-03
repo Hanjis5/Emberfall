@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LocalSaveService, RemoteSaveService, SaveError, createAutosaver, createEmptySave, lastWriteWins, migrate } from '../src/services/save';
+import { CURRENT_SAVE_VERSION, LocalSaveService, SaveError, createAutosaver, createEmptySave, lastWriteWins, migrate } from '../src/services/save';
 import { MemoryStore } from '../src/services/storage';
 import { makeSave } from './services-fixtures';
 
@@ -22,7 +22,7 @@ describe('save', () => {
 
   it('migrates v0 saves and fills defaults', () => {
     const m = migrate({ accountId: 'old', gold: 55, diamonds: 7, displayName: 'Old' });
-    expect(m.version).toBe(1);
+    expect(m.version).toBe(CURRENT_SAVE_VERSION);
     expect(m.currencies).toEqual({ gold: 55, diamonds: 7 });
     expect(m.purchases).toEqual([]);
     expect(m.progress.chapterUnlocked).toBe(1);
@@ -101,8 +101,7 @@ describe('save', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('remote stub throws NotImplemented; lastWriteWins picks newer', async () => {
-    expect(() => new RemoteSaveService().load('a')).toThrow(/NotImplemented/);
+  it('lastWriteWins picks newer', async () => {
     const a = makeSave('a', { lastSeen: 1 }), b = makeSave('a', { lastSeen: 2 });
     expect(lastWriteWins.resolve(a, b)).toBe(b);
     expect(lastWriteWins.resolve(a, b, () => a)).toBe(a);

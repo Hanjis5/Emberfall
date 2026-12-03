@@ -139,6 +139,23 @@ async function unseal(text: string | null): Promise<{ save: PlayerSave; savedAt:
   } catch { return null; }
 }
 
+// ---- export / import envelope (shared by Local and Remote services) ---------
+export async function buildExport(save: PlayerSave, now: number): Promise<string> {
+  const body = JSON.stringify(save);
+  return JSON.stringify({ format: EXPORT_FORMAT, version: save.version, exportedAt: now, checksum: await checksum(body), save: body });
+}
+/** Validates format + checksum and migrates; throws SaveError. */
+export async function readExport(json: string): Promise<PlayerSave> {
+  let env: { format?: string; checksum?: string; save?: unknown };
+  try { env = JSON.parse(json); } catch { throw new SaveError('invalid', 'Not valid JSON.'); }
+  if (!isObj(env) || env.format !== EXPORT_FORMAT || typeof env.save !== 'string')
+    throw new SaveError('invalid', 'Not an Emberfall save export.');
+  if ((await checksum(env.save)) !== env.checksum) throw new SaveError('corrupt', 'Checksum mismatch; file was modified or damaged.');
+  try { return migrate(JSON.parse(env.save)); } catch (e) {
+    throw e instanceof SaveError ? e : new SaveError('invalid', 'Save data is malformed.');
+  }
+}
+
 // ---- local implementation ------------------------------------------------
 export interface LocalSaveOptions {
   store?: KeyValueStore;
@@ -224,23 +241,11 @@ export class LocalSaveService implements SaveService {
   async exportSave(accountId: string): Promise<string> {
     const save = await this.load(accountId);
     if (!save) throw new SaveError('not_found', 'Nothing to export.');
-    const body = JSON.stringify(save);
-    return JSON.stringify({
-      format: EXPORT_FORMAT, version: save.version, exportedAt: this.now(), checksum: await checksum(body), save: body,
-    });
+    return buildExport(save, this.now());
   }
 
   async importSave(accountId: string, json: string): Promise<PlayerSave> {
-    let env: { format?: string; checksum?: string; save?: unknown };
-    try { env = JSON.parse(json); } catch { throw new SaveError('invalid', 'Not valid JSON.'); }
-    if (!isObj(env) || env.format !== EXPORT_FORMAT || typeof env.save !== 'string')
-      throw new SaveError('invalid', 'Not an Emberfall save export.');
-    if ((await checksum(env.save)) !== env.checksum) throw new SaveError('corrupt', 'Checksum mismatch; file was modified or damaged.');
-    let migrated: PlayerSave;
-    try { migrated = migrate(JSON.parse(env.save)); } catch (e) {
-      throw e instanceof SaveError ? e : new SaveError('invalid', 'Save data is malformed.');
-    }
-    const result = { ...migrated, accountId };
+    const result = { ...(await readExport(json)), accountId };
     await this.save(accountId, result);
     return result;
   }

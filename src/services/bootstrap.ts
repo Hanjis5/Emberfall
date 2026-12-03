@@ -1,0 +1,82 @@
+/**
+ * Single wiring point. UI/main call `await createGameServices()` once; nothing else constructs services.
+ *   local  (CONFIG.onlineEnabled=false): systemClock, LocalSaveService, BundledContentProvider, LocalPlaceholderVerifier, mock billing
+ *   online (VITE_ONLINE=1): OffsetClock synced from API responses, RemoteSaveService (mirrored to local), RemoteContentProvider
+ *          (cache -> bundled fallback), RemoteReceiptVerifier, GooglePlayBillingProvider.
+ * The economy is always the LocalEconomyService (optimistic client); online, the Worker re-validates its ledger.
+ */
+import { CONFIG } from '../core/config';
+import { OffsetClock, systemClock, type Clock } from '../core/clock';
+import type { ContentPack } from '../core/content';
+import { hashSeed, txnSeed } from '../core/rng';
+import type { PlayerSave } from '../core/types';
+import { setActiveContent } from '../data/registry';
+import { LocalAuthService, type AuthService } from './auth';
+import { BundledContentProvider, RemoteContentProvider, buildBundledPack } from './content';
+import { createLocalEconomy, type LocalEconomyService } from './economy';
+import { GooglePlayBillingProvider, LocalMockPurchaseProvider, LocalPlaceholderVerifier, RemoteReceiptVerifier, type PurchaseProvider, type ReceiptVerifier } from './purchases';
+import { ApiClient, KeyValueOfflineQueue } from './remote/api';
+import { RemoteSaveService } from './remote/saveService';
+import { LocalSaveService, type SaveService } from './save';
+import { getDefaultStore, type KeyValueStore } from './storage';
+
+export interface GameServices {
+  clock: Clock;
+  store: KeyValueStore;
+  auth: AuthService;
+  saves: SaveService;
+  economy: LocalEconomyService;
+  content: ContentPack;
+  purchaseProvider: PurchaseProvider;
+  verifier: ReceiptVerifier;
+  /** Seed for a battle/summon claim, derived from the active save's nonce. Call bindSave first. */
+  newSeed(kind: string): number;
+  /** Tells the seeder where the current save lives (UI: `bindSave(() => currentSave)`). */
+  bindSave(getSave: () => PlayerSave | null): void;
+  /** null when running locally. */
+  api: ApiClient | null;
+}
+export interface BootOptions { store?: KeyValueStore; clock?: Clock; online?: boolean; fetch?: typeof fetch; getSave?: () => PlayerSave | null; getToken?: () => string | null }
+
+/**
+ * Deterministic per-account seeds: hash(txnSeed(account, 'seed:'+kind, rngNonce), calls-since-nonce-change). Calls within
+ * one nonce get distinct seeds; the economy bumps the nonce on every committed txn. The server cannot recompute the
+ * call counter, so it treats claim.seed as client-chosen but single-use (stored in D1) and replays outcomes from it.
+ */
+export function createSeeder(getSave: () => PlayerSave | null): (kind: string) => number {
+  let lastNonce = -1, calls = 0;
+  return (kind) => {
+    const s = getSave();
+    if (!s) throw new Error('newSeed: no active save (call bindSave first)');
+    if (s.rngNonce !== lastNonce) { lastNonce = s.rngNonce; calls = 0; }
+    return hashSeed(txnSeed(s.accountId, 'seed:' + kind, s.rngNonce), calls++);
+  };
+}
+
+export async function createGameServices(opts: BootOptions = {}): Promise<GameServices> {
+  const online = opts.online ?? CONFIG.onlineEnabled;
+  const store = opts.store ?? getDefaultStore();
+  const offset = online && !opts.clock ? new OffsetClock(systemClock) : null;
+  const clock: Clock = opts.clock ?? offset ?? systemClock;
+  let token: string | null = null;
+  const api = online ? new ApiClient({ fetch: opts.fetch, getToken: opts.getToken ?? (() => token), clock: offset ?? undefined, queue: new KeyValueOfflineQueue(store, () => clock.now()) }) : null;
+
+  const local = new LocalSaveService({ store, clock });
+  const saves: SaveService = api ? new RemoteSaveService(api, { mirror: local, now: () => clock.now() }) : local;
+  const auth = new LocalAuthService({ store, clock, onAccountDeleted: async (id) => { await saves.delete(id).catch(() => undefined); } });
+  const provider = online ? new RemoteContentProvider({ store, fetch: opts.fetch }) : new BundledContentProvider();
+  const content = await provider.load().catch(() => buildBundledPack());
+  setActiveContent(content);
+
+  let getSave = opts.getSave ?? (() => null);
+  const seed = createSeeder(() => getSave());
+  void token;
+  return {
+    clock, store, auth, saves, api, content,
+    economy: createLocalEconomy({ clock, content }),
+    purchaseProvider: online ? new GooglePlayBillingProvider() : new LocalMockPurchaseProvider(),
+    verifier: api ? new RemoteReceiptVerifier(api) : new LocalPlaceholderVerifier(clock),
+    newSeed: seed,
+    bindSave: (g) => { getSave = g; },
+  };
+}

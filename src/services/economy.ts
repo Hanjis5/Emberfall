@@ -1,0 +1,257 @@
+/**
+ * LocalEconomyService: the ONLY code allowed to mutate currencies, scroll/shard counters or apply rewards.
+ * Every mutation is a transaction: deterministic seed = txnSeed(accountId, kind, save.rngNonce), result summary,
+ * appended to the capped `save.ledger` ring. A server can replay any txn from (save_before, txn.input, txn.seed)
+ * with the same pure engine functions and compare `result`/`deltas` (see replayTxn).
+ * Failures throw EconomyError / StoreError and leave the save (and nonce) untouched.
+ */
+import type { PlayerSave, Reward, Stage, Quest } from '../core/types';
+import type { BattleClaim, EconomyService, EconomyTxn, TxnKind, TxnResult, VerifiedReceipt } from '../core/economy';
+import type { ContentPack } from '../core/content';
+import { CONFIG } from '../core/config';
+import { FakeClock, type Clock } from '../core/clock';
+import { mulberry32, txnSeed, type Rng } from '../core/rng';
+import { ITEM, addCounter, ascendHero, applyReward, claimQuest, completeStage, levelUpHero, performSummon, startStage, starUpHero } from '../engine/rewards';
+import type { BattleResult } from '../engine/types';
+import { StoreError, cooldownRemaining, emberPassActive, findItem, owns, type Grants, type Receipt, type ShopItem } from './catalog';
+
+export const LEDGER_CAP = 50;
+export const MAX_SWEEP = 20;
+
+export class EconomyError extends Error {
+  constructor(public readonly code: string, message?: string) { super(message ?? code); this.name = 'EconomyError'; }
+}
+
+export interface EconomyDeps {
+  clock: Clock;
+  content: ContentPack;
+  /** Test hook: override how a txn's Rng is made. Default mulberry32(seed). Replay MUST use the default. */
+  getRng?: (seed: number, kind: TxnKind) => Rng;
+}
+
+type Work = { save: PlayerSave; result: unknown };
+const stable = (v: unknown) => JSON.stringify(v ?? null);
+
+export class LocalEconomyService implements EconomyService {
+  /** Last shop receipt produced by a shop txn (legacy applyPurchase wrapper reads it). */
+  lastReceipt: Receipt | null = null;
+  constructor(private readonly deps: EconomyDeps) {}
+
+  // ---- core -------------------------------------------------------------------
+  private rngFor(seed: number, kind: TxnKind): Rng { return (this.deps.getRng ?? ((s) => mulberry32(s)))(seed, kind); }
+  private heroRarity = (id: string) => this.deps.content.heroes.find((h) => h.id === id)?.rarity;
+
+  private commit(save: PlayerSave, kind: TxnKind, input: unknown, work: (s: PlayerSave, rng: Rng, now: number) => Work): TxnResult {
+    const now = this.deps.clock.now();
+    const nonce = save.rngNonce, seed = txnSeed(save.accountId, kind, nonce);
+    const r = work(save, this.rngFor(seed, kind), now);
+    const txn: EconomyTxn = {
+      id: `${save.accountId}:${nonce}`, kind, at: now, nonce, seed, input,
+      deltas: { gold: r.save.currencies.gold - save.currencies.gold, diamonds: r.save.currencies.diamonds - save.currencies.diamonds },
+      result: JSON.parse(stable(r.result)),
+    };
+    const ledger = [...save.ledger, txn].slice(-LEDGER_CAP);
+    return { save: { ...r.save, rngNonce: nonce + 1, ledger }, txn };
+  }
+  private noop(save: PlayerSave, kind: TxnKind, result: unknown): TxnResult {
+    return { save, txn: { id: `${save.accountId}:noop`, kind, at: this.deps.clock.now(), nonce: save.rngNonce, seed: 0, input: null, deltas: { gold: 0, diamonds: 0 }, result } };
+  }
+  private stageOf = (id: string): Stage => {
+    const st = this.deps.content.chapters.flatMap((c) => c.stages).find((s) => s.id === id);
+    if (!st) throw new EconomyError('unknown_stage', id);
+    return st;
+  };
+
+  // ---- stages -----------------------------------------------------------------
+  startStage(save: PlayerSave, stage: Stage): TxnResult {
+    return this.commit(save, 'energy', { stageId: stage.id }, (s, _r, now) => {
+      const r = startStage(s, stage, now);
+      if (!r.ok) throw new EconomyError(r.reason);
+      return { save: r.save, result: { energy: r.save.energy } };
+    });
+  }
+
+  completeStage(save: PlayerSave, stage: Stage, claim: BattleClaim): TxnResult {
+    if (!claim.won) return this.noop(save, 'stage_clear', { won: false });
+    const stars = Math.min(3, Math.max(1, Math.floor(claim.stars)));
+    const input = { stageId: stage.id, claim: { ...claim, stars } };
+    return this.commit(save, 'stage_clear', input, (s, rng, now) => {
+      if (stage.chapter > s.progress.chapterUnlocked) throw new EconomyError('chapter_locked');
+      const ch = this.deps.content.chapters.find((c) => c.id === stage.chapter);
+      const bosses = stage.waves.flat().filter((id) => this.deps.content.enemies.find((e) => e.id === id)?.boss).length;
+      const result: BattleResult = { victory: true, turns: claim.turns, wavesCleared: stage.waves.length, totalWaves: stage.waves.length,
+        survivors: [], deaths: 3 - stars, bossesDefeated: bosses };
+      const r = completeStage(s, stage, result, rng, { now, chapter: ch, heroRarity: this.heroRarity });
+      return { save: r.save, result: { grants: r.grants, stars: r.stars, firstClear: r.firstClear, levelUps: r.levelUps } };
+    });
+  }
+
+  sweepStage(save: PlayerSave, stage: Stage, times: number): TxnResult {
+    const n = Math.floor(times);
+    if (!(n >= 1 && n <= MAX_SWEEP)) throw new EconomyError('bad_sweep_count');
+    return this.commit(save, 'sweep', { stageId: stage.id, times: n }, (s0, rng, now) => {
+      if ((s0.progress.clearedStages[stage.id] ?? 0) < 3) throw new EconomyError('sweep_needs_three_stars');
+      const paid = startStage(s0, { ...stage, energy: stage.energy * n }, now);
+      if (!paid.ok) throw new EconomyError(paid.reason);
+      let s = paid.save;
+      const grants: unknown[] = [];
+      for (let i = 0; i < n; i++) {
+        const r = completeStage(s, stage, { victory: true, turns: 0, wavesCleared: stage.waves.length, totalWaves: stage.waves.length, survivors: [], deaths: 0, bossesDefeated: 0 }, rng,
+          { now, chapter: this.deps.content.chapters.find((c) => c.id === stage.chapter), heroRarity: this.heroRarity });
+        s = r.save; grants.push(...r.grants);
+      }
+      return { save: s, result: { grants, times: n } };
+    });
+  }
+
+  // ---- quests / summon / hero spend ---------------------------------------------
+  claimQuest(save: PlayerSave, quest: Quest): TxnResult {
+    return this.commit(save, 'quest_claim', { questId: quest.id }, (s, rng, now) => {
+      const r = claimQuest(s, quest, rng, { now, heroRarity: this.heroRarity });
+      if (!r.ok) throw new EconomyError(r.reason ?? 'claim_failed');
+      return { save: r.save, result: { grants: r.grants } };
+    });
+  }
+
+  summon(save: PlayerSave, tier: 'standard' | 'premium', count: 1 | 10, payWith: 'scroll' | 'currency'): TxnResult {
+    return this.commit(save, 'summon', { tier, count, payWith }, (s, rng, now) => {
+      const key = tier === 'premium' ? ITEM.scrollPremium : ITEM.scrollStandard;
+      const owned = s.quests.counters[key] ?? 0;
+      if (payWith === 'scroll' && owned < count) throw new EconomyError('not_enough_scrolls');
+      // 'currency' pays with gold/diamonds only: hide scrolls from the engine, then restore them.
+      const hidden = payWith === 'currency' ? addCounter(s, key, -owned) : s;
+      const r = performSummon(hidden, tier, count, this.deps.content.heroes, rng, now);
+      if (!r.ok) throw new EconomyError(r.reason);
+      const out = payWith === 'currency' ? addCounter(r.save, key, owned) : r.save;
+      const before = new Set(s.heroes.map((h) => h.uid));
+      return { save: out, result: {
+        pulls: r.results.map((x) => ({ defId: x.def.id, rarity: x.rarity, isNew: x.isNew, shards: x.shards, pity: x.pity })),
+        newHeroUids: out.heroes.filter((h) => !before.has(h.uid)).map((h) => h.uid), pity: out.summon } };
+    });
+  }
+
+  spendOnHero(save: PlayerSave, a: { kind: 'level_up' | 'star_up' | 'ascend'; heroUid: string; levels?: number }): TxnResult {
+    const input = { kind: a.kind, heroUid: a.heroUid, levels: a.levels };
+    return this.commit(save, a.kind, input, (s) => {
+      const times = a.kind === 'level_up' ? Math.min(100, Math.max(1, Math.floor(a.levels ?? 1))) : 1;
+      let cur = s, done = 0, why = '';
+      for (let i = 0; i < times; i++) {
+        const r = a.kind === 'level_up' ? levelUpHero(cur, a.heroUid) : a.kind === 'star_up' ? starUpHero(cur, a.heroUid) : ascendHero(cur, a.heroUid);
+        if (!r.ok) { why = r.reason; break; }
+        cur = r.save; done++;
+      }
+      if (!done) throw new EconomyError(why || 'failed');
+      return { save: cur, result: { applied: done, hero: cur.heroes.find((h) => h.uid === a.heroUid) } };
+    });
+  }
+
+  // ---- shop ---------------------------------------------------------------------
+  /** Shared eligibility + grant logic for every catalog item. Throws StoreError. */
+  private shop(save: PlayerSave, item: ShopItem, receiptId: string, kind: TxnKind, input: unknown): TxnResult {
+    if (save.purchases.some((p) => p.id === receiptId)) {
+      this.lastReceipt = { id: receiptId, sku: item.sku, at: this.deps.clock.now(), grants: { gold: 0, diamonds: 0, scrollStandard: 0, scrollPremium: 0 }, duplicate: true, costDiamonds: 0 };
+      return this.noop(save, kind, { duplicate: true, receiptId });
+    }
+    return this.commit(save, kind, input, (s, _r, now) => {
+      const sku = item.sku;
+      if (item.oneTime && owns(s, sku)) throw new StoreError('already_owned', `${item.name} can only be bought once.`);
+      const wait = cooldownRemaining(s, sku, now);
+      if (wait > 0) throw new StoreError('cooldown', `${item.name} is on cooldown.`, wait);
+      if (item.kind === 'pass_daily' && !emberPassActive(s, now)) throw new StoreError('pass_inactive', 'Ember Pass is not active.');
+      const cost = item.costDiamonds ?? 0;
+      if (s.currencies.diamonds < cost) throw new StoreError('insufficient', 'Not enough diamonds.');
+      const g: Required<Grants> = { gold: 0, diamonds: 0, scrollStandard: 0, scrollPremium: 0, ...item.grants };
+      g.diamonds += item.bonusDiamonds ?? 0;
+      if (item.firstPurchaseDouble && !owns(s, sku)) g.diamonds += item.grants.diamonds ?? 0;
+      let out: PlayerSave = { ...s,
+        currencies: { gold: s.currencies.gold + g.gold, diamonds: s.currencies.diamonds - cost + g.diamonds },
+        purchases: [...s.purchases, { id: receiptId, at: now }] };
+      if (g.scrollStandard) out = addCounter(out, ITEM.scrollStandard, g.scrollStandard);
+      if (g.scrollPremium) out = addCounter(out, ITEM.scrollPremium, g.scrollPremium);
+      this.lastReceipt = { id: receiptId, sku, at: now, grants: g, duplicate: false, costDiamonds: cost };
+      return { save: out, result: { sku, receiptId, grants: g, costDiamonds: cost } };
+    });
+  }
+  private item(sku: string, kinds: ShopItem['kind'][]): ShopItem {
+    const it = findItem(sku);
+    if (!it) throw new StoreError('unknown_sku', `Unknown SKU ${sku}`);
+    if (!kinds.includes(it.kind)) throw new StoreError('unknown_sku', `${sku} is not a ${kinds.join('/')} item`);
+    return it;
+  }
+
+  convertDiamondsToGold(save: PlayerSave, packId: string): TxnResult {
+    const it = this.item(packId, ['convert']);
+    return this.shop(save, it, `${packId}#${this.deps.clock.now()}-${save.rngNonce}`, 'shop_convert', { packId });
+  }
+  claimDailyChest(save: PlayerSave): TxnResult {
+    return this.shop(save, this.item('daily_chest', ['daily_chest']), `daily_chest#${this.deps.clock.now()}`, 'daily_chest', { sku: 'daily_chest' });
+  }
+  claimPassDaily(save: PlayerSave): TxnResult {
+    return this.shop(save, this.item('ember_pass_daily', ['pass_daily']), `ember_pass_daily#${this.deps.clock.now()}`, 'daily_chest', { sku: 'ember_pass_daily' });
+  }
+  grantPurchase(save: PlayerSave, sku: string, receipt: VerifiedReceipt): TxnResult {
+    const it = this.item(sku, ['diamond_pack', 'gold_pack', 'pass', 'bundle']);
+    if (receipt.sku !== sku) throw new EconomyError('receipt_sku_mismatch');
+    const trusted = receipt.verifiedBy === 'server' || (receipt.verifiedBy === 'local_placeholder' && !CONFIG.onlineEnabled);
+    if (!trusted) throw new EconomyError('unverified_receipt', 'Placeholder receipts are not accepted when online.');
+    const id = receipt.receiptId.startsWith(sku + '#') ? receipt.receiptId : `${sku}#${receipt.receiptId}`;
+    return this.shop(save, it, id, 'purchase', { sku, receipt });
+  }
+
+  // ---- admin (callers must requireAdmin; the server enforces the role when online) ----
+  adminGrant(save: PlayerSave, reward: Reward, reason: string): TxnResult {
+    return this.commit(save, 'admin', { op: 'grant', reason, reward }, (s, rng, now) => {
+      const r = applyReward(s, reward, rng, { now, heroRarity: this.heroRarity });
+      return { save: r.save, result: { grants: r.grants } };
+    });
+  }
+  /** ADMIN ONLY. Absolute currency set (clamped >= 0). */
+  adminSetCurrencies(save: PlayerSave, v: { gold?: number; diamonds?: number }, reason: string): TxnResult {
+    return this.commit(save, 'admin', { op: 'setCurrencies', reason, v }, (s) => {
+      const c = (x: number | undefined, cur: number) => (x === undefined ? cur : Math.max(0, Math.trunc(x)));
+      return { save: { ...s, currencies: { gold: c(v.gold, s.currencies.gold), diamonds: c(v.diamonds, s.currencies.diamonds) } }, result: { set: v } };
+    });
+  }
+  /** ADMIN ONLY. Arbitrary logged edit; txn is flagged non-replayable so a server rejects it unless issued by an admin. */
+  adminPatch(save: PlayerSave, reason: string, fn: (s: PlayerSave) => PlayerSave): TxnResult {
+    return this.commit(save, 'admin', { op: 'patch', reason, replayable: false }, (s) => ({ save: { ...fn(s), rngNonce: s.rngNonce, ledger: s.ledger }, result: { reason } }));
+  }
+}
+
+export interface LocalEconomyDeps extends EconomyDeps {}
+export function createLocalEconomy(deps: LocalEconomyDeps): LocalEconomyService { return new LocalEconomyService(deps); }
+
+// ---- replay ---------------------------------------------------------------------
+export interface ReplayReport { match: boolean; reason?: string; actual?: EconomyTxn; save?: PlayerSave }
+
+function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSave, txn: EconomyTxn): TxnResult {
+  const inp = txn.input as Record<string, any>;
+  const stage = (id: string) => { const s = content.chapters.flatMap((c) => c.stages).find((x) => x.id === id); if (!s) throw new EconomyError('unknown_stage'); return s; };
+  switch (txn.kind) {
+    case 'stage_clear': return e.completeStage(before, stage(inp.stageId), inp.claim);
+    case 'sweep': return e.sweepStage(before, stage(inp.stageId), inp.times);
+    case 'energy': return e.startStage(before, stage(inp.stageId));
+    case 'quest_claim': { const q = content.quests.find((x) => x.id === inp.questId); if (!q) throw new EconomyError('unknown_quest'); return e.claimQuest(before, q); }
+    case 'summon': return e.summon(before, inp.tier, inp.count, inp.payWith);
+    case 'level_up': case 'star_up': case 'ascend': return e.spendOnHero(before, { kind: txn.kind, heroUid: inp.heroUid, levels: inp.levels });
+    case 'shop_convert': return e.convertDiamondsToGold(before, inp.packId);
+    case 'daily_chest': return inp.sku === 'ember_pass_daily' ? e.claimPassDaily(before) : e.claimDailyChest(before);
+    case 'purchase': return e.grantPurchase(before, inp.sku, inp.receipt);
+    case 'admin': if (inp.op === 'grant') return e.adminGrant(before, inp.reward, inp.reason); if (inp.op === 'setCurrencies') return e.adminSetCurrencies(before, inp.v, inp.reason);
+      throw new EconomyError('not_replayable');
+    default: throw new EconomyError('not_replayable', txn.kind);
+  }
+}
+
+/** Re-executes `txn` against the pre-transaction save and reports whether seed, deltas and result all match. */
+export function replayTxnDetailed(saveBefore: PlayerSave, txn: EconomyTxn, content: ContentPack): ReplayReport {
+  if (saveBefore.rngNonce !== txn.nonce) return { match: false, reason: 'nonce_mismatch' };
+  if (txn.seed !== txnSeed(saveBefore.accountId, txn.kind, txn.nonce)) return { match: false, reason: 'seed_mismatch' };
+  try {
+    const e = new LocalEconomyService({ clock: new FakeClock(txn.at), content });
+    const r = dispatch(e, content, saveBefore, txn);
+    const same = stable(r.txn.result) === stable(txn.result) && r.txn.deltas.gold === txn.deltas.gold && r.txn.deltas.diamonds === txn.deltas.diamonds;
+    return { match: same, reason: same ? undefined : 'result_mismatch', actual: r.txn, save: r.save };
+  } catch (err) { return { match: false, reason: err instanceof Error ? err.message : String(err) }; }
+}
+export const replayTxn = (saveBefore: PlayerSave, txn: EconomyTxn, content: ContentPack): boolean => replayTxnDetailed(saveBefore, txn, content).match;
