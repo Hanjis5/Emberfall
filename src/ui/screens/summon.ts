@@ -20,8 +20,8 @@ const CSS = `
 .efs-body { padding: 0 12px 20px; margin-top: 4px; position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px; }
 .efs-pity { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .efs-pity .ef-caption { display: flex; justify-content: space-between; margin-bottom: 3px; }
-.efs-bal { display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; color: var(--ef-gold-hi); }
-.efs-bal span { display: inline-flex; align-items: center; gap: 4px; }
+.efs-bal { display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: space-between; font-size: 12px; font-weight: 800; color: var(--ef-gold-hi); }
+.efs-bal span { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 .efs-pulls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .efs-pull { flex-direction: column; height: auto !important; padding: 8px 6px !important; gap: 2px !important; }
 .efs-pull small { font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; opacity: .9; }
