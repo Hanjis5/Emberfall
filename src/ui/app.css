@@ -146,9 +146,12 @@ body { overflow: hidden; }
 /* QA: enlarge tap targets to >=40px without changing the visual size */
 .ef-currency__plus, .ef-topbar__btn { position: relative; }
 .ef-currency__plus::after, .ef-topbar__btn::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
-/* QA: gold/gem pills get more room than energy so 5-6 digit balances are not clipped at 390px */
-.ef-topbar .ef-currency[data-cur="gold"], .ef-topbar .ef-currency[data-cur="gem"] { flex: 1.5 1 0; }
-.ef-topbar .ef-currency[data-cur="energy"] { flex: 1 1 0; }
+/* QA: top bar fits 5-6 digit balances at 390px: content-sized pills, smaller icons */
+.ef-topbar .ef-currency { gap: 4px; padding: 0 4px; }
+.ef-topbar .ef-currency[data-cur="gold"], .ef-topbar .ef-currency[data-cur="gem"] { flex: 1 1 auto; }
+.ef-topbar .ef-currency[data-cur="energy"] { flex: 0 0 auto; }
+.ef-topbar .ef-currency__icon { width: 22px; height: 22px; margin-left: 0; }
+.ef-topbar .ef-currency__icon svg { width: 22px; height: 22px; }
 .ef-topbar .ef-currency__value { font-size: 13px; }
 .ef-currency--energy .ef-currency__sub { font-size: 9px; }
 /* QA: minimum 40px tap targets for controls that were 30-36px */
