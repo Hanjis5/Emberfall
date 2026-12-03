@@ -16,14 +16,14 @@ import { bindContent, tilesHTML } from './shared/rewardView';
 import { btn, esc, fmt, h, injectStyles, Timers } from './shared/ui';
 
 const CSS = `
-.efb { position: relative; display: flex; flex-direction: column; justify-content: space-between; height: 100%; overflow: hidden !important; padding: 0 !important; background: #0a0710; }
+.efb { --rim: drop-shadow(0 0 1px rgba(255,244,220,1)) drop-shadow(0 0 2px rgba(255,225,180,.55)) drop-shadow(0 0 6px rgba(255,205,150,.38)) drop-shadow(0 3px 3px rgba(0,0,0,.5)); position: relative; display: flex; flex-direction: column; justify-content: space-between; height: 100%; overflow: hidden !important; padding: 0 !important; background: #0a0710; }
 .efb-bg { position: absolute; inset: 0; z-index: 0; background: radial-gradient(120% 60% at 50% 0%, #3a2a5a 0%, #1a1226 55%, #08060c 100%); background-size: cover; background-position: 50% 100%; }
 .efb-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(4,3,10,.62) 0%, rgba(4,3,10,0) 22%, rgba(4,3,10,0) 70%, rgba(4,3,10,.6) 100%), radial-gradient(90% 70% at 50% 55%, transparent 55%, rgba(0,0,0,.45) 100%); }
 .efb-bg.is-boss::after { background: linear-gradient(180deg, rgba(40,4,8,.62) 0%, rgba(40,4,8,0) 22%, rgba(4,3,10,0) 62%, rgba(4,3,10,.72) 100%), radial-gradient(90% 70% at 50% 55%, transparent 50%, rgba(60,0,10,.55) 100%); }
 .efb-top { position: relative; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: calc(var(--ef-safe-top) + 8px) 10px 6px; background: linear-gradient(180deg, rgba(3,5,12,.9), rgba(3,5,12,.35)); }
 .efb-top__row { display: flex; align-items: center; gap: 6px; }
 .efb-title { flex: 1; min-width: 0; text-align: center; line-height: 1.1; }
-.efb-title b { display: block; font-family: var(--ef-font-display); font-size: 14px; color: var(--ef-gold-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.efb-title b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--ef-font-display); font-size: 13px; line-height: 1.1; color: var(--ef-gold-hi); }
 .efb-title small { font-size: 11px; color: var(--ef-text-dim); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .efb-ctl { min-height: 40px !important; min-width: 44px; padding: 0 12px !important; font-size: 12px !important; }
 .efb-ctl.is-on { box-shadow: 0 0 14px rgba(255,138,61,.7), 0 3px 0 #6a2208 !important; }
@@ -42,13 +42,13 @@ const CSS = `
 .efb-wave.is-boss { color: #ff8a7a; text-shadow: 0 3px 0 #000, 0 0 34px rgba(226,72,59,.95); }
 .efb-u { --uh: 25cqh; --h: calc(var(--uh) * var(--sc, 1)); position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -100%; z-index: calc(var(--y) * 1); display: flex; flex-direction: column; align-items: center; pointer-events: auto; -webkit-tap-highlight-color: transparent; transition: opacity .6s ease .15s, translate .6s ease; }
 .efb-u.is-lunging { z-index: 200; }
-.efb-u__lbl { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 74px; margin-bottom: 3px; pointer-events: none; }
-.efb-u--boss .efb-u__lbl { width: 124px; }
-.efb-u__nm { display: flex; align-items: center; gap: 3px; max-width: 124px; font-size: 10px; font-weight: 800; line-height: 1.1; color: #fff; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 2px #000; }
-.efb-u__nm span { overflow: hidden; text-overflow: ellipsis; }
+.efb-u__lbl { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 74px; width: max-content; margin-bottom: 3px; pointer-events: none; }
+.efb-u--boss .efb-u__lbl { min-width: 124px; }
+.efb-u__nm { display: flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 800; line-height: 1.1; color: #fff; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 2px #000; }
 .efb-u__nm svg { flex: none; width: 12px; height: 12px; filter: drop-shadow(0 1px 1px #000); }
-.efb-u--enemy .efb-u__nm { color: #ffd9d2; } .efb-u--boss .efb-u__nm { font-size: 12px; color: #ffb4a4; letter-spacing: .02em; }
-.efb-hp { position: relative; width: 100%; height: 7px; border-radius: 4px; background: rgba(0,0,0,.7); border: 1px solid #000; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.7); }
+.efb-u--enemy .efb-u__img { filter: drop-shadow(0 0 1px rgba(255,205,190,.95)) drop-shadow(0 0 5px rgba(255,120,100,.3)) drop-shadow(0 3px 3px rgba(0,0,0,.5)); }
+.efb-u--enemy .efb-u__nm { color: #ffd9d2; } .efb-u--boss .efb-u__nm { color: #ffb4a4; letter-spacing: .02em; }
+.efb-hp { position: relative; width: 100%; min-width: 66px; height: 7px; border-radius: 4px; background: rgba(0,0,0,.7); border: 1px solid #000; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.7); }
 .efb-u--boss .efb-hp { height: 9px; }
 .efb-hp i { display: block; height: 100%; width: 100%; background: linear-gradient(180deg, #a4f0a0, #3fb352 55%, #1d6a2f); transition: width .35s var(--ef-ease); }
 .efb-hp.is-low i { background: linear-gradient(180deg, #ffd27a, #ff8a3d 55%, #c4361f); }
@@ -62,7 +62,7 @@ const CSS = `
 .efb-u__ring { position: absolute; left: 50%; bottom: -8px; width: calc(var(--h) * .86); height: calc(var(--h) * .22); translate: -50% 0; border-radius: 50%; border: 2px solid transparent; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .efb-u__mv { position: relative; display: flex; justify-content: center; will-change: transform; }
 .efb-u__spr { position: relative; height: var(--h); display: flex; align-items: flex-end; justify-content: center; transform-origin: 50% 100%; animation: efb-breath 3.4s ease-in-out infinite; animation-delay: var(--d, 0s); }
-.efb-u__img { display: block; height: var(--h); width: auto; max-width: calc(var(--h) * 1.5); object-fit: contain; filter: drop-shadow(0 3px 3px rgba(0,0,0,.45)); user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.efb-u__img { display: block; height: var(--h); width: auto; max-width: calc(var(--h) * 1.5); object-fit: contain; filter: var(--rim); user-select: none; -webkit-user-drag: none; pointer-events: none; }
 .efb-u__fallback { width: calc(var(--h) * .83); max-width: none; -webkit-mask-image: radial-gradient(ellipse 48% 50% at 50% 46%, #000 52%, transparent 74%); mask-image: radial-gradient(ellipse 48% 50% at 50% 46%, #000 52%, transparent 74%); }
 .efb-u__fallback svg { display: block; width: 100%; height: 100%; }
 .efb-u.is-active .efb-u__ring { opacity: 1; border-color: #ffd25a; box-shadow: 0 0 14px #ffc857, inset 0 0 12px rgba(255,200,87,.6); animation: efb-pulse .8s ease-in-out infinite alternate; }
@@ -96,8 +96,8 @@ const CSS = `
 .efb-proj { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(circle, #fff 0%, var(--c) 45%, transparent 72%); box-shadow: 0 0 16px var(--c); }
 @keyframes efb-breath { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.014, 1.032); } }
 @keyframes efb-enter { from { opacity: 0; transform: translateX(var(--from)); } to { opacity: 1; transform: none; } }
-@keyframes efb-hit { 0% { filter: brightness(3.2) saturate(0); transform: translateX(0); } 14% { transform: translateX(-8px); } 30% { filter: brightness(1.7) sepia(1) saturate(7) hue-rotate(-40deg); transform: translateX(7px); } 50% { transform: translateX(-5px); } 75% { transform: translateX(2px); } 100% { filter: drop-shadow(0 3px 3px rgba(0,0,0,.45)); transform: none; } }
-@keyframes efb-healed { 0% { filter: brightness(1.9) sepia(1) saturate(5) hue-rotate(60deg); } 100% { filter: drop-shadow(0 3px 3px rgba(0,0,0,.45)); } }
+@keyframes efb-hit { 0% { filter: brightness(3.2) saturate(0); transform: translateX(0); } 14% { transform: translateX(-8px); } 30% { filter: brightness(1.7) sepia(1) saturate(7) hue-rotate(-40deg); transform: translateX(7px); } 50% { transform: translateX(-5px); } 75% { transform: translateX(2px); } 100% { filter: var(--rim); transform: none; } }
+@keyframes efb-healed { 0% { filter: brightness(1.9) sepia(1) saturate(5) hue-rotate(60deg); } 100% { filter: var(--rim); } }
 @keyframes fx-slash { 0% { transform: scaleX(0); opacity: 1; } 40% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1.12); opacity: 0; } }
 @keyframes fx-pop { 0% { transform: scale(.2); opacity: 0; } 30% { opacity: .95; } 100% { transform: scale(1.35); opacity: 0; } }
 @keyframes fx-ring { 0% { transform: scale(.2); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
@@ -251,8 +251,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
   // Formations in stage percent (feet position). Players on the left, enemies mirrored on the right; front column nearer the centre.
   const SLOTS: Record<number, [number, number][]> = {
-    1: [[32, 82]], 2: [[32, 66], [32, 95]], 3: [[38, 60], [18, 78], [38, 94]],
-    4: [[38, 64], [38, 96], [17, 50], [17, 82]], 5: [[38, 60], [38, 94], [17, 44], [17, 70], [17, 96]],
+    1: [[28, 82]], 2: [[28, 66], [28, 95]], 3: [[33, 60], [17, 78], [33, 94]],
+    4: [[33, 64], [33, 96], [17, 50], [17, 82]], 5: [[33, 60], [33, 94], [17, 44], [17, 70], [17, 96]],
   };
   const slotFor = (i: number, n: number): [number, number] => (SLOTS[Math.min(5, Math.max(1, n))] ?? SLOTS[5]!)[i % 5]!;
   function placeUnit(v: UV, x: number, y: number, sc: number, delay: number): void {
@@ -262,13 +262,15 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     v.el.style.setProperty('--d', `${-delay}s`); v.el.style.setProperty('--ed', `${delay * 0.12}s`);
   }
 
+  const battleName = (n: string): string => n.split(',')[0]!.replace(/^The /, '').trim();
+  const nameSize = (n: string, boss: boolean): number => Math.max(7.5, Math.min(boss ? 12 : 10, (boss ? 150 : 104) / (n.length * 0.58 + 2)));
   function makeView(u: BattleUnit, x: number, y: number, idx: number): UV {
     const def = u.side === 'player' ? content.heroes.find((z) => z.id === u.defId) : enemyDef(u.defId);
     const fb = (px: number) => def ? (u.side === 'player' ? heroPortraitSVG(def.art, { size: px }) : enemyPortraitSVG(def.art, { size: px })) : '';
     queueArt.set(u.id, { url: spriteUrl(u.side, u.defId), svg: fb(40) });
     const el = h('div', `efb-u efb-u--${u.side}${u.boss ? ' efb-u--boss' : ''}`);
     el.dataset.id = u.id;
-    el.innerHTML = `<div class="efb-u__lbl"><div class="efb-u__nm">${icon(u.element, 12)}<span>${esc(u.name)}</span></div><div class="efb-hp"><i></i></div><div class="efb-status"></div></div>
+    el.innerHTML = `<div class="efb-u__lbl"><div class="efb-u__nm" style="font-size:${nameSize(battleName(u.name), u.boss).toFixed(1)}px">${icon(u.element, 12)}<span>${esc(battleName(u.name))}</span></div><div class="efb-hp"><i></i></div><div class="efb-status"></div></div>
       <div class="efb-u__shadow"></div><div class="efb-u__ring"></div><div class="efb-u__mv"><div class="efb-u__spr"></div></div>`;
     const spr = el.querySelector<HTMLElement>('.efb-u__spr')!;
     mountSprite(spr, spriteUrl(u.side, u.defId), fb(200), 'efb-u__img');
@@ -287,8 +289,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     ids.forEach((id) => {
       const u = getUnit(b, id); if (!u) return;
       let x: number, y: number;
-      if (id === bossId) { x = 71; y = 92; }
-      else if (bossId) { const k = rest.indexOf(id); const ys = rest.length === 1 ? [70] : rest.length === 2 ? [50, 92] : [40, 68, 96]; x = 85; y = ys[Math.min(k, ys.length - 1)]!; }
+      if (id === bossId) { x = 77; y = 92; }
+      else if (bossId) { const k = rest.indexOf(id); const ys = rest.length === 1 ? [70] : rest.length === 2 ? [50, 92] : [40, 68, 96]; x = 87; y = ys[Math.min(k, ys.length - 1)]!; }
       else { const [sx, sy] = slotFor(ids.indexOf(id), ids.length); x = 100 - sx; y = sy; }
       const v = makeView(u, x, y, ids.indexOf(id)); v.el.classList.add('is-entering'); arena.appendChild(v.el);
     });
@@ -362,6 +364,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     p.animate([{ transform: 'translate(0,0) scale(.6)' }, { transform: `translate(${(c.x - a.x) * 0.5}px, ${(c.y - a.y) * 0.5 - 18}px) scale(1.2)`, offset: 0.5 }, { transform: `translate(${c.x - a.x}px, ${c.y - a.y}px) scale(.9)` }], { duration: ms, easing: 'ease-in' });
     timers.timeout(() => p.remove(), ms - 10);
   }
+  if (location.search.includes('efbdebug')) (window as unknown as Record<string, unknown>).__efb = { spawnFx, anchor, views };
   const later = (ms: number, fn: () => void): void => { if (!skipping) timers.timeout(fn, ms / spd()); };
   // Attack / cast animation + skill effects on top. Returns how long the caller should wait (ms at x1) before damage numbers appear.
   function animateSkill(v: UV, u: BattleUnit, skillIdx: number, targetIds: string[], passive: boolean): number {

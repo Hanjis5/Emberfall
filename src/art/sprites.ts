@@ -10,7 +10,7 @@ export const SPRITE_SCALE: Record<string, number> = {
   soot_hound: 0.62, dimmer_wisp: 0.86, hedge_mender: 0.8, lampless_brigand: 0.94, ash_crow: 0.96, tollgate_bogle: 0.92,
   do_abbot_percival_whiskerby: 0.92, hc_seneschal_ormund_nil: 0.92,
 };
-export const BOSS_SCALE = 1.62;
+export const BOSS_SCALE = 1.5;
 
 /** Mounts a sprite <img> in `host`; on 404 swaps in `fallbackSvg` (feathered portrait). */
 export function mountSprite(host: HTMLElement, url: string, fallbackSvg: string, cls: string): void {
