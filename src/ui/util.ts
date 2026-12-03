@@ -25,10 +25,11 @@ export function button(label: string, cls: string, onClick: (b: HTMLButtonElemen
 
 // ---------- formatting ----------
 export const fmtNum = (n: number): string => Math.floor(n).toLocaleString('en-US');
-/** Compact number for tight spaces (top bar): 1,234,567 -> 1.23M. Below 1M it is the full grouped number. */
+/** Compact number for tight spaces (top bar): 123,456 -> 123.5K, 1,234,567 -> 1.23M. Below 100,000 it is the full grouped number. */
 export function fmtCompact(n: number): string {
   const v = Math.floor(n);
-  if (v < 1_000_000) return fmtNum(v);
+  if (v < 100_000) return fmtNum(v);
+  if (v < 1_000_000) return `${+(v / 1_000).toFixed(1)}K`;
   if (v < 1_000_000_000) return `${+(v / 1_000_000).toFixed(2)}M`;
   return `${+(v / 1_000_000_000).toFixed(2)}B`;
 }
