@@ -22,7 +22,7 @@ const CSS = `
 .efb-title { flex: 1; min-width: 0; text-align: center; line-height: 1.1; }
 .efb-title b { display: block; font-family: var(--ef-font-display); font-size: 14px; color: var(--ef-gold-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .efb-title small { font-size: 11px; color: var(--ef-text-dim); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.efb-ctl { min-height: 32px !important; padding: 0 12px !important; font-size: 12px !important; }
+.efb-ctl { min-height: 40px !important; min-width: 44px; padding: 0 12px !important; font-size: 12px !important; }
 .efb-ctl.is-on { box-shadow: 0 0 14px rgba(255,138,61,.7), 0 3px 0 #6a2208 !important; }
 .efb-queue { display: flex; align-items: center; gap: 4px; min-height: 34px; overflow: hidden; }
 .efb-q { position: relative; flex: none; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; border: 2px solid #4f9bff; background: #0b0710; transition: transform .25s var(--ef-ease); }
