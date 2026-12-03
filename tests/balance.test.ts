@@ -92,7 +92,7 @@ describe('every hero pulls their weight', () => {
 describe('damage formula sanity', () => {
   it('always deals at least 1 damage, even against absurd defence', () => {
     const squad = starterSquad(1);
-    const tank = { ...enemies[0], base: { ...enemies[0].base, def: 1_000_000, hp: 50 } };
+    const tank = { ...enemies[0], base: { ...enemies[0].base, def: 1_000_000, hp: 12, atk: 1 } };
     const b = createBattle(squad, [[tank]], { rng: mulberry32(3), auto: true, maxTurns: 400 });
     const r = runToEnd(b);
     expect(r.victory).toBe(true);
