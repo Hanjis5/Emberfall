@@ -171,10 +171,13 @@ export class LocalEconomyService implements EconomyService {
       // 'currency' pays with gold/diamonds only: hide scrolls from the engine, then restore them.
       let hidden = payWith === 'currency' ? addCounter(s, key, -owned) : s;
       // Tutorial: the very first summon is guaranteed Rare or better.
-      if (s.flags.ftue && s.summon.totalSummons === 0) hidden = { ...hidden, summon: { ...hidden.summon, pityRare: 999 } };
+      const ft = s.flags.ftue;
+      const freeRare = !!ft && !ft.rareGiven && tier === 'premium' && (ft.skipped === true || (ft.step !== 'done' && s.summon.totalSummons === 0));
+      if (freeRare) hidden = { ...hidden, summon: { ...hidden.summon, pityRare: 999 } };
       const r = performSummon(hidden, tier, count, this.deps.content.heroes, rng, now);
       if (!r.ok) throw new EconomyError(r.reason);
-      const out = payWith === 'currency' ? addCounter(r.save, key, owned) : r.save;
+      let out = payWith === 'currency' ? addCounter(r.save, key, owned) : r.save;
+      if (freeRare) out = { ...out, flags: { ...out.flags, ftue: { ...out.flags.ftue!, rareGiven: true } } };
       const before = new Set(s.heroes.map((h) => h.uid));
       return { save: out, result: {
         pulls: r.results.map((x) => ({ defId: x.def.id, rarity: x.rarity, isNew: x.isNew, shards: x.shards, pity: x.pity })),

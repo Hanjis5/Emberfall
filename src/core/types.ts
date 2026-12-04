@@ -98,4 +98,4 @@ export interface PlayerSave {
 
 /** First-time player experience progress. Absent on older saves = tutorial finished, everything unlocked. */
 export type FtueStep = 'fight' | 'summon' | 'squad' | 'quest' | 'done';
-export interface Ftue { step: FtueStep; squadDone?: boolean; skipped?: boolean }
+export interface Ftue { step: FtueStep; squadDone?: boolean; skipped?: boolean; rareGiven?: boolean }
