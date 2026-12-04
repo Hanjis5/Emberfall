@@ -8,15 +8,15 @@ export interface SummonResult { def: HeroDef; rarity: Rarity; isNew: boolean; sh
 export const RARITY_ORDER: Rarity[] = ['common', 'uncommon', 'rare', 'ultra_rare'];
 export const SUMMON_RATES: Record<SummonTier, Record<Rarity, number>> = {
   premium: { common: 0.4, uncommon: 0.35, rare: 0.2, ultra_rare: 0.05 },
-  standard: { common: 0.6, uncommon: 0.3, rare: 0.09, ultra_rare: 0.01 },
+  standard: { common: 0.66, uncommon: 0.3, rare: 0.04, ultra_rare: 0 },
 };
 export const PITY: Record<SummonTier, { rare: number; ultra: number; softStart: number }> = {
   premium: { rare: 10, ultra: 50, softStart: 35 },
-  standard: { rare: 20, ultra: 100, softStart: 70 },
+  standard: { rare: 0, ultra: 0, softStart: 0 }, // gold pulls have no pity and never feed the premium counters
 };
 export const SUMMON_COST = {
   premium: { diamonds: 300, scrolls: 1 },
-  standard: { gold: 30000, scrolls: 1 },
+  standard: { gold: 80000, scrolls: 1 },
 } as const;
 export const SHARDS_BY_RARITY: Record<Rarity, number> = { common: 10, uncommon: 20, rare: 50, ultra_rare: 150 };
 export const TEN_PULL = 10;
@@ -32,8 +32,9 @@ export function ultraRate(tier: SummonTier, pityUltra: number): number {
 
 function rollRarity(tier: SummonTier, state: PityState, rng: () => number, minRarity: Rarity | null): { rarity: Rarity; pity: boolean } {
   const rates = SUMMON_RATES[tier], p = PITY[tier];
-  const u = ultraRate(tier, state.pityUltra);
-  const rareGuard = state.pityRare + 1 >= p.rare;
+  const gold = tier === 'standard';
+  const u = gold ? 0 : ultraRate(tier, state.pityUltra);
+  const rareGuard = !gold && state.pityRare + 1 >= p.rare;
   const r = rng();
   if (u >= 1) return { rarity: 'ultra_rare', pity: true };
   const ultraWins = r < u;
@@ -64,7 +65,7 @@ function pull(state: PityState, tier: SummonTier, pool: HeroDef[], rng: () => nu
   const isNew = !owned.has(def.id);
   owned.add(def.id);
   const got = def.rarity;
-  const next: PityState = {
+  const next: PityState = tier === 'standard' ? { ...state, totalSummons: state.totalSummons + 1 } : {
     pityRare: RARITY_ORDER.indexOf(got) >= 2 ? 0 : state.pityRare + 1,
     pityUltra: got === 'ultra_rare' ? 0 : state.pityUltra + 1,
     totalSummons: state.totalSummons + 1,
@@ -77,14 +78,14 @@ export function summonOnce(state: PityState, tier: SummonTier, heroPool: HeroDef
   return { results: [r.res], state: r.state, shardsGained: r.res.shards };
 }
 
-/** Pulls `count` times; every full block of 10 guarantees at least one rare+. Duplicates convert to shards. */
+/** Pulls `count` times; every full block of 10 premium pulls guarantees at least one rare+ (gold pulls: mostly Common/Uncommon, no ultra). Duplicates convert to shards. */
 export function summonMany(state: PityState, tier: SummonTier, count: number, heroPool: HeroDef[], rng: () => number, ownedDefIds: Iterable<string> = []) {
   const owned = new Set(ownedDefIds);
   const results: SummonResult[] = [];
   let s = state, blockHasRare = false;
   for (let i = 0; i < count; i++) {
     const lastOfBlock = (i + 1) % TEN_PULL === 0;
-    const r = pull(s, tier, heroPool, rng, owned, lastOfBlock && !blockHasRare ? 'rare' : null);
+    const r = pull(s, tier, heroPool, rng, owned, tier === 'premium' && lastOfBlock && !blockHasRare ? 'rare' : null);
     s = r.state; results.push(r.res);
     if (RARITY_ORDER.indexOf(r.res.rarity) >= 2) blockHasRare = true;
     if (lastOfBlock) blockHasRare = false;

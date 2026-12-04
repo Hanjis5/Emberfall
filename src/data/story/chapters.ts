@@ -1,3 +1,4 @@
+import { enemyLevelFor, recommendedPowerFor } from './curve';
 import type { Chapter, Stage, Reward, RewardItem, GearSlot } from '../../core/types';
 
 type StageSpec = [name: string, story: string[]];
@@ -78,6 +79,9 @@ const buildWaves = (id: string): string[][] => WAVES[id].map(w => [...w]);
 
 const SLOTS: GearSlot[] = ['weapon', 'helm', 'chest', 'boots', 'ring', 'amulet'];
 
+// Gems are a scarce, paid-currency-adjacent resource: first-clear gems live mostly in Chapter 1 and taper to a trickle afterwards.
+const firstClearGems = (chapter: number, boss: boolean): number => (chapter === 1 ? (boss ? 80 : 20) : chapter === 2 ? (boss ? 30 : 8) : boss ? 15 : 3);
+
 function buildStage(c: ChapterSpec, i: number, spec: StageSpec): Stage {
   const n = (c.id - 1) * 10 + (i - 1); // 0..59
   const t = n / 59;
@@ -86,13 +90,15 @@ function buildStage(c: ChapterSpec, i: number, spec: StageSpec): Stage {
   const items: RewardItem[] = [
     { kind: 'gold', amount: boss ? gold * 2 : gold },
     { kind: 'hero_xp', amount: Math.round(150 * (1 + n * 0.15)) * (boss ? 2 : 1) },
-    { kind: 'diamonds', amount: boss ? 150 + 30 * (c.id - 1) : 20 + Math.round(40 * t) },
+    { kind: 'diamonds', amount: firstClearGems(c.id, boss) },
   ];
-  if (i === 3) items.push({ kind: 'summon_scroll', tier: 'standard', amount: 1 });
-  if (i === 6) items.push({ kind: 'summon_scroll', tier: 'standard', amount: 2 });
-  if (i === 9) items.push({ kind: 'summon_scroll', tier: 'premium', amount: 1 });
+  if (c.id <= 2) {
+    if (i === 3) items.push({ kind: 'summon_scroll', tier: 'standard', amount: 1 });
+    if (i === 6) items.push({ kind: 'summon_scroll', tier: 'standard', amount: 2 });
+    if (i === 9) items.push({ kind: 'summon_scroll', tier: 'premium', amount: 1 });
+  }
   if (boss) {
-    items.push({ kind: 'summon_scroll', tier: 'premium', amount: 2 });
+    items.push({ kind: 'summon_scroll', tier: 'premium', amount: c.id <= 2 ? 2 : 1 });
     items.push({ kind: 'gear', slot: SLOTS[(c.id - 1) % 6], rarity: c.id >= 5 ? 'ultra_rare' : 'rare' });
   }
   const repeat: Reward = { items: [
@@ -100,14 +106,10 @@ function buildStage(c: ChapterSpec, i: number, spec: StageSpec): Stage {
     { kind: 'hero_xp', amount: Math.round(40 * (1 + n * 0.12)) },
     { kind: 'shards', amount: boss ? 4 : 1 + (n % 3) },
   ] };
-  // Power of the implied starter-style squad: ~4 levels per 5 stages, a star per two chapters. hp/atk/def scale with level and
-  // stars (~274 power per hero at Lv1), spd and crit/res/acc do not (~215 per hero). Mirrors heroPower() in engine/stats.ts.
-  const level = 1 + Math.round(n * 0.8), stars = 1 + Math.floor((c.id - 1) / 2);
-  const base = 4 * (274 * (1 + (level - 1) * 0.06) * (1 + (stars - 1) * 0.2) + 215);
   const waves = buildWaves(`c${c.id}s${i}`);
   return {
     id: `c${c.id}s${i}`, chapter: c.id, index: i, name: spec[0], energy: (boss ? 10 : 6) + Math.floor((c.id - 1) / 2), waves,
-    firstClear: { items }, repeat, recommendedPower: Math.round((boss ? base * 1.08 : base) / 10) * 10, story: spec[1],
+    firstClear: { items }, repeat, recommendedPower: recommendedPowerFor(n, boss), enemyLevel: enemyLevelFor(n), story: spec[1],
   };
 }
 

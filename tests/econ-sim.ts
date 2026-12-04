@@ -9,8 +9,11 @@ import { accountLevel, applyReward, claimFreeEnergy, claimQuest, completeStage, 
   regenEnergy, startOfUtcDay, startStage, syncQuests, addMetric, starUpHero, DAY_MS } from '../src/engine/rewards';
 import { computeStats, heroPower, statsPower } from '../src/engine/stats';
 import type { SquadMember, StatBonus } from '../src/engine/types';
+import { SUMMON_COST } from '../src/engine/summon';
 import { fight, stages, starterIds } from './engine-balance-sim';
 
+// A prudent free player keeps a few hundred gems back for an energy refill and spends the rest on single pulls.
+const GEM_RESERVE = 500;
 const SESSION_HOURS = [8, 13, 19, 23];
 export interface DayRow {
   day: number; energySpent: number; gemsEarned: number; gemsHeld: number; goldHeld: number; summons: number; stagesCleared: number; chapter: number;
@@ -29,7 +32,7 @@ const bondBonus = (defIds: string[]): StatBonus => {
 
 export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: boolean }
 
-export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number> } {
+export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; firstClearPower: Map<string, number> } {
   const rng = mulberry32(seed);
   const byId = new Map(allHeroes.map(h => [h.id, h]));
   const ids = starterIds(allHeroes, mulberry32(seed + 1));
@@ -39,9 +42,9 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
   let s = newSave('sim', 'Sim', t0, ids);
   s = { ...s, summon: { ...s.summon, pityRare: 999 } }; // first summon is guaranteed Rare+ (as in the game)
   const rows: DayRow[] = []; let ch1Day: number | null = null;
-  const firstClearDay = new Map<string, number>();
+  const firstClearDay = new Map<string, number>(), firstClearPower = new Map<string, number>();
   let day = 0, gemsIn = 0;
-  const bySource: Record<string, number> = {};
+  const bySource: Record<string, number> = {}, bySummon: Record<string, number> = {};
   const set = (n: PlayerSave, src = 'other') => { const g = Math.max(0, n.currencies.diamonds - s.currencies.diamonds); gemsIn += g; bySource[src] = (bySource[src] ?? 0) + g; s = n; };
   const member = (uid: string, defIds: string[]): SquadMember => {
     const inst = s.heroes.find(h => h.uid === uid)!;
@@ -101,13 +104,19 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
       const fr = claimFreeEnergy(s, now); if (fr.ok) s = fr.save;
       const claimAll = () => { s = syncQuests(s, quests); for (const q of quests) { const c = claimQuest(s, q, rng, { now, heroRarity }); if (c.ok) set(c.save, `quest:${q.kind}`); } };
       claimAll();
-      const doSummon = (tier: 'standard' | 'premium', n: number) => { const r = performSummon(s, tier, n, allHeroes, rng, now); if (r.ok) { s = r.save; summons += n; } return r.ok; };
+      const doSummon = (tier: 'standard' | 'premium', n: number) => {
+        const sc = getCounter(s, tier === 'premium' ? ITEM.scrollPremium : ITEM.scrollStandard), viaScroll = Math.min(sc, n);
+        const r = performSummon(s, tier, n, allHeroes, rng, now);
+        if (r.ok) { s = r.save; summons += n; bySummon[viaScroll === n ? `${tier} scroll` : tier === 'premium' ? 'gems' : 'gold'] = (bySummon[viaScroll === n ? `${tier} scroll` : tier === 'premium' ? 'gems' : 'gold'] ?? 0) + n; }
+        return r.ok;
+      };
       // spend order: scrolls first, a 10-pull once 3,000 gems allow it, gold only above a 60k reserve for levelling
       while (getCounter(s, ITEM.scrollPremium) > 0) doSummon('premium', 1);
-      while (s.currencies.diamonds >= 3000) doSummon('premium', 10);
+      while (s.currencies.diamonds >= 3000 + GEM_RESERVE) doSummon('premium', 10);
+      while (s.currencies.diamonds >= SUMMON_COST.premium.diamonds + GEM_RESERVE) doSummon('premium', 1);
       while (getCounter(s, ITEM.scrollStandard) > 0) doSummon('standard', 1);
-      while (s.currencies.gold >= 330000) doSummon('standard', 10);
-      while (s.currencies.gold >= 90000) doSummon('standard', 1);
+      while (s.currencies.gold >= SUMMON_COST.standard.gold * 11) doSummon('standard', 10);
+      while (s.currencies.gold >= SUMMON_COST.standard.gold * 2) doSummon('standard', 1);
       for (const h of [...s.heroes]) { for (let i = 0; i < 5; i++) { const r = starUpHero(s, h.uid); if (!r.ok) break; s = r.save; } }
       autoSquad();
       // spend energy: push the frontier, else farm the highest cleared stage
@@ -126,7 +135,7 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
           wins++; const ch = chapters.find(c => c.id === target.chapter)!;
           const was = target.id in cleared;
           set(completeStage(s, target, res, rng, { now, chapter: ch, heroRarity }).save, was ? 'stage repeat' : 'stage first clear');
-          if (!was) firstClearDay.set(target.id, day);
+          if (!was) { firstClearDay.set(target.id, day); firstClearPower.set(target.id, pw); }
           if (!was && target === front) losses = 0;
           if (ch1Day === null && stages.filter(x => x.chapter === 1).every(x => x.id in s.progress.clearedStages)) ch1Day = day;
         } else if (target === front) losses++;
@@ -142,5 +151,5 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
       stagesCleared: Object.keys(s.progress.clearedStages).length, chapter: s.progress.chapterUnlocked, accountLevel: accountLevel(s).level, squadPower: power(), battles: battles - before.b, wins: wins - before.w,
       heroes: s.heroes.length, gearPieces: s.gear.length });
   }
-  return { rows, save: s, ch1Day, firstDayWith: id => firstClearDay.get(id) ?? null, bySource };
+  return { rows, save: s, ch1Day, firstDayWith: id => firstClearDay.get(id) ?? null, bySource, bySummon, firstClearPower };
 }

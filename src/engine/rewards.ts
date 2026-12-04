@@ -343,6 +343,7 @@ export function completeStage(save: PlayerSave, stage: Stage, result: BattleResu
   const xp = grantXpToSquad(s, stageXp(stage));
   s = xp.save;
   s = addMetric(addMetric(s, 'battles_won', 1), 'stages_cleared', 1);
+  if (first) s = addMetric(s, 'stages_first_cleared', 1);
   if (result.bossesDefeated) s = addMetric(s, 'bosses_defeated', result.bossesDefeated);
   if (final && first) s = addMetric(s, 'chapter_cleared', 1);
   return { save: s, grants: r.grants, firstClear: first, stars, levelUps: xp.levelUps };

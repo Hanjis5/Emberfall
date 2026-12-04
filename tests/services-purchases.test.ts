@@ -59,7 +59,8 @@ describe('SUMMON_ODDS_DISCLOSURE', () => {
       expect(t.rates.reduce((a, r) => a + r.ratePct, 0)).toBeCloseTo(100, 6);
       expect(t.pity).toEqual({ rareGuaranteedWithin: PITY[t.tier].rare, ultraGuaranteedWithin: PITY[t.tier].ultra, ultraSoftPityStarts: PITY[t.tier].softStart });
       expect(t.cost.amount).toBe(t.tier === 'premium' ? SUMMON_COST.premium.diamonds : SUMMON_COST.standard.gold);
-      expect(t.rules.join(' ')).toContain(String(PITY[t.tier].ultra));
+      if (t.tier === 'premium') expect(t.rules.join(' ')).toContain(String(PITY[t.tier].ultra));
+      else expect(t.rules.join(' ')).toContain('no pity');
     }
     expect(SUMMON_ODDS_DISCLOSURE.tenPullGuarantee).toContain(String(TEN_PULL));
     expect(SUMMON_ODDS_DISCLOSURE.duplicateShards).toEqual(SHARDS_BY_RARITY);

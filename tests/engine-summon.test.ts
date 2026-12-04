@@ -23,15 +23,6 @@ describe('summon', () => {
       }
     }
   });
-  it('standard pity: rare by 20, ultra by 100', () => {
-    const rng = seeded(99); let s = zero, sr = 0, su = 0;
-    for (let i = 0; i < 3000; i++) {
-      const r = summonOnce(s, 'standard', pool, rng); s = r.state;
-      const rar = r.results[0]!.rarity;
-      sr = rar === 'rare' || rar === 'ultra_rare' ? 0 : sr + 1; su = rar === 'ultra_rare' ? 0 : su + 1;
-      expect(sr).toBeLessThan(PITY.standard.rare); expect(su).toBeLessThan(PITY.standard.ultra);
-    }
-  });
   it('soft pity ramps from pull 35', () => {
     expect(ultraRate('premium', 0)).toBe(0.05);
     expect(ultraRate('premium', 33)).toBe(0.05);
@@ -46,9 +37,16 @@ describe('summon', () => {
     expect(c.ultra_rare! / N).toBeGreaterThan(0.04); expect(c.ultra_rare! / N).toBeLessThan(0.08);
     expect((c.rare! + c.ultra_rare!) / N).toBeGreaterThan(0.24);
   });
-  it('10-pull guarantees rare+ even on standard', () => {
+  it('gold pulls: mostly common/uncommon, never ultra, no pity, and they leave premium pity untouched', () => {
+    const rng = seeded(7); const c: Record<string, number> = {}; let s = { ...zero, pityRare: 5, pityUltra: 9 };
+    for (let i = 0; i < 4000; i++) { const r = summonOnce(s, 'standard', pool, rng); s = r.state; c[r.results[0]!.rarity] = (c[r.results[0]!.rarity] ?? 0) + 1; }
+    expect((c.common! + c.uncommon!) / 4000).toBeGreaterThan(0.93);
+    expect(c.ultra_rare ?? 0).toBe(0);
+    expect(s.pityRare).toBe(5); expect(s.pityUltra).toBe(9); expect(s.totalSummons).toBe(4000);
+  });
+  it('10-pull guarantees rare+ on premium', () => {
     for (let seed = 1; seed <= 300; seed++) {
-      const r = summonMany(zero, 'standard', 10, pool, seeded(seed));
+      const r = summonMany(zero, 'premium', 10, pool, seeded(seed));
       expect(r.results.some(x => x.rarity === 'rare' || x.rarity === 'ultra_rare')).toBe(true);
       expect(r.state.totalSummons).toBe(10);
     }

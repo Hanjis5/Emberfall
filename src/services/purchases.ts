@@ -145,13 +145,15 @@ export const SUMMON_ODDS_DISCLOSURE: OddsDisclosure = {
       rates: (['common', 'uncommon', 'rare', 'ultra_rare'] as const).map((k) => ({ rarity: k, ratePct: pct(r[k]) })),
       pity: { rareGuaranteedWithin: p.rare, ultraGuaranteedWithin: p.ultra, ultraSoftPityStarts: p.softStart },
       cost,
-      rules: [
-        `A Rare or better hero is guaranteed at least once every ${p.rare} summons.`,
-        `An Ultra Rare hero is guaranteed within ${p.ultra} summons. From summon ${p.softStart} onward the Ultra Rare chance rises with every summon without one.`,
-        'The pity counters reset when you receive a hero of that rarity or better, and are shared between summon types.',
-      ] };
+      rules: tier === 'standard'
+        ? ['Gold summons have no pity and never give Ultra Rare heroes.', 'They do not change the Premium pity counters.']
+        : [
+          `A Rare or better hero is guaranteed at least once every ${p.rare} summons.`,
+          `An Ultra Rare hero is guaranteed within ${p.ultra} summons. From summon ${p.softStart} onward the Ultra Rare chance rises with every summon without one.`,
+          'The pity counters reset when you receive a hero of that rarity or better.',
+        ] };
   }),
-  tenPullGuarantee: `Every set of ${TEN_PULL} summons contains at least one Rare or better hero.`,
+  tenPullGuarantee: `Every set of ${TEN_PULL} Premium summons contains at least one Rare or better hero.`,
   duplicateShards: { ...SHARDS_BY_RARITY },
   notes: ['Rates are per summon before pity. Heroes are chosen uniformly among those of the rarity rolled.', 'Duplicate heroes convert to shards.'],
 };

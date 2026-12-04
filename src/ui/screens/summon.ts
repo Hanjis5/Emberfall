@@ -126,9 +126,11 @@ export const summonScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
     const body = h('div', 'efs-body');
     body.innerHTML = `<div class="ef-panel"><div class="efs-bal"><span>${icon('gem', 18)} ${fmt(s.currencies.diamonds)}</span><span>${icon('gold', 18)} ${fmt(s.currencies.gold)}</span><span>${tier === 'premium' ? 'Premium' : 'Standard'} scrolls: ${fmt(sc[tier])}</span></div></div>
-      <div class="ef-panel efs-pity"><div><div class="ef-caption"><span>RARE+ PITY</span><b>${s.summon.pityRare}/${p.rare}</b></div><div class="ef-progress ef-progress--xp ef-progress--thin"><div class="ef-progress__fill" style="width:${Math.min(100, (s.summon.pityRare / p.rare) * 100)}%"></div></div></div>
+      ${tier === 'standard'
+        ? `<div class="ef-panel efs-pity"><div class="ef-caption" style="grid-column:1/-1;text-align:center">Gold summons: mostly Common and Uncommon heroes, a small chance of Rare. No pity, no Ultra Rare.</div></div>`
+        : `<div class="ef-panel efs-pity"><div><div class="ef-caption"><span>RARE+ PITY</span><b>${s.summon.pityRare}/${p.rare}</b></div><div class="ef-progress ef-progress--xp ef-progress--thin"><div class="ef-progress__fill" style="width:${Math.min(100, (s.summon.pityRare / p.rare) * 100)}%"></div></div></div>
       <div><div class="ef-caption"><span>ULTRA PITY</span><b>${s.summon.pityUltra}/${p.ultra}</b></div><div class="ef-progress ef-progress--thin"><div class="ef-progress__fill" style="width:${Math.min(100, (s.summon.pityUltra / p.ultra) * 100)}%"></div></div></div>
-      <div class="ef-caption" style="grid-column:1/-1;text-align:center">${s.summon.pityUltra + 1 >= p.softStart ? 'Soft pity active: Ultra Rare odds are rising!' : `Soft pity from pull ${p.softStart}. Every 10-pull guarantees a Rare or better.`}</div></div>`;
+      <div class="ef-caption" style="grid-column:1/-1;text-align:center">${s.summon.pityUltra + 1 >= p.softStart ? 'Soft pity active: Ultra Rare odds are rising!' : `Soft pity from pull ${p.softStart}. Every 10-pull guarantees a Rare or better.`}</div></div>`}`;
     const pulls = h('div', 'efs-pulls');
     for (const n of [1, 10] as const) {
       const pay = payFor(s, n);

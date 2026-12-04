@@ -6,6 +6,7 @@ import { enemyPortraitSVG, heroPortraitSVG } from '../../art/portrait';
 import { icon, ELEMENT_COLORS } from '../../art/icons';
 import { arenaUrl, BOSS_SCALE, mountSprite, SPRITE_SCALE, spriteUrl } from '../../art/sprites';
 import { createBattle, getActiveUnit, getLegalSkills, getResult, getUnit, performAction, stepTurn } from '../../engine/battle';
+import { stageWaves } from '../../engine/stage';
 import type { Battle, BattleEvent, BattleUnit, LegalSkill } from '../../engine/types';
 import { chapterOutros } from '../../data/story/dialogue';
 import type { AppContext, Screen, ScreenFactory } from '../context';
@@ -240,7 +241,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
   // ---------- engine ----------
   const seed = ctx.newSeed('battle');
-  const waves = st.waves.map((w) => w.map((id) => enemyDef(id)).filter((e): e is NonNullable<typeof e> => !!e));
+  const waves = stageWaves(st, (id) => enemyDef(id));
   // Tutorial fight: start in manual so the coach can teach turns and skills before Auto.
   let auto = ftueStep(save0) === 'fight' ? false : ls(PREF_AUTO) !== '0';
   let uiSpeed = Number(ls(PREF_SPEED)) || 1;
@@ -805,10 +806,10 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   async function preload(): Promise<void> {
     const jobs: Promise<void>[] = [];
     for (const p of b.players) jobs.push(loadSprite('player', p.defId));
-    for (const w of waves) for (const e of w) jobs.push(loadSprite('enemy', e.id));
+    for (const w of waves) for (const e of w) jobs.push(loadSprite('enemy', e.def.id));
     await Promise.race([Promise.all(jobs), new Promise<void>((r) => window.setTimeout(r, 4000))]);
     const kinds = new Set<string>(['slash', 'glow', 'heal']);
-    for (const u of [...b.players, ...b.enemies, ...waves.flat().map((e) => ({ element: (e as { element?: string }).element }))]) { const k = FX_KIND[u.element ?? '']; if (k) kinds.add(k); }
+    for (const u of [...b.players, ...b.enemies, ...waves.flat().map((e) => ({ element: e.def.element }))]) { const k = FX_KIND[u.element ?? '']; if (k) kinds.add(k); }
     measure();
     fxl.classList.add('is-warm');
     for (const k of kinds) { const l: HTMLElement[] = []; fxFree.set(k, l); for (let i = 0; i < 2; i++) { const el = buildFx(k); restart(el); l.push(el); } }

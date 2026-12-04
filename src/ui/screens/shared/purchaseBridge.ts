@@ -18,13 +18,15 @@ export function fallbackOdds(): OddsDoc {
   const tier = (key: 'premium' | 'standard', name: string): OddsTier => ({
     name,
     rows: (['common', 'uncommon', 'rare', 'ultra_rare'] as Rarity[]).map((r) => ({ rarity: r, label: RARITY_LABEL[r], pct: `${+(SUMMON_RATES[key][r] * 100).toFixed(2)}%` })),
-    pity: [
-      `A Rare or better hero is guaranteed within ${PITY[key].rare} pulls.`,
-      `An Ultra Rare hero is guaranteed within ${PITY[key].ultra} pulls; the chance rises from pull ${PITY[key].softStart}.`,
-      'Every 10-pull guarantees at least one Rare or better.',
-    ],
+    pity: key === 'standard'
+      ? ['Gold summons have no pity and never give Ultra Rare heroes.']
+      : [
+        `A Rare or better hero is guaranteed within ${PITY[key].rare} pulls.`,
+        `An Ultra Rare hero is guaranteed within ${PITY[key].ultra} pulls; the chance rises from pull ${PITY[key].softStart}.`,
+        'Every 10-pull guarantees at least one Rare or better.',
+      ],
   });
-  return { tiers: [tier('premium', 'Premium Rift'), tier('standard', 'Standard Rift')], notes: ['Duplicate heroes convert into shards.', 'Pity counters are shared across both rifts.'] };
+  return { tiers: [tier('premium', 'Premium Rift'), tier('standard', 'Standard Rift')], notes: ['Duplicate heroes convert into shards.', 'Gold summons do not use or change pity.'] };
 }
 
 /** Normalises SUMMON_ODDS_DISCLOSURE (shape-tolerant) into something renderable. */

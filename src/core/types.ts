@@ -60,7 +60,7 @@ export type RewardItem =
 export interface Reward { items: RewardItem[]; }
 
 export interface EnemyDef { id: string; name: string; element: Element; role: Role; base: Stats; skills: Skill[]; boss?: boolean; art: HeroArt; drops?: Reward; }
-export interface Stage { id: string; chapter: number; index: number; name: string; energy: number; waves: string[][]; /* EnemyDef ids per wave */ firstClear: Reward; repeat: Reward; recommendedPower: number; story?: string[]; }
+export interface Stage { id: string; chapter: number; index: number; name: string; energy: number; waves: string[][]; /* EnemyDef ids per wave */ firstClear: Reward; repeat: Reward; recommendedPower: number; /** Enemy level multiplier source (default 1). Scales hp/atk/def like heroes do. */ enemyLevel?: number; story?: string[]; }
 export interface Chapter { id: number; name: string; blurb: string; boss: string; stages: Stage[]; }
 export interface Quest { id: string; kind: 'daily' | 'story' | 'achievement'; title: string; desc: string; goal: { metric: string; target: number }; reward: Reward; }
 
