@@ -56,7 +56,11 @@ export type RewardItem =
   | { kind: 'gold'; amount: number } | { kind: 'diamonds'; amount: number }
   | { kind: 'energy'; amount: number } | { kind: 'hero_xp'; amount: number } | { kind: 'shards'; amount: number }
   | { kind: 'summon_scroll'; tier: 'standard' | 'premium'; amount: number }
-  | { kind: 'gear'; slot: GearSlot; rarity: Rarity } | { kind: 'hero'; defId: string };
+  | { kind: 'gear'; slot: GearSlot; rarity: Rarity } | { kind: 'hero'; defId: string }
+  /** Enhancement material from gear dungeons, Hard/Nightmare stages and the daily boss. */
+  | { kind: 'dust'; amount: number }
+  /** One piece of a given gear set in a random slot. */
+  | { kind: 'gear_set'; set: string; rarity: Rarity };
 export interface Reward { items: RewardItem[]; }
 
 export interface EnemyDef { id: string; name: string; element: Element; role: Role; base: Stats; skills: Skill[]; boss?: boolean; art: HeroArt; drops?: Reward; }

@@ -16,7 +16,7 @@ import type { BattleResult, Grant } from './types';
 
 export const ITEM = {
   scrollStandard: 'item:summon_scroll_standard', scrollPremium: 'item:summon_scroll_premium',
-  shards: 'item:shards', heroXp: 'item:hero_xp',
+  shards: 'item:shards', heroXp: 'item:hero_xp', dust: 'item:gear_dust',
 } as const;
 export const ENERGY_BASE_CAP = 100;
 export const ENERGY_CAP_MAX = 160;
@@ -79,7 +79,7 @@ function rollValue(r: Roll, rarity: Rarity, rng: () => number, mainBoost: number
   const v = base * RARITY_SCALE[rarity] * mainBoost * (0.8 + rng() * 0.4);
   return r.stat === 'hp' || r.stat === 'atk' || r.stat === 'def' || r.stat === 'spd' ? (r.pct ? Math.round(v * 1000) / 1000 : Math.max(1, Math.round(v))) : Math.round(v * 1000) / 1000;
 }
-export function rollGear(slot: GearSlot, rarity: Rarity, rng: () => number, uidOverride?: string): GearItem {
+export function rollGear(slot: GearSlot, rarity: Rarity, rng: () => number, uidOverride?: string, setOverride?: string): GearItem {
   const mainRoll = pickOf(MAIN_OPTIONS[slot], rng);
   const main = { stat: mainRoll.stat, value: rollValue(mainRoll, rarity, rng, 2) };
   const subs: GearItem['subs'] = [];
@@ -90,7 +90,7 @@ export function rollGear(slot: GearSlot, rarity: Rarity, rng: () => number, uidO
     used.add(o.stat + (o.pct ? '%' : ''));
     subs.push({ stat: o.stat, value: rollValue(o, rarity, rng, 1) });
   }
-  return { uid: uidOverride ?? uid(rng, 'g_', new Set()), slot, rarity, level: 1, set: pickOf(GEAR_SETS, rng), main, subs };
+  return { uid: uidOverride ?? uid(rng, 'g_', new Set()), slot, rarity, level: 1, set: setOverride ?? pickOf(GEAR_SETS, rng), main, subs };
 }
 
 // ---------- apply reward ----------
@@ -111,6 +111,11 @@ export function applyReward(save: PlayerSave, reward: Reward, rng: () => number,
         s = addCounter(s, it.tier === 'premium' ? ITEM.scrollPremium : ITEM.scrollStandard, clampI(it.amount)); grants.push({ item: it }); break;
       case 'gear': {
         const g = rollGear(it.slot, it.rarity, rng, uid(rng, 'g_', taken)); taken.add(g.uid);
+        s = { ...s, gear: [...s.gear, g] }; grants.push({ item: it, gear: g }); break;
+      }
+      case 'dust': s = addCounter(s, ITEM.dust, clampI(it.amount)); grants.push({ item: it }); break;
+      case 'gear_set': {
+        const g = rollGear(pickOf(GEAR_SLOTS, rng), it.rarity, rng, uid(rng, 'g_', taken), it.set); taken.add(g.uid);
         s = { ...s, gear: [...s.gear, g] }; grants.push({ item: it, gear: g }); break;
       }
       case 'hero': {
@@ -262,6 +267,35 @@ export function ascendHero(save: PlayerSave, heroUid: string): Ok | Fail {
   return { ok: true, save: addMetric(withHero(s, i, { ...h, ascension: 1 }), 'gold_spent', ASCEND_COST_GOLD) };
 }
 
+// ---------- gear enhancement (gold + dust sink) ----------
+export const GEAR_LEVEL_CAP: Record<Rarity, number> = { common: 5, uncommon: 8, rare: 12, ultra_rare: 15 };
+const GEAR_RARITY_COST: Record<Rarity, number> = { common: 0.6, uncommon: 0.8, rare: 1, ultra_rare: 1.4 };
+export function enhanceCost(g: GearItem): { gold: number; dust: number } {
+  const k = GEAR_RARITY_COST[g.rarity];
+  return { gold: Math.round((600 * Math.pow(g.level, 1.5) * k) / 50) * 50, dust: Math.ceil((4 + g.level * 2) * k) };
+}
+export function enhanceGear(save: PlayerSave, gearUid: string): Ok | Fail {
+  const i = save.gear.findIndex(x => x.uid === gearUid), g = save.gear[i];
+  if (!g) return { ok: false, reason: 'no_such_gear', save };
+  if (g.level >= GEAR_LEVEL_CAP[g.rarity]) return { ok: false, reason: 'gear_max_level', save };
+  const c = enhanceCost(g);
+  if (save.currencies.gold < c.gold) return { ok: false, reason: 'not_enough_gold', save };
+  if (getCounter(save, ITEM.dust) < c.dust) return { ok: false, reason: 'not_enough_dust', save };
+  let s: PlayerSave = { ...save, currencies: { ...save.currencies, gold: save.currencies.gold - c.gold }, gear: save.gear.map((x, j) => (j === i ? { ...x, level: x.level + 1 } : x)) };
+  s = addCounter(s, ITEM.dust, -c.dust);
+  return { ok: true, save: addMetric(addMetric(s, 'gold_spent', c.gold), 'gear_enhanced', 1) };
+}
+
+export const SALVAGE_DUST: Record<Rarity, number> = { common: 2, uncommon: 5, rare: 12, ultra_rare: 30 };
+/** Breaks an unworn piece of gear into dust. */
+export function salvageGear(save: PlayerSave, gearUid: string): (Ok & { dust: number }) | Fail {
+  const g = save.gear.find(x => x.uid === gearUid);
+  if (!g) return { ok: false, reason: 'no_such_gear', save };
+  if (save.heroes.some(h => Object.values(h.equipment).includes(gearUid))) return { ok: false, reason: 'gear_equipped', save };
+  const dust = SALVAGE_DUST[g.rarity] + Math.floor((g.level - 1) * enhanceCost(g).dust * 0.5);
+  return { ok: true, save: addCounter({ ...save, gear: save.gear.filter(x => x.uid !== gearUid) }, ITEM.dust, dust), dust };
+}
+
 // ---------- equipment ----------
 export function equip(save: PlayerSave, heroUid: string, gearUid: string): Ok | Fail {
   const i = heroIdx(save, heroUid), h = save.heroes[i];
@@ -343,9 +377,9 @@ export function completeStage(save: PlayerSave, stage: Stage, result: BattleResu
   const xp = grantXpToSquad(s, stageXp(stage));
   s = xp.save;
   s = addMetric(addMetric(s, 'battles_won', 1), 'stages_cleared', 1);
-  if (first) s = addMetric(s, 'stages_first_cleared', 1);
-  if (result.bossesDefeated) s = addMetric(s, 'bosses_defeated', result.bossesDefeated);
-  if (final && first) s = addMetric(s, 'chapter_cleared', 1);
+  if (first && !stage.id.includes(':')) s = addMetric(s, 'stages_first_cleared', 1);
+  if (result.bossesDefeated && !stage.id.includes(':')) s = addMetric(s, 'bosses_defeated', result.bossesDefeated);
+  if (final && first && !stage.id.includes(':')) s = addMetric(s, 'chapter_cleared', 1);
   return { save: s, grants: r.grants, firstClear: first, stars, levelUps: xp.levelUps };
 }
 

@@ -37,7 +37,27 @@ function baseCritDmg(v: number): number { const n = normStat('critDmg', v); retu
 /** Base res/acc are written in percent points (2 = 2%); the >3 heuristic in normStat would read 2 as 200%. */
 function basePoints(v: number): number { return v > 1 ? v / 100 : v; }
 
-export function gearMainValue(g: GearItem): number { return g.main.value * (1 + (Math.max(1, g.level) - 1) * 0.1); }
+/** Gear set bonuses: 2 pieces give `two`, 4+ pieces give `two + four`. hp/atk/def/spd are percent of the stat; others are additive fractions. */
+export const SET_BONUS: Record<string, { stat: keyof Stats; two: number; four: number; label: string }> = {
+  ember_forged: { stat: 'atk', two: 0.08, four: 0.1, label: 'ATK' },
+  tidal_veil: { stat: 'hp', two: 0.1, four: 0.12, label: 'HP' },
+  wild_thorn: { stat: 'def', two: 0.1, four: 0.12, label: 'DEF' },
+  hollow_mask: { stat: 'critRate', two: 0.06, four: 0.08, label: 'Crit rate' },
+  dawn_vow: { stat: 'res', two: 0.1, four: 0.12, label: 'RES' },
+};
+export function setBonusFor(gear: GearItem[]): Partial<Record<keyof Stats, number>> {
+  const n: Record<string, number> = {};
+  for (const g of gear) n[g.set] = (n[g.set] ?? 0) + 1;
+  const out: Partial<Record<keyof Stats, number>> = {};
+  for (const [set, c] of Object.entries(n)) {
+    const b = SET_BONUS[set]; if (!b || c < 2) continue;
+    out[b.stat] = (out[b.stat] ?? 0) + b.two + (c >= 4 ? b.four : 0);
+  }
+  return out;
+}
+
+export const GEAR_ENHANCE_STEP = 0.06;
+export function gearMainValue(g: GearItem): number { return g.main.value * (1 + (Math.max(1, g.level) - 1) * GEAR_ENHANCE_STEP); }
 
 export function computeStats(def: StatSource, inst: LevelInfo, gear: GearItem[] = [], bonds?: StatBonus): Stats {
   const lm = levelMult(inst.level), sm = starMult(inst.stars ?? 1), b = def.base;
@@ -50,6 +70,9 @@ export function computeStats(def: StatSource, inst: LevelInfo, gear: GearItem[] 
     else flat[stat] += normStat(stat, v);
   };
   for (const g of gear) { add(g.main.stat, gearMainValue(g)); for (const s of g.subs) add(s.stat, s.value); }
+  for (const [k, v] of Object.entries(setBonusFor(gear)) as [keyof Stats, number][]) {
+    if (k === 'hp' || k === 'atk' || k === 'def' || k === 'spd') pct[k] += v; else flat[k] += v;
+  }
   if (bonds) for (const k of Object.keys(bonds) as (keyof Stats)[]) {
     const v = bonds[k] ?? 0;
     if (k === 'hp' || k === 'atk' || k === 'def' || k === 'spd') pct[k] += v; else flat[k] += v;

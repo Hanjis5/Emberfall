@@ -28,7 +28,16 @@ describe('free player economy (balance targets)', () => {
     expect(res.regular!.ch2Day).not.toBeNull();
     expect(res.regular!.ch2Day!).toBeLessThanOrEqual(7);
     expect(res.regular!.ch2Day!).toBeGreaterThan(1.5);
-    expect(res.regular!.rows[13]!.chapter).toBeGreaterThanOrEqual(3);
+    expect(res.regular!.ch4Day).not.toBeNull();
+    expect(res.regular!.ch4Day!).toBeGreaterThanOrEqual(9);
+    expect(res.regular!.ch4Day!).toBeLessThanOrEqual(17);
     expect(res.regular!.rows[13]!.stagesCleared).toBeLessThan(50);
+  });
+  it('week-2 content is used: Hard stages, gear dungeons, enhanced gear and the daily boss all pay out', () => {
+    const r = res.regular!.rows[13]!;
+    expect(r.hardBattles).toBeGreaterThan(40);
+    expect(r.dungeonBattles).toBeGreaterThan(10);
+    expect(r.gearLevels).toBeGreaterThan(20);
+    expect(r.bossTier).toBeGreaterThanOrEqual(1);
   });
 }, 300000);

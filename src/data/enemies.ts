@@ -106,7 +106,7 @@ const lowHp = (id: string, name: string, desc: string): Skill => ({
 });
 const drops = (gold: number, diamonds: number, shards: number, gear: Reward['items'], scrolls = 1): Reward => ({
   items: [{ kind: 'gold', amount: gold }, { kind: 'diamonds', amount: diamonds }, { kind: 'shards', amount: shards }, ...gear,
-    { kind: 'summon_scroll', tier: 'premium', amount: scrolls }],
+    ...(scrolls > 0 ? [{ kind: 'summon_scroll' as const, tier: 'premium' as const, amount: scrolls }] : [])],
 });
 
 const REG: Row[] = [
@@ -187,22 +187,22 @@ const REGENT_P1: [Row, Reward, Skill | undefined] = [
 const ELITE: [Row, Reward][] = [
   [['cinderbeak_the_greedy', 'Cinderbeak the Greedy', 'ember', 'ranger', 1, 'cinder', 'crest', 'slit', 'bow', 'hoard-crow',
     [['Smash and Grab', 'volley'], ['Gold Fever', 'rage'], ['Talon Tax', 'bleed']]],
-    drops(3000, 120, 12, [{ kind: 'gear', slot: 'ring', rarity: 'rare' }])],
+    drops(3000, 25, 12, [{ kind: 'gear', slot: 'ring', rarity: 'rare' }])],
   [['old_kelpjaw', 'Old Kelpjaw', 'tide', 'striker', 2, 'tide', 'wild', 'slit', 'axe', 'kelp-beard',
     [['Jaw Snap', 'heavy'], ['Undertow', 'pull'], ['Brine Frenzy', 'rage']]],
-    drops(4000, 140, 15, [{ kind: 'gear', slot: 'boots', rarity: 'rare' }])],
+    drops(4000, 10, 15, [{ kind: 'gear', slot: 'boots', rarity: 'rare' }])],
   [['mycelion_underfoot', 'Mycelion, the Underfoot', 'verdant', 'mystic', 3, 'wild', 'hood', 'glow', 'orb', 'root-network',
     [['Spore Cloud', 'poison'], ['Network Rot', 'sweep'], ['Underfoot Mend', 'cleanse']]],
-    drops(5500, 160, 18, [{ kind: 'gear', slot: 'chest', rarity: 'rare' }])],
+    drops(5500, 10, 18, [{ kind: 'gear', slot: 'chest', rarity: 'rare' }], 0)],
   [['gilded_understudy', 'The Gilded Understudy', 'umbra', 'striker', 4, 'court', 'mask', 'round', 'dagger', 'borrowed-face',
     [['Stolen Spotlight', 'dispel'], ['Encore', 'flurry'], ['Curtain Call', 'execute']]],
-    drops(7500, 180, 20, [{ kind: 'gear', slot: 'amulet', rarity: 'rare' }], 2)],
+    drops(7500, 15, 20, [{ kind: 'gear', slot: 'amulet', rarity: 'rare' }], 0)],
   [['the_dawnbell', 'The Dawnbell', 'radiant', 'support', 5, 'dawn', 'halo', 'closed', 'orb', 'cracked-bell',
     [['Toll of Hope', 'rally'], ['Resounding Mend', 'mend'], ['Shatterpeal', 'stun']]],
-    drops(9500, 200, 24, [{ kind: 'gear', slot: 'helm', rarity: 'ultra_rare' }], 2)],
+    drops(9500, 15, 24, [{ kind: 'gear', slot: 'helm', rarity: 'ultra_rare' }], 0)],
   [['pip_hollowbell', 'Pip Hollowbell, the Last Jest', 'umbra', 'ranger', 6, 'court', 'mask', 'round', 'dagger', 'bell-cap',
     [['Soft-Spoken Pun', 'silence'], ['Juggler of Fates', 'volley'], ['Punchline', 'execute']]],
-    drops(13000, 240, 30, [{ kind: 'gear', slot: 'ring', rarity: 'ultra_rare' }], 3)],
+    drops(13000, 20, 30, [{ kind: 'gear', slot: 'ring', rarity: 'ultra_rare' }], 1)],
 ];
 
 export const enemies: EnemyDef[] = [

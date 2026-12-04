@@ -8,6 +8,8 @@ const shardIcon = (size: number) =>
   `<svg class="ef-icon" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3L26 13L21 29H11L6 13Z" fill="#7fe3d4" stroke="#0b0710" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 3L13 13L11 29M16 3L19 13L21 29M6 13H26" fill="none" stroke="#0b0710" stroke-opacity=".5" stroke-width="1.2"/><path d="M13 13L16 3L19 13Z" fill="#fff" fill-opacity=".55"/></svg>`;
 const xpIcon = (size: number) =>
   `<svg class="ef-icon" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12.5" fill="#3aa0e8" stroke="#0b0710" stroke-width="1.8"/><text x="16" y="21" text-anchor="middle" font-family="Georgia,serif" font-weight="800" font-size="13" fill="#e8f6ff" stroke="#0b0710" stroke-width=".6">XP</text></svg>`;
+const dustIcon = (size: number) =>
+  `<svg class="ef-icon" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><path d="M6 24L12 10L18 20L22 14L27 24Z" fill="#d9a45a" stroke="#0b0710" stroke-width="1.8" stroke-linejoin="round"/><circle cx="9" cy="8" r="1.6" fill="#ffe29a"/><circle cx="24" cy="8" r="1.2" fill="#ffe29a"/><circle cx="17" cy="6" r="1.2" fill="#ffe29a"/></svg>`;
 const scrollIcon = (tier: 'standard' | 'premium', size: number) => {
   const c = tier === 'premium' ? '#c7a0ff' : '#e9d9a8';
   return `<svg class="ef-icon" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="6" width="20" height="20" rx="4" fill="${c}" stroke="#0b0710" stroke-width="1.8"/><path d="M6 10H26M6 22H26" stroke="#0b0710" stroke-opacity=".5" stroke-width="1.4"/><path d="M16 11.5L17.6 15.2L21.5 15.5L18.5 18L19.4 21.8L16 19.8L12.6 21.8L13.5 18L10.5 15.5L14.4 15.2Z" fill="${tier === 'premium' ? '#6a3aff' : '#b0842a'}"/></svg>`;
@@ -25,6 +27,8 @@ export function visualOf(it: RewardItem, size = 22): Visual {
     case 'energy': return { iconHTML: icon('energy', size), label: fmt(it.amount), sub: 'Energy' };
     case 'hero_xp': return { iconHTML: xpIcon(size), label: fmt(it.amount), sub: 'Hero XP' };
     case 'shards': return { iconHTML: shardIcon(size), label: fmt(it.amount), sub: 'Shards' };
+    case 'dust': return { iconHTML: dustIcon(size), label: fmt(it.amount), sub: 'Gear Dust' };
+    case 'gear_set': return { iconHTML: icon('weapon', size, RARITY_COLORS[it.rarity]), label: it.rarity.replace('_', ' '), sub: `${it.set.replace(/_/g, ' ')} gear`, rarity: it.rarity };
     case 'summon_scroll': return { iconHTML: scrollIcon(it.tier, size), label: `${fmt(it.amount)}`, sub: it.tier === 'premium' ? 'Premium Scroll' : 'Standard Scroll' };
     case 'gear': return { iconHTML: icon(it.slot, size, RARITY_COLORS[it.rarity]), label: it.rarity.replace('_', ' '), sub: `${it.slot} gear`, rarity: it.rarity };
     case 'hero': { const d = heroLookup(it.defId); return { iconHTML: icon('heroes', size), label: d?.name ?? 'Hero', sub: 'New hero', rarity: d?.rarity }; }
