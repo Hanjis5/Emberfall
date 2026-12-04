@@ -14,7 +14,7 @@ import { getProfile, login, logout, register, setDisplayName } from './auth';
 import { deleteSave, getSave, listBackups, putSave, restoreBackup } from './save';
 import { claim } from './economy';
 import { getBoss, getMail, startBoss, submitBoss } from './leaderboard';
-import { json } from './util';
+import { configProblem, json } from './util';
 export type { Env } from './env';
 
 type Handler = (req: Request, env: Env, params: Record<string, string>) => Promise<Response>;
@@ -73,6 +73,8 @@ function cors(req: Request, env: Env, res: Response): Response {
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
+    const bad = configProblem(req, env);
+    if (bad) { console.error(`refusing to serve: ${bad}`); return new Response(JSON.stringify({ error: 'misconfigured' }), { status: 500, headers: { 'Content-Type': 'application/json' } }); }
     if (req.method === 'OPTIONS') return cors(req, env, new Response(null, { status: 204 }));
     const path = new URL(req.url).pathname;
     let pathMatched = false;

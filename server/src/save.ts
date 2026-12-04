@@ -4,7 +4,7 @@ import { authenticate } from './auth';
 import type { Env } from './env';
 import { ensureAuth } from './economy';
 import { adminRebaseline, composeSave, importBaseline, loadAuth, logSecurity } from './ledger';
-import { err, json, now, readJson } from './util';
+import { adminSkipsReplay, err, json, now, readJson } from './util';
 
 export const MAX_SAVE_BYTES = 1_500_000;
 export const BACKUP_SLOTS = 3;
@@ -53,7 +53,7 @@ export async function currentView(env: Env, accountId: string, isAdmin: boolean)
 export async function getSave(req: Request, env: Env): Promise<Response> {
   const u = await authenticate(req, env);
   if (!u) return err('unauthorized', 401);
-  const v = await currentView(env, u.accountId, u.role === 'admin');
+  const v = await currentView(env, u.accountId, adminSkipsReplay(env, u.role));
   if (!v || v.revision === 0) return err('not_found', 404);
   return json({ save: v.save, revision: String(v.revision) });
 }
@@ -78,12 +78,12 @@ export async function putSave(req: Request, env: Env): Promise<Response> {
 
   if (!auth) {                                                // the very first upload: the one trusted import
     const base = await importBaseline(env, u.accountId, up, 'first_upload');
-    const view = composeSave(base, up, u.role === 'admin'), text = JSON.stringify(view);
+    const view = composeSave(base, up, adminSkipsReplay(env, u.role)), text = JSON.stringify(view);
     await insertFirstSave(env, u.accountId, view, text);
     return json({ revision: '1' });
   }
 
-  if (u.role === 'admin') {                                   // owner-granted dev role: accepted as-is, logged
+  if (adminSkipsReplay(env, u.role)) {                        // SKIP_REPLAY_FOR_ADMIN (local dev only): accepted as-is, logged
     auth = { save: await adminRebaseline(env, u.accountId, up), lastAt: 0 };
   } else {
     const diff = diffProtected(up, auth.save);
@@ -98,7 +98,7 @@ export async function putSave(req: Request, env: Env): Promise<Response> {
   }
 
   const before = row ? JSON.parse(row.json) as PlayerSave : null;
-  const view = composeSave(auth.save, up, u.role === 'admin');
+  const view = composeSave(auth.save, up, adminSkipsReplay(env, u.role));
   if (before && JSON.stringify(view.squad) !== JSON.stringify(up.squad)) await logSecurity(env, u.accountId, 'squad_corrected', { sent: up.squad, kept: view.squad });
   const text = JSON.stringify(view);
   if (!row) { await insertFirstSave(env, u.accountId, view, text); return json({ revision: '1' }); }
@@ -131,7 +131,7 @@ export async function restoreBackup(req: Request, env: Env, params: Record<strin
   const cur = await loadRow(env, u.accountId);
   if (!(await ensureAuth(env, u.accountId))) return err('not_found', 404);
   const auth = (await loadAuth(env, u.accountId))!;
-  const view = composeSave(auth.save, parsed.save, u.role === 'admin'), text = JSON.stringify(view);
+  const view = composeSave(auth.save, parsed.save, adminSkipsReplay(env, u.role)), text = JSON.stringify(view);
   if (cur) { await pushBackup(env, u.accountId, cur.json, 'restore'); await bump(env, u.accountId, cur.revision, view, text); } else await insertFirstSave(env, u.accountId, view, text);
   const after = (await loadRow(env, u.accountId))!;
   return json({ save: view, revision: String(after.revision) });

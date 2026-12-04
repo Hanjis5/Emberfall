@@ -27,20 +27,21 @@ export function createD1() {
 }
 
 export interface TestApp {
-  env: Env; clock: { t: number };
+  env: Env; clock: { t: number }; host: string;
   call(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<{ status: number; body: any }>;
 }
 export function makeApp(startAt = Date.UTC(2026, 11, 4, 12, 0, 0)): TestApp {
   const clock = { t: startAt };
   const env = { DB: createD1() as unknown as D1Database, FILES: {} as R2Bucket, ALLOWED_ORIGINS: '', CONTENT_PREFIX: 'content/', NOW: () => clock.t } as Env;
-  return {
-    env, clock,
+  const self: TestApp = {
+    env, clock, host: 'api.test',
     async call(method, path, body, headers = {}) {
-      const res = await worker.fetch(new Request(`https://api.test${path}`, { method, headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+      const res = await worker.fetch(new Request(`https://${self.host}${path}`, { method, headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }), env);
       const text = await res.text();
       return { status: res.status, body: text ? JSON.parse(text) : null };
     },
   };
+  return self;
 }
 export const bearer = (token: string, extra: Record<string, string> = {}) => ({ Authorization: `Bearer ${token}`, ...extra });
 

@@ -151,12 +151,14 @@ describe('boss proofs', () => {
   });
 });
 
-describe('owner-granted admin role', () => {
+describe('owner-granted admin role with SKIP_REPLAY_FOR_ADMIN (local dev only)', () => {
   it('trusts dev batches (admin edits are not replayable) and logs them; a normal account never gets this', async () => {
     const { app, sim, claim } = await setup();
     sim.at(T0 + 60_000); sim.do((e, s) => e.adminSetCurrencies(s, { diamonds: 99_999 }, 'test'));
     expect((await claim()).body.rejected?.reason).toBe('unsupported_online');            // a player: refused
     (app.env.DB as any).raw.prepare("INSERT INTO admin_roles (account_id, role, granted_by, granted_at) VALUES (?, 'admin', 'owner', 0)").run(sim.id);
+    expect((await claim()).body.rejected?.reason).toBe('unsupported_online');        // the role alone does nothing: the flag is off by default
+    Object.assign(app.env, { SKIP_REPLAY_FOR_ADMIN: '1', ENVIRONMENT: 'local' }); app.host = 'localhost';
     const r = await claim();
     expect(r.body.rejected).toBeNull(); expect(r.body.accepted).toEqual(sim.txns.map((t) => t.nonce));
     expect((app.env.DB as any).raw.prepare("SELECT COUNT(*) n FROM security_log WHERE kind = 'admin_batch_trusted'").get().n).toBe(1);

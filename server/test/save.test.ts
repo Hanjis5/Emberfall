@@ -168,11 +168,13 @@ describe('backups and restore', () => {
   });
 });
 
-describe('owner-granted admin role (dev tooling)', () => {
+describe('owner-granted admin role with SKIP_REPLAY_FOR_ADMIN (local dev only)', () => {
   it('an admin account may upload an edited save; it re-baselines the ledger and is logged', async () => {
     const { app, sim, put, auth, logs } = await setup();
     (app.env.DB as any).raw.prepare("INSERT INTO admin_roles (account_id, role, granted_by, granted_at) VALUES (?, 'admin', 'owner', 0)").run(sim.id);
     const up = copy(sim.save); up.currencies.diamonds = 7777; up.heroes[0]!.level = 40;
+    expect((await put(up)).status).toBe(409);                                         // the role alone does nothing: the flag is off by default
+    Object.assign(app.env, { SKIP_REPLAY_FOR_ADMIN: '1', ENVIRONMENT: 'local' }); app.host = 'localhost';
     const r = await put(up);
     expect(r.status).toBe(200);
     expect((await auth()).currencies.diamonds).toBe(7777);

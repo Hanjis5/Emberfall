@@ -1,7 +1,7 @@
 import { authenticate } from './auth';
 import type { Env } from './env';
 import { MAX_TXNS_PER_CLAIM, applyTxns, composeSave, importBaseline, loadAuth } from './ledger';
-import { err, json, readJson } from './util';
+import { adminSkipsReplay, err, json, readJson } from './util';
 import type { PlayerSave } from '../../src/core/types';
 
 /** Makes sure the account has an authoritative state, importing the stored cloud save once if it predates the ledger. */
@@ -24,7 +24,7 @@ export async function claim(req: Request, env: Env): Promise<Response> {
   const body = await readJson(req, 3_000_000);
   if (!body || !Array.isArray(body.txns) || body.txns.length > MAX_TXNS_PER_CLAIM) return err('invalid_body', 400, { max: MAX_TXNS_PER_CLAIM });
   if (!(await ensureAuth(env, u.accountId))) return err('no_baseline', 409);
-  const r = await applyTxns(env, u.accountId, body.txns, { squad: body.squad }, u.role === 'admin');
+  const r = await applyTxns(env, u.accountId, body.txns, { squad: body.squad }, adminSkipsReplay(env, u.role));
   const stored = await env.DB.prepare('SELECT json FROM saves WHERE account_id = ?').bind(u.accountId).first<{ json: string }>();
-  return json({ accepted: r.accepted, skipped: r.skipped, rejected: r.rejected, nonce: r.state.rngNonce, save: composeSave(r.state, stored ? JSON.parse(stored.json) as PlayerSave : null, u.role === 'admin') });
+  return json({ accepted: r.accepted, skipped: r.skipped, rejected: r.rejected, nonce: r.state.rngNonce, save: composeSave(r.state, stored ? JSON.parse(stored.json) as PlayerSave : null, adminSkipsReplay(env, u.role)) });
 }

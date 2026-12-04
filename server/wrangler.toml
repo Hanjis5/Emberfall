@@ -26,6 +26,8 @@ bucket_name = "emberfall-files"    # placeholder
 "import.meta.env.VITE_TEST_BUILD" = "undefined"
 
 [vars]
+ENVIRONMENT = "local"              # GO-LIVE: must be "production" (or removed) on the real deployment
+SKIP_REPLAY_FOR_ADMIN = "0"        # dev only; the Worker refuses to serve if this is "1" outside ENVIRONMENT=local on localhost
 LB_REWARDS = "1"                  # daily boss rank rewards (approved once the economy ledger closed the save trust gap)
 ALLOWED_ORIGINS = "https://localhost,capacitor://localhost,http://localhost:5173"
 CONTENT_PREFIX = "content/"
