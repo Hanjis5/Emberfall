@@ -197,8 +197,20 @@ describe('rank rewards (paid by mail)', () => {
     expect(lbTierFor(500, 1000).id).toBe('top50'); expect(lbTierFor(501, 1000).id).toBe('all'); expect(lbTierFor(1000, 1000).id).toBe('all');
   });
 
+  it('pays nothing while rewards are off, and turning them on later does not pay past days', async () => {
+    const app = makeApp(T0); const p = await player(app, 'Alice');
+    await submit(app, p);
+    expect((await app.call('GET', '/v1/leaderboard/boss', undefined, p.h)).body.rewards).toBe(false);
+    app.clock.t += DAY_MS;
+    expect((await app.call('GET', '/v1/mail', undefined, p.h)).body.messages).toEqual([]);
+    expect((await app.call('GET', '/v1/leaderboard/boss', undefined, p.h)).body.top).toHaveLength(0);                  // yesterday's board is still readable
+    expect((await app.call('GET', `/v1/leaderboard/boss?day=${utcDay(T0)}`)).body.top).toHaveLength(1);              // and still ranks
+    app.env.LB_REWARDS = '1';
+    expect((await app.call('GET', '/v1/mail', undefined, p.h)).body.messages).toEqual([]);                           // not retroactive
+  });
+
   it('pays the next day, once, by percent rank; the client claims it through the economy mail path', async () => {
-    const app = makeApp(T0);
+    const app = makeApp(T0); app.env.LB_REWARDS = '1';
     const names = ['PlayerA', 'PlayerB', 'PlayerC', 'PlayerD'];
     const ps = [];
     for (let i = 0; i < 4; i++) { const p = await player(app, names[i]!, strongSave(`acc_dddddd${i}d-aaaa-bbbb-cccc-dddddddddddd`, 10 + i * 15, 1 + i)); await submit(app, p); ps.push(p); }

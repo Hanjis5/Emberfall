@@ -101,7 +101,7 @@ export async function getBoss(req: Request, env: Env): Promise<Response> {
     if (mine) me = { rank: await rankOf(env, day, mine.damage, mine.at), damage: mine.damage, name: mine.name };
   }
   return json({
-    day, bossId: bossOfDay(day * DAY_MS), resetsAt: (today + 1) * DAY_MS, total: await totalOf(env, day),
+    day, bossId: bossOfDay(day * DAY_MS), resetsAt: (today + 1) * DAY_MS, total: await totalOf(env, day), rewards: env.LB_REWARDS === '1',
     top: top.results.map((r, i) => ({ rank: i + 1, name: r.name, damage: r.damage, you: !!u && r.acc === u.accountId })),
     me,
   });
@@ -117,7 +117,8 @@ export async function finalizeDays(env: Env): Promise<void> {
   const first = Math.max((done?.d ?? -1) + 1, today - KEEP_DAYS);
   for (let day = first; day < today; day++) {
     const total = await totalOf(env, day);
-    if (total > 0) {
+    // Days that finish while rewards are off are marked done without mail, so switching rewards on never pays them retroactively.
+    if (total > 0 && env.LB_REWARDS === '1') {
       const tierSql = LB_TIERS.map((tr) => `WHEN rk <= ${tierCutoff(tr, total)} THEN '${tr.id}'`).join(' ');
       const rewardSql = LB_TIERS.map((tr) => `WHEN '${tr.id}' THEN '${JSON.stringify({ items: tr.reward })}'`).join(' ');
       const labelSql = LB_TIERS.map((tr) => `WHEN '${tr.id}' THEN '${tr.label}'`).join(' ');

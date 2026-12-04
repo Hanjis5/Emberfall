@@ -39,10 +39,16 @@ export function paintBossBoard(c: AppContext, root: HTMLElement): void {
   const board = h('div', 'ef-panel');
   board.innerHTML = '<div class="ef-small ef-dim">Loading the board...</div>';
   const tiers = h('div', 'ef-panel');
-  tiers.appendChild(h('div', 'ef-label', 'Daily rank rewards, sent to your inbox the next day'));
-  const tl = h('div', 'efbb__tiers');
-  for (const t of LB_TIERS) tl.appendChild(h('div', 'efbb__tier', `<b>${esc(t.label)}</b>${chipsHTML(t.reward, 16)}`));
-  tiers.append(tl, h('div', 'ef-caption', 'Scores are the server\'s own replay of your saved squad on today\'s boss, so they are the same for everyone and cannot be edited. Resets at midnight UTC.'));
+  const fillTiers = (rewards: boolean): void => {
+    tiers.replaceChildren();
+    if (!rewards) { tiers.appendChild(h('div', 'ef-small ef-dim', 'Daily rank rewards are coming soon. Rankings are live now.')); return; }
+    tiers.appendChild(h('div', 'ef-label', 'Daily rank rewards, sent to your inbox the next day'));
+    const tl = h('div', 'efbb__tiers');
+    for (const t of LB_TIERS) tl.appendChild(h('div', 'efbb__tier', `<b>${esc(t.label)}</b>${chipsHTML(t.reward, 16)}`));
+    tiers.append(tl);
+  };
+  fillTiers(false);
+  tiers.appendChild(h('div', 'ef-caption', 'Scores are the server\'s own replay of your saved squad on today\'s boss, so they are the same for everyone and cannot be edited. Resets at midnight UTC.'));
   wrap.append(board, tiers);
 
   const nameBox = () => {
@@ -60,6 +66,8 @@ export function paintBossBoard(c: AppContext, root: HTMLElement): void {
   };
 
   const render = (b: BossBoard): void => {
+    fillTiers(b.rewards);
+    tiers.appendChild(h('div', 'ef-caption', 'Scores are the server\'s own replay of your saved squad on today\'s boss, so they are the same for everyone and cannot be edited. Resets at midnight UTC.'));
     board.replaceChildren();
     const left = Math.max(0, b.resetsAt - ctx.now());
     const hrs = Math.floor(left / 3_600_000), mins = Math.floor((left % 3_600_000) / 60_000);
