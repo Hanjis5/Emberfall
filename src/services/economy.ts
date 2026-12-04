@@ -11,7 +11,9 @@ import type { ContentPack } from '../core/content';
 import { CONFIG } from '../core/config';
 import { FakeClock, type Clock } from '../core/clock';
 import { mulberry32, txnSeed, type Rng } from '../core/rng';
-import { ITEM, addCounter, addEnergy, buyEnergyRefill, claimFreeEnergy, ascendHero, applyReward, claimQuest, completeStage, levelUpHero, performSummon, startStage, starUpHero } from '../engine/rewards';
+import { ITEM, addCounter, addEnergy, buyEnergyRefill, claimFreeEnergy, ascendHero, applyReward, claimQuest, completeStage, enhanceGear, levelUpHero, performSummon, salvageGear, startStage, starUpHero } from '../engine/rewards';
+import { BOSS_STAT_REF, BOSS_TIERS, bossOfDay, findAnyStage, runBossTrial, settleBossTrial, startBossTrial } from '../engine/modes';
+import { buildSquadMembers } from '../engine/squad';
 import type { BattleResult } from '../engine/types';
 import { addMail, claimAllMail, claimMail, getMail } from '../engine/mail';
 import { StoreError, cooldownRemaining, findItem, owns, passActive, type FullGrants, type Receipt, type ShopItem } from './catalog';
@@ -58,7 +60,7 @@ export class LocalEconomyService implements EconomyService {
     return { save, txn: { id: `${save.accountId}:noop`, kind, at: this.deps.clock.now(), nonce: save.rngNonce, seed: 0, input: null, deltas: { gold: 0, diamonds: 0 }, result } };
   }
   private stageOf = (id: string): Stage => {
-    const st = this.deps.content.chapters.flatMap((c) => c.stages).find((s) => s.id === id);
+    const st = findAnyStage(id, this.deps.content.chapters);
     if (!st) throw new EconomyError('unknown_stage', id);
     return st;
   };
@@ -118,6 +120,37 @@ export class LocalEconomyService implements EconomyService {
         s = r.save; grants.push(...r.grants);
       }
       return { save: s, result: { grants, times: n } };
+    });
+  }
+
+  // ---- gear + trials -------------------------------------------------------------
+  enhanceGear(save: PlayerSave, gearUid: string): TxnResult {
+    return this.commit(save, 'gear_enhance', { gearUid }, (s) => {
+      const r = enhanceGear(s, gearUid);
+      if (!r.ok) throw new EconomyError(r.reason);
+      return { save: r.save, result: { gearUid, level: r.save.gear.find((g) => g.uid === gearUid)?.level } };
+    });
+  }
+  salvageGear(save: PlayerSave, gearUid: string): TxnResult {
+    return this.commit(save, 'gear_salvage', { gearUid }, (s) => {
+      const r = salvageGear(s, gearUid);
+      if (!r.ok) throw new EconomyError(r.reason);
+      return { save: r.save, result: { gearUid, dust: r.dust } };
+    });
+  }
+  bossTrial(save: PlayerSave): TxnResult {
+    return this.commit(save, 'boss_trial', {}, (s0, rng, now) => {
+      const st = startBossTrial(s0, now);
+      if (!st.ok) throw new EconomyError(st.reason);
+      const { content } = this.deps;
+      const members = buildSquadMembers(st.save, (id) => content.heroes.find((h) => h.id === id), content.bonds);
+      if (!members.length) throw new EconomyError('empty_squad');
+      const bossId = bossOfDay(now);
+      const boss = content.enemies.find((e) => e.id === bossId), ref = content.enemies.find((e) => e.id === BOSS_STAT_REF);
+      if (!boss || !ref) throw new EconomyError('unknown_boss', bossId);
+      const damage = runBossTrial(members, boss, ref, rng);
+      const r = settleBossTrial(st.save, damage, rng, { now, heroRarity: this.heroRarity });
+      return { save: r.save, result: { bossId, damage, tier: r.tier, tierName: r.tier ? BOSS_TIERS[r.tier - 1]!.name : null, paidTiers: r.paidTiers, grants: r.grants } };
     });
   }
 
@@ -273,7 +306,7 @@ export interface ReplayReport { match: boolean; reason?: string; actual?: Econom
 
 function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSave, txn: EconomyTxn): TxnResult {
   const inp = txn.input as Record<string, any>;
-  const stage = (id: string) => { const s = content.chapters.flatMap((c) => c.stages).find((x) => x.id === id); if (!s) throw new EconomyError('unknown_stage'); return s; };
+  const stage = (id: string) => { const s = findAnyStage(id, content.chapters); if (!s) throw new EconomyError('unknown_stage'); return s; };
   switch (txn.kind) {
     case 'stage_clear': return e.completeStage(before, stage(inp.stageId), inp.claim);
     case 'sweep': return e.sweepStage(before, stage(inp.stageId), inp.times);
@@ -281,6 +314,9 @@ function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSa
     case 'quest_claim': { const q = content.quests.find((x) => x.id === inp.questId); if (!q) throw new EconomyError('unknown_quest'); return e.claimQuest(before, q); }
     case 'summon': return e.summon(before, inp.tier, inp.count, inp.payWith);
     case 'level_up': case 'star_up': case 'ascend': return e.spendOnHero(before, { kind: txn.kind, heroUid: inp.heroUid, levels: inp.levels });
+    case 'gear_enhance': return e.enhanceGear(before, inp.gearUid);
+    case 'gear_salvage': return e.salvageGear(before, inp.gearUid);
+    case 'boss_trial': return e.bossTrial(before);
     case 'shop_convert': return e.convertDiamondsToGold(before, inp.packId);
     case 'daily_chest': return inp.sku === 'daily_chest' ? e.claimDailyChest(before) : e.claimPassDaily(before, inp.sku);
     case 'energy_refill': return e.buyEnergy(before, inp.pack);

@@ -2,22 +2,13 @@
 import type { Chapter, EnemyDef, GearItem, HeroDef, PlayerSave, Reward, RewardItem, Stage } from '../../../core/types';
 import type { BondDef as Bond, ContentPack } from '../../../core/content';
 import { heroGear } from '../../../engine/rewards';
+import { activeBondsFor, bondStatBonus } from '../../../engine/squad';
+import { findAnyStage, modeStageOpen } from '../../../engine/modes';
 import { computeStats, statsPower } from '../../../engine/stats';
 import type { SquadMember, StatBonus } from '../../../engine/types';
 
 // ---------------------------------------------------------------- bonds
-export function activeBondsFor(squadDefIds: string[], list: Bond[]): Bond[] {
-  return list.filter((b) => b.heroIds.every((id) => squadDefIds.includes(id)));
-}
-/** Bond percents -> StatBonus (hp/atk/def/spd fractional, critRate/res additive fractions). */
-export function bondStatBonus(active: Bond[]): StatBonus {
-  const out: StatBonus = {};
-  for (const b of active) for (const [k, v] of Object.entries(b.bonus)) {
-    const key = k as keyof StatBonus;
-    out[key] = (out[key] ?? 0) + (v as number) / 100;
-  }
-  return out;
-}
+export { activeBondsFor, bondStatBonus };
 export function bondLabel(b: Bond): string {
   const names: Record<string, string> = { hp: 'HP', atk: 'ATK', def: 'DEF', spd: 'SPD', critRate: 'Crit', res: 'RES' };
   return Object.entries(b.bonus).map(([k, v]) => `+${v}% ${names[k] ?? k}`).join(' ');
@@ -86,7 +77,8 @@ export function eliteStage(chapterId: number, content: ContentPack): Stage | und
   };
 }
 export function findStageById(id: string, content: ContentPack): Stage | undefined {
-  for (const c of content.chapters) { const s = c.stages.find((x) => x.id === id); if (s) return s; }
+  const any = findAnyStage(id, content.chapters);
+  if (any) return any;
   const m = /^elite_(\d+)$/.exec(id);
   return m ? eliteStage(Number(m[1]), content) : undefined;
 }
@@ -95,6 +87,8 @@ export function chapterUnlocked(save: PlayerSave, ch: number): boolean { return 
 export const stageCleared = (save: PlayerSave, id: string): number => save.progress.clearedStages[id] ?? 0;
 
 export function stageOpen(save: PlayerSave, stage: Stage, chs: Chapter[]): boolean {
+  const mode = modeStageOpen(save, stage);
+  if (mode !== null) return mode;
   if (!chapterUnlocked(save, stage.chapter)) return false;
   if (isEliteStage(stage)) {
     const ch = chs.find((c) => c.id === stage.chapter);

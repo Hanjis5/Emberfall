@@ -44,7 +44,7 @@ export function variantStage(base: Stage, d: Variant): Stage {
   return {
     ...base, id: variantId(base.id, d), name: `${base.name} (${DIFFICULTY_LABEL[d]})`, energy: Math.round(base.energy * v.energy),
     enemyLevel: enemyLevelFor(nEq), recommendedPower: recommendedPowerFor(nEq, boss),
-    firstClear: { items: firstClear }, repeat: { items: repeat },
+    firstClear: { items: firstClear }, repeat: { items: repeat }, story: undefined,
   };
 }
 /** Hard needs the normal stage cleared; Nightmare needs Hard cleared. */
@@ -153,3 +153,21 @@ export function settleBossTrial(save: PlayerSave, damage: number, rng: () => num
 
 /** Helper for tests/sim: recommended power sanity from enemy stats. */
 export { stageEnemyPower };
+
+/** Resolves any synthesised or chapter stage id (normal, Hard/Nightmare variant, gear dungeon). Elite stages are built by the UI layer. */
+export function findAnyStage(id: string, chapters: { stages: Stage[] }[]): Stage | undefined {
+  const dg = parseDungeonId(id);
+  if (dg) return dungeonStage(dg.set, dg.tier);
+  const { baseId, difficulty } = parseStageId(id);
+  const base = chapters.flatMap(c => c.stages).find(s => s.id === baseId);
+  if (!base) return undefined;
+  return difficulty === 'normal' ? base : variantStage(base, difficulty);
+}
+/** Whether the player may start this stage (variants and dungeons have their own unlock rules). */
+export function modeStageOpen(save: PlayerSave, stage: Stage): boolean | null {
+  const dg = parseDungeonId(stage.id);
+  if (dg) return dungeonUnlocked(save, dg.set, dg.tier);
+  const { baseId, difficulty } = parseStageId(stage.id);
+  if (difficulty === 'normal') return null;
+  return stage.chapter <= save.progress.chapterUnlocked && variantUnlocked(save, baseId, difficulty);
+}

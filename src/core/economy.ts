@@ -2,7 +2,7 @@
 // Local implementation runs in-app; the same interface later calls the Worker, which re-runs the pure engine with `txn.seed` and compares `txn.result`.
 import type { MailMsg, PlayerSave, Reward, Stage, Quest } from './types';
 
-export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep';
+export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep' | 'gear_enhance' | 'gear_salvage' | 'boss_trial';
 export interface EconomyTxn {
   id: string;            // `${accountId}:${nonce}`
   kind: TxnKind; at: number; nonce: number; seed: number;
@@ -24,6 +24,12 @@ export interface EconomyService {
   claimDailyChest(save: PlayerSave): TxnResult;
   /** Called only after a ReceiptVerifier approves. */
   grantPurchase(save: PlayerSave, sku: string, receipt: VerifiedReceipt): TxnResult;
+  /** Gold + gear dust -> +1 gear level. Throws EconomyError('gear_max_level'|'not_enough_gold'|'not_enough_dust'|'no_such_gear'). */
+  enhanceGear(save: PlayerSave, gearUid: string): TxnResult;
+  /** Breaks an unworn piece of gear into dust. */
+  salvageGear(save: PlayerSave, gearUid: string): TxnResult;
+  /** One auto-resolved attempt at today's boss with the saved squad: damage decides the reward tier. Throws EconomyError('trials_locked'|'no_attempts'|'not_enough_energy'|'empty_squad'). */
+  bossTrial(save: PlayerSave): TxnResult;
   spendOnHero(save: PlayerSave, action: { kind: 'level_up' | 'star_up' | 'ascend'; heroUid: string; levels?: number }): TxnResult;
   adminGrant(save: PlayerSave, reward: Reward, reason: string): TxnResult;
   // --- additions (architecture engineer) ---
