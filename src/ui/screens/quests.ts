@@ -8,29 +8,29 @@ import { mergeItems } from './shared/game';
 import { btn, countdown, esc, fmt, h, injectStyles, Timers } from './shared/ui';
 
 const CSS = `
-.efq-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 8px; }
-.efq-reset { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; color: var(--ef-text-dim); }
-.efq-reset b { color: var(--ef-gold-hi); font-variant-numeric: tabular-nums; }
-.efq-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 14px; background: linear-gradient(180deg, rgba(30,46,80,.75), rgba(14,22,40,.8)); border: 1px solid var(--ef-line-soft); }
-.efq-card.is-ready { border-color: var(--ef-gold); box-shadow: 0 0 16px rgba(242,193,78,.35); animation: ef-glow 2.4s ease-in-out infinite; }
-.efq-card.is-claimed { opacity: .5; }
-.efq-top { display: flex; align-items: center; gap: 10px; }
-.efq-ico { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(0,0,0,.45); border: 1px solid var(--ef-line-soft); color: var(--ef-gold); }
-.efq-card.is-ready .efq-ico { background: linear-gradient(180deg, #ffe49a, #c8891e); color: #3a2205; }
-.efq-t { flex: 1; min-width: 0; } .efq-t b { display: block; font-size: 14px; } .efq-t small { font-size: 12px; color: var(--ef-text-dim); }
-.efq-bot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.efq-sum { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 4px; }
-@media (orientation: landscape) { .efq .ef-list { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; } }
+.efqu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 8px; }
+.efqu-reset { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; color: var(--ef-text-dim); }
+.efqu-reset b { color: var(--ef-gold-hi); font-variant-numeric: tabular-nums; }
+.efqu-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 14px; background: linear-gradient(180deg, rgba(30,46,80,.75), rgba(14,22,40,.8)); border: 1px solid var(--ef-line-soft); }
+.efqu-card.is-ready { border-color: var(--ef-gold); box-shadow: 0 0 16px rgba(242,193,78,.35); animation: ef-glow 2.4s ease-in-out infinite; }
+.efqu-card.is-claimed { opacity: .5; }
+.efqu-top { display: flex; align-items: center; gap: 10px; }
+.efqu-ico { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(0,0,0,.45); border: 1px solid var(--ef-line-soft); color: var(--ef-gold); }
+.efqu-card.is-ready .efqu-ico { background: linear-gradient(180deg, #ffe49a, #c8891e); color: #3a2205; }
+.efqu-t { flex: 1; min-width: 0; } .efqu-t b { display: block; font-size: 14px; } .efqu-t small { font-size: 12px; color: var(--ef-text-dim); }
+.efqu-bot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.efqu-sum { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 4px; }
+@media (orientation: landscape) { .efqu .ef-list { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; } }
 `;
 
 type Tab = 'daily' | 'story' | 'achievement';
 const TABS: [Tab, string][] = [['daily', 'Daily'], ['story', 'Story'], ['achievement', 'Achievements']];
 
 export const questsScreen: ScreenFactory = (ctx: AppContext): Screen => {
-  injectStyles('efq-css', CSS);
+  injectStyles('efqu-css', CSS);
   bindContent(ctx.content);
   const timers = new Timers();
-  const root = h('div', 'ef-screen efq');
+  const root = h('div', 'ef-screen efqu');
   let tab: Tab = (['daily', 'story', 'achievement'] as string[]).includes(ctx.params.tab ?? '') ? (ctx.params.tab as Tab) : 'daily';
   let resetEl: HTMLElement | null = null;
   const all = ctx.content.quests;
@@ -80,8 +80,8 @@ export const questsScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const rank = (q: Quest) => (ready(s, q) ? 0 : claimed(s, q) ? 2 : 1);
     const sorted = [...list].sort((a, b) => rank(a) - rank(b) || (questProgress(s, b) / b.goal.target) - (questProgress(s, a) / a.goal.target));
     const readyList = list.filter((q) => ready(s, q));
-    const head = h('div', 'efq-head');
-    resetEl = tab === 'daily' ? h('span', 'efq-reset', `${icon('energy', 16)} Resets in <b>${countdown(resetMs())}</b>`) : h('span', 'efq-reset', `${list.filter((q) => claimed(s, q)).length} / ${list.length} claimed`);
+    const head = h('div', 'efqu-head');
+    resetEl = tab === 'daily' ? h('span', 'efqu-reset', `${icon('energy', 16)} Resets in <b>${countdown(resetMs())}</b>`) : h('span', 'efqu-reset', `${list.filter((q) => claimed(s, q)).length} / ${list.length} claimed`);
     head.appendChild(resetEl);
     const ca = btn(`Claim All${readyList.length ? ` (${readyList.length})` : ''}`, 'ef-btn--gold ef-btn--sm', () => claimAll(list));
     if (!readyList.length) ca.setAttribute('disabled', '');
@@ -89,16 +89,16 @@ export const questsScreen: ScreenFactory = (ctx: AppContext): Screen => {
     root.appendChild(head);
     if (readyList.length) {
       const total = mergeItems(readyList.flatMap((q) => q.reward.items));
-      root.appendChild(h('div', 'efq-sum', `<span class="ef-caption" style="align-self:center">READY</span>${chipsHTML(total)}`));
+      root.appendChild(h('div', 'efqu-sum', `<span class="ef-caption" style="align-self:center">READY</span>${chipsHTML(total)}`));
     }
     const ul = h('ul', 'ef-list');
     for (const q of sorted) {
       const p = questProgress(s, q), isReady = ready(s, q), isClaimed = claimed(s, q);
-      const li = h('li', `efq-card${isReady ? ' is-ready' : ''}${isClaimed ? ' is-claimed' : ''} ef-slide-up`);
-      li.innerHTML = `<div class="efq-top"><div class="efq-ico">${icon(isClaimed ? 'check' : q.kind === 'achievement' ? 'star' : 'quest', 22)}</div>
-        <div class="efq-t"><b>${esc(q.title)}</b><small>${esc(q.desc)}</small></div></div>
+      const li = h('li', `efqu-card${isReady ? ' is-ready' : ''}${isClaimed ? ' is-claimed' : ''} ef-slide-up`);
+      li.innerHTML = `<div class="efqu-top"><div class="efqu-ico">${icon(isClaimed ? 'check' : q.kind === 'achievement' ? 'star' : 'quest', 22)}</div>
+        <div class="efqu-t"><b>${esc(q.title)}</b><small>${esc(q.desc)}</small></div></div>
         <div class="ef-progress ${isReady || isClaimed ? 'ef-progress--energy' : 'ef-progress--xp'}"><div class="ef-progress__fill" style="width:${(p / q.goal.target) * 100}%"></div><div class="ef-progress__label">${fmt(p)} / ${fmt(q.goal.target)}</div></div>`;
-      const bot = h('div', 'efq-bot', chipsHTML(q.reward.items));
+      const bot = h('div', 'efqu-bot', chipsHTML(q.reward.items));
       if (isClaimed) bot.appendChild(h('span', 'ef-badge ef-badge--ok', 'Claimed'));
       else bot.appendChild(btn('Claim', `ef-btn--sm ${isReady ? 'ef-btn--primary' : 'ef-btn--ghost'}`, (b) => {
         if (!isReady) return;
