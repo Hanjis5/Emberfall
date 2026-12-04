@@ -47,6 +47,12 @@ export const shopScreen: ScreenFactory = (ctx: AppContext): Screen => {
   let busy = false;
   let tickers: (() => void)[] = [];
 
+  // Play billing: purchases interrupted earlier (app killed, offline) are sent to the server again; its state is adopted.
+  void import('../../services/purchases').then(async (m) => {
+    const out = await m.recoverPurchases(ctx.purchaseProvider, ctx.verifier, ctx.getSave());
+    if (out && !timers.dead) { ctx.update(() => out); ctx.toast('A previous purchase was delivered.', 'good'); render(); }
+  }).catch(() => undefined);
+
   // quest metric (not currency): "visit the shop"
   try { const v = ctx.economy.visitShop(ctx.getSave()); ctx.update(() => v.save); } catch { /* counting a visit is never worth an error */ }
 

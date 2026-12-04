@@ -14,7 +14,6 @@ import { CONFIG } from '../core/config';
 import { systemClock, type Clock } from '../core/clock';
 import { PITY, SHARDS_BY_RARITY, SUMMON_COST, SUMMON_RATES, TEN_PULL, type SummonTier } from '../engine/summon';
 import { StoreError, findItem, isRealMoney, type ShopItem } from './catalog';
-import { NotImplemented } from './save';
 
 // ---- providers ---------------------------------------------------------------
 export interface PurchaseResult { ok: boolean; sku: string; receiptId?: string; purchaseToken?: string; error?: string; }
@@ -49,22 +48,64 @@ export class UnavailablePurchaseProvider implements PurchaseProvider {
   async restore(): Promise<PurchaseResult[]> { return []; }
 }
 
+/** The slice of @capgo/native-purchases (8.x, Google Play Billing Library) this app uses. Structural, so tests fake it. */
+export interface NativePurchasesLike {
+  configure?(o: { autoFinishTransactions?: boolean }): Promise<void>;
+  isBillingSupported(): Promise<{ isBillingSupported: boolean }>;
+  purchaseProduct(o: { productIdentifier: string; productType?: string; appAccountToken?: string; isConsumable?: boolean; autoAcknowledgePurchases?: boolean }): Promise<NativeTransaction>;
+  getPurchases(o?: { productType?: string }): Promise<{ purchases: NativeTransaction[] }>;
+}
+export interface NativeTransaction { transactionId?: string; productIdentifier?: string; purchaseToken?: string; orderId?: string; purchaseState?: string; isAcknowledged?: boolean }
+
+async function loadNativePurchases(): Promise<NativePurchasesLike> {
+  const m = await import('@capgo/native-purchases');
+  return m.NativePurchases as unknown as NativePurchasesLike;
+}
+const sha256Hex = async (text: string): Promise<string> =>
+  [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
 /**
- * STUB. Integration plan (Capacitor + Google Play Billing Library 7+):
- *  1. Capacitor plugin (custom or community) wrapping BillingClient; expose: initialize(), queryProductDetails(skus),
- *     launchBillingFlow(sku, obfuscatedAccountId = hash(accountId)), queryPurchases(), acknowledge(token), consume(token).
- *  2. Create matching products in Play Console using the SKUs in shopCatalog (consumables: diamonds_*, gold_*;
- *     one-time: starter_bundle; subscription: ember_pass).
- *  3. purchase(sku): queryProductDetails -> launchBillingFlow -> PurchasesUpdatedListener gives purchaseToken.
- *     Return {ok, sku, purchaseToken}; DO NOT grant or acknowledge client-side.
- *  4. The ReceiptVerifier sends the token to the Worker, which verifies with the Play Developer API, acknowledges
- *     (or consumes) it within 3 days, records it in D1 purchases(receipt unique) and returns a VerifiedReceipt.
- *  5. restore(): queryPurchases() for unconsumed/unacknowledged items; each is re-verified, grantPurchase dedupes.
+ * Google Play Billing through @capgo/native-purchases (BILLING_MODE 'play', native app, online build only).
+ *  - Products in Play Console use the catalog SKUs as product ids, all as one-time ("inapp") products.
+ *  - The purchase is NOT acknowledged or consumed on the device (autoFinishTransactions / autoAcknowledgePurchases off): the Worker
+ *    verifies it with the Play Developer API, grants it in the server ledger, then consumes (or, for the one-time starter pack, acknowledges) it.
+ *  - Play's obfuscatedAccountId is sha256(cloud account id); the server checks it.
+ *  - restore() lists purchases Play still holds unacknowledged (an interrupted purchase, app killed, offline): each is sent to the server again.
  */
 export class GooglePlayBillingProvider implements PurchaseProvider {
-  readonly name = 'google-play-billing (not implemented)';
-  purchase(_sku: string): Promise<PurchaseResult> { throw new NotImplemented('GooglePlayBillingProvider.purchase'); }
-  restore(): Promise<PurchaseResult[]> { throw new NotImplemented('GooglePlayBillingProvider.restore'); }
+  readonly name = 'google-play-billing';
+  private ready: Promise<NativePurchasesLike> | null = null;
+  constructor(private readonly getAccountId: () => string | null, private readonly load: () => Promise<NativePurchasesLike> = loadNativePurchases) {}
+  private plugin(): Promise<NativePurchasesLike> {
+    this.ready ??= this.load().then(async (p) => {
+      await p.configure?.({ autoFinishTransactions: false });
+      if (!(await p.isBillingSupported()).isBillingSupported) throw new Error('Google Play Billing is not available on this device.');
+      return p;
+    }).catch((e) => { this.ready = null; throw e; });
+    return this.ready;
+  }
+  async purchase(sku: string): Promise<PurchaseResult> {
+    const item = findItem(sku);
+    if (!item || !isRealMoney(item)) return { ok: false, sku, error: 'Unknown SKU' };
+    const acct = this.getAccountId();
+    if (!acct) return { ok: false, sku, error: 'Sign in to your online account to buy.' };
+    try {
+      const p = await this.plugin();
+      const t = await p.purchaseProduct({ productIdentifier: sku, productType: 'inapp', appAccountToken: await sha256Hex(acct), isConsumable: false, autoAcknowledgePurchases: false });
+      if (!t.purchaseToken) return { ok: false, sku, error: 'Google Play did not return a purchase token.' };
+      if (t.purchaseState !== undefined && t.purchaseState !== '1') return { ok: false, sku, error: 'The payment is pending. Your item arrives once Google Play confirms it.' };
+      return { ok: true, sku, purchaseToken: t.purchaseToken, receiptId: t.orderId };
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      return { ok: false, sku, error: /cancel/i.test(m) ? 'Purchase cancelled.' : m };
+    }
+  }
+  async restore(): Promise<PurchaseResult[]> {
+    const p = await this.plugin();
+    const { purchases } = await p.getPurchases({ productType: 'inapp' });
+    return purchases.filter((t) => t.purchaseToken && t.productIdentifier && !t.isAcknowledged && (t.purchaseState === undefined || t.purchaseState === '1'))
+      .map((t) => ({ ok: true, sku: t.productIdentifier!, purchaseToken: t.purchaseToken!, receiptId: t.orderId }));
+  }
 }
 
 // ---- verification --------------------------------------------------------------
@@ -106,6 +147,29 @@ export class RemoteReceiptVerifier implements ReceiptVerifier {
   }
 }
 
+/**
+ * A verifier whose server also GRANTS the purchase (Play billing): the Worker writes the purchase into its own ledger and answers with its
+ * state, which the client adopts. The client never runs grantPurchase itself for these (that would pay twice and fail server replay).
+ */
+export interface ServerGrantingVerifier extends ReceiptVerifier {
+  readonly grantsOnServer: true;
+  verifyAndGrant(sku: string, purchaseToken: string, local: PlayerSave): Promise<{ receipt: VerifiedReceipt; save: PlayerSave; txn: TxnResult['txn'] | null; duplicate: boolean }>;
+}
+export const grantsOnServer = (v: ReceiptVerifier): v is ServerGrantingVerifier => (v as Partial<ServerGrantingVerifier>).grantsOnServer === true;
+/** What CloudService offers for server-granted purchases (kept narrow so this file does not depend on the cloud client). */
+export interface PurchaseCloud { verifyPurchase(local: PlayerSave, sku: string, purchaseToken: string): Promise<{ receipt: VerifiedReceipt; save: PlayerSave; txn: TxnResult['txn'] | null; duplicate: boolean }> }
+export class PlayServerVerifier implements ServerGrantingVerifier {
+  readonly name = 'server (google play)';
+  readonly verifiedBy = 'server' as const;
+  readonly grantsOnServer = true as const;
+  constructor(private readonly cloud: PurchaseCloud) {}
+  verify(): Promise<VerifiedReceipt> { throw new ReceiptError('disabled', 'Play purchases are granted by the server: use verifyAndGrant.'); }
+  async verifyAndGrant(sku: string, purchaseToken: string, local: PlayerSave) {
+    try { return await this.cloud.verifyPurchase(local, sku, purchaseToken); }
+    catch (e) { if (e instanceof ReceiptError) throw e; throw new ReceiptError((e as { status?: number }).status ? 'rejected' : 'network', e instanceof Error ? e.message : String(e)); }
+  }
+}
+
 // ---- flow ----------------------------------------------------------------------
 export interface BuyOutcome extends TxnResult { receipt: VerifiedReceipt; duplicate: boolean }
 /** provider.purchase -> verifier.verify -> economy.grantPurchase. Idempotent: replaying the same receipt grants nothing. */
@@ -120,9 +184,25 @@ export async function buyDiamonds(provider: PurchaseProvider, verifier: ReceiptV
 }
 /** Used by buyDiamonds and by restore flows (provider.restore() tokens). */
 export async function grantVerified(verifier: ReceiptVerifier, economy: EconomyService, save: PlayerSave, sku: string, token: string): Promise<BuyOutcome> {
+  if (grantsOnServer(verifier)) {
+    const g = await verifier.verifyAndGrant(sku, token, save);
+    const txn = g.txn ?? { id: `${save.accountId}:noop`, kind: 'purchase' as const, at: g.receipt.at, nonce: g.save.rngNonce, seed: 0, input: null, deltas: { gold: 0, diamonds: 0 }, result: { duplicate: true, receiptId: g.receipt.receiptId } };
+    return { save: g.save, txn, receipt: g.receipt, duplicate: g.duplicate };
+  }
   const receipt = await verifier.verify(sku, token, save.accountId);
   const r = economy.grantPurchase(save, sku, receipt);
   return { ...r, receipt, duplicate: (r.txn.result as { duplicate?: boolean } | null)?.duplicate === true };
+}
+
+/** Play billing: re-sends purchases Play still holds unfinished (interrupted flows) to the server. Returns the last state to adopt, or null. */
+export async function recoverPurchases(provider: PurchaseProvider, verifier: ReceiptVerifier, save: PlayerSave): Promise<PlayerSave | null> {
+  if (!grantsOnServer(verifier)) return null;
+  let cur: PlayerSave | null = null;
+  for (const p of await provider.restore().catch(() => [] as PurchaseResult[])) {
+    if (!p.purchaseToken) continue;
+    try { cur = (await verifier.verifyAndGrant(p.sku, p.purchaseToken, cur ?? save)).save; } catch { /* pending, refused or offline: Play keeps it; tried again next time */ }
+  }
+  return cur;
 }
 
 // ---- odds disclosure (for the UI odds screen; derived from engine constants) ----------------------------------

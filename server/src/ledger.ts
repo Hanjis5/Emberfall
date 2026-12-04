@@ -5,7 +5,9 @@ import { applyDailyLogin, bookkeep, dailyIdsOf } from '../../src/engine/bookkeep
 import { mergeMail } from '../../src/engine/mail';
 import { bossOfDay, findAnyStage } from '../../src/engine/modes';
 import { verifyBossProof, verifyStageClaim } from '../../src/engine/replay';
-import { replayTxnDetailed } from '../../src/services/economy';
+import { LocalEconomyService, replayTxnDetailed } from '../../src/services/economy';
+import type { TxnResult } from '../../src/core/economy';
+import { FakeClock } from '../../src/core/clock';
 import type { EventType } from '../../src/engine/events';
 import { verifyEvent } from './events';
 import { bossRushBest } from './bossRush';
@@ -27,6 +29,8 @@ const EVENT_INPUT_KEYS: Record<string, string[]> = { calendar_claim: ['event'], 
 const REPLAYABLE = new Set<TxnKind>(['stage_clear', 'sweep', 'energy', 'energy_refill', 'energy_free', 'quest_claim', 'summon', 'level_up', 'star_up', 'ascend', 'gear_enhance', 'gear_salvage',
   'equip', 'shop_visit', 'ftue_skip', 'calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim', 'cinder_buy', 'featured_summon', 'bossrush_claim', 'boss_trial', 'boss_start', 'boss_settle', 'shop_convert', 'daily_chest', 'mail_claim']);
 export const UNSUPPORTED_ONLINE = new Set<TxnKind>(['purchase', 'promo_redeem', 'admin', 'starter']);
+/** Kinds only the server itself may originate (applyServerTxn); a client can never submit them through /v1/economy/claim. */
+const SERVER_ORIGIN = new Set<TxnKind>(['purchase']);
 
 export async function logSecurity(env: Env, accountId: string | null, kind: string, detail: unknown): Promise<void> {
   await env.DB.prepare('INSERT INTO security_log (at, account_id, kind, detail) VALUES (?, ?, ?, ?)').bind(now(env), accountId, kind, JSON.stringify(detail).slice(0, 4000)).run();
@@ -80,7 +84,7 @@ const isTxn = (t: unknown): t is EconomyTxn => {
  * cloud account id, timestamp not in the past or far future) and must replay to the same deltas and result. Stage clears and boss settles
  * are also verified by replaying the battle from the server's heroes. The first rejected transaction stops the batch; earlier ones stay applied.
  */
-export async function applyTxns(env: Env, accountId: string, txns: unknown[], client: { squad?: unknown }, trusted = false): Promise<ClaimResult> {
+export async function applyTxns(env: Env, accountId: string, txns: unknown[], client: { squad?: unknown }, trusted = false, serverOrigin = false): Promise<ClaimResult> {
   const auth = await loadAuth(env, accountId);
   if (!auth) throw new Error('no_baseline');
   if (trusted) {                                       // owner-granted admin role: dev edits are accepted when the full save is uploaded (see adminRebaseline); nothing is replayed
@@ -102,7 +106,7 @@ export async function applyTxns(env: Env, accountId: string, txns: unknown[], cl
   for (const txn of sorted) {
     if (txn.nonce < state.rngNonce) { skipped++; continue; }                       // already applied: a retried batch is harmless
     if (txn.nonce > state.rngNonce) { await reject(txn, 'nonce_gap'); break; }
-    if (UNSUPPORTED_ONLINE.has(txn.kind) || !REPLAYABLE.has(txn.kind)) { await reject(txn, 'unsupported_online'); break; }
+    if (!(serverOrigin && SERVER_ORIGIN.has(txn.kind)) && (UNSUPPORTED_ONLINE.has(txn.kind) || !REPLAYABLE.has(txn.kind))) { await reject(txn, 'unsupported_online'); break; }
     if (txn.at < lastAt) { await reject(txn, 'clock_backwards'); break; }
     if (txn.at > nowMs + CLOCK_SKEW_MS) { await reject(txn, 'clock_ahead'); break; }
 
@@ -176,6 +180,28 @@ export async function applyTxns(env: Env, accountId: string, txns: unknown[], cl
   }
   await env.DB.prepare('UPDATE auth_state SET synced_at = ? WHERE account_id = ?').bind(nowMs, accountId).run();
   return { accepted, skipped, rejected, state };
+}
+
+/**
+ * A transaction the SERVER originates (today: a verified real-money purchase). It is built with the shared engine on the server's own state
+ * at the server's clock, then goes through exactly the same replay, bookkeeping and `txns` ledger path as a client claim, so it replays in
+ * rebuildFromLedger like any other. The client learns about it by adopting the returned state (its next txn uses the new nonce).
+ */
+export async function applyServerTxn(env: Env, accountId: string, build: (e: LocalEconomyService, s: PlayerSave) => TxnResult): Promise<ClaimResult & { txn: EconomyTxn | null }> {
+  const auth = await loadAuth(env, accountId);
+  if (!auth) throw new Error('no_baseline');
+  const at = Math.max(now(env), auth.lastAt);
+  const s = applyDailyLogin(auth.save, at, DAILY_IDS);
+  let r: TxnResult;
+  try { r = build(new LocalEconomyService({ clock: new FakeClock(at), content: CONTENT }), s); }
+  catch (e) {
+    const reason = (e as { code?: string }).code ?? (e instanceof Error ? e.message : String(e));
+    await logSecurity(env, accountId, 'server_txn_refused', { reason });
+    return { accepted: [], skipped: 0, rejected: { nonce: auth.save.rngNonce, kind: 'server', reason }, state: auth.save, txn: null };
+  }
+  if (r.txn.nonce !== s.rngNonce || r.save.rngNonce === s.rngNonce) return { accepted: [], skipped: 0, rejected: { nonce: s.rngNonce, kind: r.txn.kind, reason: 'noop' }, state: auth.save, txn: null };
+  const out = await applyTxns(env, accountId, [r.txn], {}, false, true);
+  return { ...out, txn: out.accepted.length ? r.txn : null };
 }
 
 /** Rebuilds an account's state from its baseline and its stored txns. The result must equal auth_state: a self-check on the ledger. */

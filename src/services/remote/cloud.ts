@@ -4,7 +4,7 @@
  * stage clear, summon and app close, and loads it on login. A failed or offline push never blocks play.
  * The cloud account has its own id; the save's accountId is rewritten at the boundary (toCloud / fromCloud).
  */
-import type { EconomyTxn } from '../../core/economy';
+import type { EconomyTxn, VerifiedReceipt } from '../../core/economy';
 import type { PlayerSave, RewardItem } from '../../core/types';
 import { localOffsetMin } from '../../core/clock';
 import type { ArenaSnapshot } from '../../engine/arena';
@@ -295,6 +295,22 @@ export class CloudService {
   /** Only the seed is sent: the server replays the locked fight and decides. */
   arenaFinish(seed: number): Promise<ArenaFinish> { return this.api.post<ArenaFinish>('/v1/arena/finish', { seed }, { idempotent: false }); }
   arenaBoard(): Promise<ArenaBoard> { return this.api.get<ArenaBoard>('/v1/arena/leaderboard'); }
+
+  // ---- Play purchases. The server grants into its own ledger at its current nonce, so our pending transactions go first, then we adopt its state.
+  async verifyPurchase(local: PlayerSave, sku: string, purchaseToken: string): Promise<{ receipt: VerifiedReceipt; save: PlayerSave; txn: EconomyTxn | null; duplicate: boolean }> {
+    await this.synced(local);
+    try {
+      const r = await this.api.post<VerifiedReceipt & { save: PlayerSave; txn: EconomyTxn; acknowledged: boolean }>('/v1/purchases/verify', { sku, purchaseToken }, { idempotent: false });
+      const { save, txn, acknowledged: _a, ...rest } = r as VerifiedReceipt & { save: PlayerSave; txn: EconomyTxn; acknowledged: boolean; test?: boolean; nonce?: number; serverTime?: number };
+      const receipt: VerifiedReceipt = { sku: rest.sku, receiptId: rest.receiptId, provider: rest.provider, verifiedBy: rest.verifiedBy, at: rest.at };
+      await this.setOutbox([]);
+      return { receipt, save: this.fromCloud(save, local.accountId), txn, duplicate: false };
+    } catch (e) {
+      const body = (e as ApiError).body as { error?: string; receipt?: VerifiedReceipt; save?: PlayerSave } | undefined;
+      if (e instanceof ApiError && body?.error === 'already_granted' && body.receipt && body.save) { await this.setOutbox([]); return { receipt: body.receipt, save: this.fromCloud(body.save, local.accountId), txn: null, duplicate: true }; }
+      throw e;
+    }
+  }
 
   /** The active and upcoming events by SERVER time. The client never decides what is open from its own clock. */
   events(): Promise<EventsView> { return this.api.get<EventsView>('/v1/events'); }

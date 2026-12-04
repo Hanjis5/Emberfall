@@ -58,7 +58,7 @@ describe('store', () => {
     expect(save.currencies.diamonds).toBe(100 + 160);
     expect(await prov.restore()).toHaveLength(1);
     await expect(buy(new LocalMockPurchaseProvider({ failSkus: ['diamonds_80'] }), makeSave(), 'diamonds_80', 5)).rejects.toThrow();
-    expect(() => new GooglePlayBillingProvider().purchase('diamonds_80')).toThrow(/NotImplemented/);
+    expect(await new GooglePlayBillingProvider(() => null, async () => { throw new Error('no plugin'); }).purchase('diamonds_80')).toMatchObject({ ok: false });
     expect(() => applyPurchase(makeSave(), 'nope', 1)).toThrow(StoreError);
   });
 });

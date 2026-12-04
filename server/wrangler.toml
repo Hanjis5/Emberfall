@@ -38,5 +38,8 @@ ARENA_REWARDS = "1"                # Arena rewards approved by the owner (amount
 LB_REWARDS = "1"                  # daily boss rank rewards (approved once the economy ledger closed the save trust gap)
 ALLOWED_ORIGINS = "https://localhost,capacitor://localhost,http://localhost:5173"
 CONTENT_PREFIX = "content/"
+BILLING_MODE = "mock"              # "mock" (default): POST /v1/purchases/verify answers 503 not_configured, nothing real is granted. "play" only after the owner approves real billing (needs the PLAY_SERVICE_ACCOUNT_JSON secret)
+PLAY_PACKAGE_NAME = "com.hemiller.emberfall"
+GOOGLE_CLIENT_ID = ""              # Google sign-in: the OAuth Web client id (comma-separated list allowed). Empty: POST /v1/auth/google answers 503 not_configured
 # Secrets are set with `wrangler secret put` at deploy time (never committed):
-#   JWT_SECRET, GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET
+#   PLAY_SERVICE_ACCOUNT_JSON  (only needed when BILLING_MODE = "play")

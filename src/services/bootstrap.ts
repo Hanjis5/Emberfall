@@ -2,7 +2,7 @@
  * Single wiring point. UI/main call `await createGameServices()` once; nothing else constructs services.
  *   local  (CONFIG.onlineEnabled=false): systemClock, LocalSaveService, BundledContentProvider, LocalPlaceholderVerifier, mock billing
  *   online (VITE_ONLINE=1): OffsetClock synced from API responses, local saves + CloudService (cloud mirror), RemoteContentProvider
- *          (cache -> bundled fallback), RemoteReceiptVerifier, GooglePlayBillingProvider.
+ *          (cache -> bundled fallback); billing per chooseBilling (mock by default, Google Play only with VITE_BILLING_MODE=play).
  * The economy is always the LocalEconomyService (optimistic client); online, the Worker re-validates its ledger.
  */
 import { CONFIG } from '../core/config';
@@ -14,7 +14,7 @@ import { setActiveContent } from '../data/registry';
 import { LocalAuthService, type AuthService } from './auth';
 import { BundledContentProvider, RemoteContentProvider, buildBundledPack, checkServerContent, type ServerContentCheck } from './content';
 import { createLocalEconomy, type LocalEconomyService } from './economy';
-import { GooglePlayBillingProvider, LocalMockPurchaseProvider, UnavailablePurchaseProvider, LocalPlaceholderVerifier, RemoteReceiptVerifier, type PurchaseProvider, type ReceiptVerifier } from './purchases';
+import { GooglePlayBillingProvider, LocalMockPurchaseProvider, PlayServerVerifier, UnavailablePurchaseProvider, LocalPlaceholderVerifier, RemoteReceiptVerifier, type PurchaseProvider, type ReceiptVerifier } from './purchases';
 import { ApiClient, KeyValueOfflineQueue } from './remote/api';
 import { createGoogleSignIn, UnavailableGoogleSignIn, type GoogleSignInService } from './googleSignIn';
 import { CloudService } from './remote/cloud';
@@ -67,6 +67,19 @@ export function createSeeder(getSave: () => PlayerSave | null): (kind: string) =
   };
 }
 
+/**
+ * Billing choice. 'mock' (the default): the mock provider in test builds (no charge, local placeholder receipts, refused online), nothing
+ * purchasable in release builds. 'play' (VITE_BILLING_MODE=play) needs a native app, an online build and a cloud session: Google Play
+ * Billing, verified AND granted by the Worker (server BILLING_MODE=play).
+ */
+export function chooseBilling(o: { mode: 'mock' | 'play'; online: boolean; native: boolean; testBuild: boolean; cloud: CloudService | null; api: ApiClient | null; clock: Clock }): { purchaseProvider: PurchaseProvider; verifier: ReceiptVerifier } {
+  if (o.mode === 'play' && o.online && o.native && o.cloud) {
+    const cloud = o.cloud;
+    return { purchaseProvider: new GooglePlayBillingProvider(() => cloud.session?.accountId ?? null), verifier: new PlayServerVerifier(cloud) };
+  }
+  return { purchaseProvider: o.testBuild ? new LocalMockPurchaseProvider() : new UnavailablePurchaseProvider(), verifier: o.api ? new RemoteReceiptVerifier(o.api) : new LocalPlaceholderVerifier(o.clock) };
+}
+
 export async function createGameServices(opts: BootOptions = {}): Promise<GameServices> {
   const online = opts.online ?? CONFIG.onlineEnabled;
   const baseUrl: string = (import.meta as unknown as { env: { BASE_URL?: string } }).env.BASE_URL ?? './';
@@ -84,6 +97,8 @@ export async function createGameServices(opts: BootOptions = {}): Promise<GameSe
   const content = await provider.load().catch(() => buildBundledPack());
   setActiveContent(content);
 
+  const native = !!(globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+  const billing = () => chooseBilling({ mode: CONFIG.billingMode, online, native, testBuild: CONFIG.testBuild, cloud, api, clock });
   const histories = new Map<string, TxnHistory>();
   let getSave = opts.getSave ?? (() => null);
   const seed = createSeeder(() => getSave());
@@ -93,8 +108,7 @@ export async function createGameServices(opts: BootOptions = {}): Promise<GameSe
     googleSignIn: online ? createGoogleSignIn({ online }) : new UnavailableGoogleSignIn(),
     history: (id) => (histories.get(id) ?? histories.set(id, new TxnHistory(store, id)).get(id)!),
     economy: createLocalEconomy({ clock, content }),
-    purchaseProvider: online ? new GooglePlayBillingProvider() : CONFIG.testBuild ? new LocalMockPurchaseProvider() : new UnavailablePurchaseProvider(),
-    verifier: api ? new RemoteReceiptVerifier(api) : new LocalPlaceholderVerifier(clock),
+    ...billing(),
     mail: api ? new RemoteMailProvider(api, () => !!cloud?.session) : new LocalFileMailProvider(`${baseUrl}mail/mail.json`, opts.fetch),
     promos: api ? new RemotePromoProvider(api) : new LocalHashedPromoProvider({ store, url: `${baseUrl}promo/codes.json`, fetchFn: opts.fetch, adminCodes: typeof __ADMIN_BUILD__ !== 'undefined' && __ADMIN_BUILD__ }),
     newSeed: seed,

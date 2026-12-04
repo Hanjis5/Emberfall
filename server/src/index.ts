@@ -1,6 +1,6 @@
 /**
- * Emberfall API Worker (api.hemiller.com) - SKELETON. Every endpoint returns 501 with its contract.
- * Not deployed. No secrets. Must not import app code at build time of this skeleton; the planned shared-engine reuse
+ * Emberfall API Worker (api.hemiller.com). LOCAL CODE: not deployed. Each route below carries its contract.
+ * Secrets (deploy time only): PLAY_SERVICE_ACCOUNT_JSON. Must not import app code at build time of this skeleton; the planned shared-engine reuse
  * is described under POST /v1/economy/claim.
  *
  * Conventions
@@ -14,6 +14,7 @@ import { getProfile, googleSignIn, login, logout, register, setDisplayName, setT
 import { deleteSave, getSave, listBackups, putSave, restoreBackup } from './save';
 import { claim } from './economy';
 import { getManifest } from './content';
+import { verifyPurchase } from './purchases';
 import { getEvents } from './events';
 import { finishBossRush, getBossRush, startBossRush } from './bossRush';
 import { finishAttack, getBoard, getMe, getOpponents, putDefense, refreshOpponents, startAttack } from './arena';
@@ -24,7 +25,6 @@ export type { Env } from './env';
 type Handler = (req: Request, env: Env, params: Record<string, string>) => Promise<Response>;
 interface Route { method: string; pattern: string; handler: Handler; contract: string }
 
-const notImplemented = (contract: string): Handler => async () => json({ error: 'not_implemented', contract }, 501);
 
 export const routes: Route[] = [
   { method: 'POST', pattern: '/v1/auth/register', contract: 'body {email,password,displayName?,guestSave?} -> 201 {token,expiresAt,accountId,role,displayName,upgraded} | 409 email_taken|display_name_taken|account_exists. guestSave (the guest\'s local save) becomes the first cloud save under the same accountId.',
@@ -58,8 +58,8 @@ export const routes: Route[] = [
   { method: 'POST', pattern: '/v1/bossrush/start', contract: 'body {squad:[heroUid]} -> {seed,event,expiresAt,attemptsLeft,squad} | 409 event_closed|event_closing|no_attempts_left | 403 boss_rush_locked | 400 invalid_squad. Spends one of today\'s attempts (3 per UTC day, never bought); locks the squad from the server\'s own state and a single-use seed (30 min).', handler: (req, env) => startBossRush(req, env) },
   { method: 'POST', pattern: '/v1/bossrush/finish', contract: 'body {seed} -> {event,result:{stagesCleared,turns,turnsToClear,score,stages},improved,best,total} | 400 invalid_seed | 409 seed_used | 410 seed_expired. The server replays the locked run; nothing else in the body is read.', handler: (req, env) => finishBossRush(req, env) },
   { method: 'POST', pattern: '/v1/economy/claim', contract: 'body {txns: EconomyTxn[], squad?} -> 200 {accepted:nonce[], skipped, rejected:{nonce,kind,reason}|null, nonce, save}. Replays each txn from the server\'s own state (nonce, seed from the cloud account id, clock, result and deltas); stage clears and boss settles also replay the battle; purchases, promo codes and admin edits are rejected (unsupported_online).', handler: (req, env) => claim(req, env) },
-  { method: 'POST', pattern: '/v1/purchases/verify', contract: 'body {sku, purchaseToken, accountId} -> 200 VerifiedReceipt {sku,receiptId,provider:"google_play",verifiedBy:"server",at} | 402 rejected. Google Play Developer API check, acknowledge/consume, INSERT purchases (receipt UNIQUE), idempotent per token.',
-    handler: notImplemented('POST /v1/purchases/verify  {sku,purchaseToken,accountId} -> VerifiedReceipt') },
+  { method: 'POST', pattern: '/v1/purchases/verify', contract: 'body {sku, purchaseToken, packageName?} -> 200 VerifiedReceipt {sku,receiptId (Play orderId),provider:"google_play",verifiedBy:"server",at} + {acknowledged,test,nonce,txn,save} | 402 purchase_pending|purchase_cancelled|purchase_not_found | 409 order_replayed|receipt_in_use|already_granted{receipt,save}|already_consumed|already_acknowledged|account_mismatch|grant_refused | 400 unknown_sku|wrong_package | 503 not_configured (BILLING_MODE not "play" or PLAY_SERVICE_ACCOUNT_JSON missing). Google Play Developer API purchases.products.get, orderId unique in purchases, granted as a server-originated purchase txn in the ledger, then consumed/acknowledged.',
+    handler: (req, env) => verifyPurchase(req, env) },
   { method: 'GET', pattern: '/v1/content/manifest', contract: '?appVersion=&contentVersion=&sha256= (all optional, no auth) -> 200 {version,url,sha256,minAppVersion,parts:{heroes|enemies|chapters|quests|bonds:{count,sha256}}[,match,action:ok|download|update_app]} | 426 update_required (appVersion below minAppVersion). Describes the pack the server replays with (the bundled one); url is relative to https://files.hemiller.com/.',
     handler: (req, env) => getManifest(req, env) },
 ];
