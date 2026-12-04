@@ -594,7 +594,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
           const ult = e.skillIndex >= 2 && !e.passive;
           banner(`${icon(u?.element ?? 'ember', 14)} ${esc(u?.name ?? '')}: ${esc(sk?.name ?? '')}`, e.passive ? 'is-pas' : ult ? 'is-ult' : '');
           pushLog(`${u?.name ?? '?'} uses ${sk?.name ?? 'a skill'}${e.passive ? ' (passive)' : ''}.`);
-          sfx(ult ? 'ult' : 'skill');
+          sfx(ult ? 'ult' : 'skill', { element: u?.element, role: u?.role });
           const lead = v && u ? animateSkill(v, u, e.skillIndex, e.targetIds, e.passive) : 0;
           if (ult && !skipping && G.flash) { const fl = h('div', 'efb-flash'); root.appendChild(fl); timers.timeout(() => fl.remove(), 400); }
           await wait(Math.max(e.passive ? 300 : 240, lead + 40)); break;
