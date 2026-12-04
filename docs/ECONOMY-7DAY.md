@@ -94,3 +94,29 @@ Week-1 effect (`npx vite-node tests/econ-lb.ts 5`; the boss opens about day 4, s
 | dedicated | 1,986 | +3.7% (+55) | +8.6% | +15.6% | +2.6% |
 
 A median player gains about 0.2 summons in week 1, so the week-1 summon targets do not move. Only a top-1% finisher gains meaningfully (about +1 summon), and the field is ranked, so only a few players can hold that spot each day. The 7-day economy test still passes with the leaderboard on in the sim (default: median).
+
+## Arena rewards (proposal, OFF until approved)
+
+Unlock: clear stage 3-5. A regular player gets there about day 5 (dedicated about day 3, casual about day 7), once the squad has levels and gear, so Arena opens after the first two chapters and not on day one.
+
+Weekly tier by final rating (rating starts at 1000; Monday 00:00 UTC resets halfway to 1000; only players with at least one attack that week are paid). Paid as mail through the ledger, on top of the existing boss ranking mail:
+
+| Tier | Rating | Gems | Gold | Gear Dust |
+|---|---|---|---|---|
+| Bronze | 0-1099 | 20 | 8,000 | 6 |
+| Silver | 1100-1299 | 35 | 12,000 | 10 |
+| Gold | 1300-1499 | 60 | 18,000 | 16 |
+| Platinum | 1500-1699 | 100 | 26,000 | 24 |
+| Ember | 1700+ | 150 | 36,000 | 36 |
+
+Daily win gold (gold only, no gems): 1,500 per win against a player, 500 per win against a bot, paid the next day. Rating gain from a bot win is half of a normal win; a bot loss costs the full amount; bots never change rating.
+
+Week-one effect (`npx vite-node tests/econ-arena.ts 4 14`; the simulated player attacks 5 times a day, always the weakest bot offered, which is the optimistic case):
+
+| Profile | Unlocks | Arena gems in 14 days | Extra gems, days 1-7 | Extra gems, days 1-14 |
+|---|---|---|---|---|
+| casual | day 7 | 10 | 0.0% | +0.2% |
+| regular | day 5 | 20 | 0.0% | -0.1% (noise) |
+| dedicated | day 3 | 35 | -0.2% (noise) | +2.0% |
+
+A player gets at most one weekly payout inside week one, and only if a Monday falls inside it. The worst case is therefore the tier reward as a share of week-one gems (about 1,850 for a regular player): Bronze 20 = 1.1%, Silver 35 = 1.9%, Gold 60 = 3.2%, Platinum 100 = 5.4%, Ember 150 = 8.1%. The median player finishes Bronze or Silver, so the median effect stays under about 2%, inside the 3% target. Reaching Gold or better in week one takes a squad well above the median, and Ember only a long-lived strong one. Summon counts do not move beyond simulation noise.

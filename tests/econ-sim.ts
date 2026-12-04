@@ -1,6 +1,6 @@
 // Free-player economy simulator: drives the real engine functions (energy, stages, quests, summon, level-up, gear, bonds) with a fixed play pattern.
 import { mulberry32 } from '../src/core/rng';
-import type { GearItem, HeroDef, PlayerSave, Reward } from '../src/core/types';
+import type { GearItem, HeroDef, PlayerSave, Reward, RewardItem } from '../src/core/types';
 import { allHeroes } from '../src/data/heroes';
 import { bonds } from '../src/data/bonds';
 import { quests } from '../src/data/quests';
@@ -14,6 +14,7 @@ import type { SquadMember, StatBonus } from '../src/engine/types';
 import { SUMMON_COST } from '../src/engine/summon';
 import { fight, stages, starterIds } from './engine-balance-sim';
 import { lbMail } from '../src/engine/leaderboard';
+import { ARENA_ATTACKS_PER_DAY, ARENA_START_RATING, applyDelta, arenaDayGold, arenaDayMailId, arenaFight, arenaUnlocked, arenaWeek, arenaWeekMailId, attackerDelta, botId, botRatingOf, botSnapshot, ratingAtWeek, takeSnapshot, tierFor } from '../src/engine/arena';
 import { addMail, claimMail } from '../src/engine/mail';
 
 // A prudent free player keeps a few hundred gems back for an energy refill and spends the rest on single pulls.
@@ -35,10 +36,10 @@ const bondBonus = (defIds: string[]): StatBonus => {
 };
 
 /** `leaderboard`: the player's finishing percentile (0 = best) among a notional field of 1,000 daily boss players; default 0.5; false = leaderboard off. */
-export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: boolean; noWeek2?: boolean; noElite?: boolean; leaderboard?: number | false }
+export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: boolean; noWeek2?: boolean; noElite?: boolean; leaderboard?: number | false; arena?: boolean }
 
 
-export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; ultraByDay: number[]; firstClearPower: Map<string, number>; bossDmg: number[] } {
+export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; ultraByDay: number[]; firstClearPower: Map<string, number>; bossDmg: number[]; arena: { log: { day: number; rating: number; winRate: number }[]; wins: number; played: number; rating: number } } {
   const hardStages = stages.map(s => variantStage(s, 'hard')), nmStages = stages.map(s => variantStage(s, 'nightmare')), dungeons = allDungeonStages();
   const eliteStages = opts.noElite ? [] : chapters.map(c => eliteStageFor(c.id, chapters, enemies)).filter((x): x is NonNullable<typeof x> => !!x);
   const rng = mulberry32(seed);
@@ -62,6 +63,10 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
   const power = () => squadOf().reduce((t, m) => t + statsPower(computeStats(m.def, m.inst, m.gear ?? [], m.bonds)), 0);
   const heroRarity = (id: string) => byId.get(id)?.rarity;
   const lossCount = new Map<string, number>();
+  // Arena (opt-in): after 3-5, 5 attacks a day on the weakest bot offered; weekly tier + daily win gold arrive as mail the next day / week.
+  let arenaRating = ARENA_START_RATING, arenaWeekNo = -1, arenaDayDone = -1, arenaWins = 0, arenaPlayed = 0, arenaDayWins = { player: 0, bot: 0 }, arenaOwedDay: number | null = null, arenaOwedWeek: { week: number; rating: number } | null = null, arenaUsedWeek = false;
+  const arenaRng = mulberry32(seed * 7919 + 13);               // its own stream, so switching the Arena on does not reshuffle the rest of the run
+  const arenaLog: { day: number; rating: number; winRate: number }[] = [];
   let lbOwed: number | null = null;
   const lbField = 1000, lbPct = opts.leaderboard === undefined ? 0.5 : opts.leaderboard;
   let summons = 0, battles = 0, wins = 0, hardB = 0, dgB = 0, eliteB = 0, bossTierToday = 0, farmTurn = 0;
@@ -157,6 +162,30 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
           const r = settleBossTrial(s, dmg, rng, { now, heroRarity }); set(r.save, 'daily boss'); bossTierToday = r.tier; bossDmg.push(dmg); lbOwed = Math.floor(now / DAY_MS);
         }
       }
+      if (opts.arena) {
+        const week = arenaWeek(now), dayNo = Math.floor(now / DAY_MS);
+        // yesterday's gold and last week's tier: claimed through the engine mail path (EconomyService.claimMail wraps it)
+        const pay = (id: string, items: { kind: 'gold'; amount: number }[] | RewardItem[]) => { const msg = { id, title: 'Arena', body: '', sentAt: now, reward: { items }, source: 'server' as const }; const c = claimMail(addMail(s, msg), id, arenaRng, now, { heroRarity }); if (c.ok) set(c.save, 'arena'); };
+        if (arenaOwedDay !== null && (arenaDayWins.player || arenaDayWins.bot) && arenaOwedDay < dayNo) { pay(arenaDayMailId(arenaOwedDay, s.accountId), [{ kind: 'gold', amount: arenaDayGold(arenaDayWins.player, arenaDayWins.bot) }]); arenaDayWins = { player: 0, bot: 0 }; arenaOwedDay = null; }
+        if (arenaWeekNo >= 0 && week > arenaWeekNo) {
+          if (arenaUsedWeek) arenaOwedWeek = { week: arenaWeekNo, rating: arenaRating };
+          arenaRating = ratingAtWeek(arenaRating, arenaWeekNo, week); arenaWeekNo = week; arenaUsedWeek = false;
+        }
+        if (arenaOwedWeek) { pay(arenaWeekMailId(arenaOwedWeek.week, s.accountId), tierFor(arenaOwedWeek.rating).reward); arenaOwedWeek = null; }
+        if (arenaWeekNo < 0) arenaWeekNo = week;
+        if (arenaUnlocked(s) && arenaDayDone < dayNo) {
+          arenaDayDone = dayNo; arenaOwedDay = dayNo;
+          const mine = takeSnapshot(s, s.squad.slice(0, 4)); let w = 0;
+          for (let i = 0; i < ARENA_ATTACKS_PER_DAY; i++) {
+            const opp = botId(Math.max(0, arenaRating - 75));                                    // the weakest bot offered
+            const out = arenaFight(mine, botSnapshot(opp, allHeroes), Math.floor(arenaRng() * 4e9), { heroes: allHeroes, enemies, bonds });
+            arenaRating = applyDelta(arenaRating, attackerDelta(arenaRating, botRatingOf(opp), out.victory, true));
+            if (out.victory) { w++; arenaWins++; arenaDayWins.bot++; }
+            arenaPlayed++; arenaUsedWeek = true;
+          }
+          arenaLog.push({ day: dayNo - Math.floor(t0 / DAY_MS) + 1, rating: arenaRating, winRate: w / ARENA_ATTACKS_PER_DAY });
+        }
+      }
       let losses = 0, guard = 0;
       while (guard++ < 200) {
         const cleared = s.progress.clearedStages;
@@ -208,5 +237,5 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
       stagesCleared: Object.keys(s.progress.clearedStages).filter(k => !k.includes(':') && !k.startsWith('elite_')).length, chapter: s.progress.chapterUnlocked, accountLevel: accountLevel(s).level, squadPower: power(), battles: battles - before.b, wins: wins - before.w,
       heroes: s.heroes.length, gearPieces: s.gear.length, hardBattles: hardB, dungeonBattles: dgB, gearLevels: s.gear.reduce((a, g) => a + g.level - 1, 0), dust: getCounter(s, ITEM.dust), bossTier: bossTierToday, eliteBattles: eliteB });
   }
-  return { rows, save: s, ultraByDay, ch1Day, firstDayWith: id => firstClearDay.get(id) ?? null, bySource, bySummon, firstClearPower, bossDmg };
+  return { rows, save: s, ultraByDay, ch1Day, firstDayWith: id => firstClearDay.get(id) ?? null, bySource, bySummon, firstClearPower, bossDmg, arena: { log: arenaLog, wins: arenaWins, played: arenaPlayed, rating: arenaRating } };
 }

@@ -1,10 +1,10 @@
 // Arena (async PvP) rules shared by the app and the Worker (pure). The server decides every result by replaying the fight from
 // locked snapshots; the app only animates the same replay.
-import type { GearItem, HeroDef, HeroInstance, PlayerSave, Reward, RewardItem } from '../core/types';
+import type { GearItem, GearSlot, HeroDef, HeroInstance, PlayerSave, Rarity, Reward, RewardItem } from '../core/types';
 import { hashSeed, mulberry32 } from '../core/rng';
 import { createBattle, getResult, stepTurn } from './battle';
 import { membersFor, type ReplayContent } from './replay';
-import { DAY_MS } from './rewards';
+import { DAY_MS, GEAR_LEVEL_CAP, rollGear } from './rewards';
 import { pickStarterSquad } from './genesis';
 import { computeStats, statsPower } from './stats';
 import type { Battle, EnemySpec, SquadMember } from './types';
@@ -86,14 +86,26 @@ export const botId = (rating: number): string => `${BOT_PREFIX}${Math.max(0, Mat
 export const isBotId = (id: string): boolean => id.startsWith(BOT_PREFIX);
 export const botRatingOf = (id: string): number => Number(id.slice(BOT_PREFIX.length)) || 0;
 export const botName = (id: string): string => BOT_NAMES[hashSeed('arena-bot-name', id) % BOT_NAMES.length]!;
-/** A bot defense built from the shared engine: a starter-style squad whose level and stars grow with the rating. No gear. */
+/** How strong a bot of a given rating is. Tuned in the economy sim so a bot at 1000 is about as strong as a player who has just unlocked Arena. */
+export const BOT_CURVE = { level: (r: number): number => Math.max(5, Math.min(60, Math.round(14 + (r - 800) / 15))), stars: (r: number): number => (r < 900 ? 1 : r < 1250 ? 2 : r < 1600 ? 3 : r < 1900 ? 4 : r < 2150 ? 5 : 6),
+  gear: (r: number): { rarity: Rarity; level: number } | null => (r < 900 ? null : { rarity: r < 1250 ? 'common' : r < 1650 ? 'uncommon' : r < 1950 ? 'rare' : 'ultra_rare', level: Math.max(1, Math.min(10, Math.round((r - 800) / 100))) }) };
+const BOT_SLOTS: GearSlot[] = ['weapon', 'helm', 'chest', 'boots'];
+/** A bot defense built from the shared engine: a starter-style squad whose level, stars and gear grow with the rating. */
 export function botSnapshot(id: string, heroes: HeroDef[]): ArenaSnapshot {
   const rating = botRatingOf(id);
   const ids = pickStarterSquad(heroes, mulberry32(hashSeed('arena-bot', id)));
-  const level = Math.max(3, Math.min(60, Math.round(8 + (rating - 800) / 11)));
-  const stars = rating < 1000 ? 1 : rating < 1250 ? 2 : rating < 1500 ? 3 : rating < 1750 ? 4 : 5;
-  const list: HeroInstance[] = ids.map((defId, i) => ({ uid: `bot_h${i + 1}`, defId, level, stars, xp: 0, ascension: level > 50 ? 1 : 0, equipment: {}, acquiredAt: 0 }));
-  return { squad: list.map((h) => h.uid), heroes: list, gear: [] };
+  const level = BOT_CURVE.level(rating), stars = BOT_CURVE.stars(rating), g = BOT_CURVE.gear(rating);
+  const rng = mulberry32(hashSeed('arena-bot-gear', id));
+  const gear: GearItem[] = [];
+  const list: HeroInstance[] = ids.map((defId, i) => {
+    const equipment: HeroInstance['equipment'] = {};
+    if (g) for (const slot of BOT_SLOTS) {
+      const piece = rollGear(slot, g.rarity, rng, `bot_g${i}_${slot}`, ['ember_forged', 'tidal_veil', 'wild_thorn', 'hollow_mask'][i % 4]);
+      gear.push({ ...piece, level: Math.min(g.level, GEAR_LEVEL_CAP[g.rarity]) }); equipment[slot] = piece.uid;
+    }
+    return { uid: `bot_h${i + 1}`, defId, level, stars, xp: 0, ascension: level > 50 ? 1 : 0, equipment, acquiredAt: 0 };
+  });
+  return { squad: list.map((h) => h.uid), heroes: list, gear };
 }
 
 // ---------------------------------------------------------------- the fight
