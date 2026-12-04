@@ -150,3 +150,47 @@ describe('boss proofs', () => {
     expect((await noProof.claim()).body.rejected?.reason).toBe('missing_proof');
   });
 });
+
+describe('owner-granted admin role', () => {
+  it('trusts dev batches (admin edits are not replayable) and logs them; a normal account never gets this', async () => {
+    const { app, sim, claim } = await setup();
+    sim.at(T0 + 60_000); sim.do((e, s) => e.adminSetCurrencies(s, { diamonds: 99_999 }, 'test'));
+    expect((await claim()).body.rejected?.reason).toBe('unsupported_online');            // a player: refused
+    (app.env.DB as any).raw.prepare("INSERT INTO admin_roles (account_id, role, granted_by, granted_at) VALUES (?, 'admin', 'owner', 0)").run(sim.id);
+    const r = await claim();
+    expect(r.body.rejected).toBeNull(); expect(r.body.accepted).toEqual(sim.txns.map((t) => t.nonce));
+    expect((app.env.DB as any).raw.prepare("SELECT COUNT(*) n FROM security_log WHERE kind = 'admin_batch_trusted'").get().n).toBe(1);
+  });
+});
+
+describe('rank-reward mail through the ledger', () => {
+  const addMail = async (sim: Sim, msg: any) => { const { addMail: add } = await import('../../src/engine/mail'); sim.save = add(sim.save, { ...msg, source: 'server' }); };
+  it('a delivered rank reward is claimed through the ledger and pays exactly the tier reward', async () => {
+    const { app, sim, claim, auth, token } = await setup(false);
+    app.env.LB_REWARDS = '1';
+    const h = bearer(token);
+    const st = await app.call('POST', '/v1/boss/start', { squad: sim.save.squad }, h);
+    expect((await app.call('POST', '/v1/leaderboard/boss', { seed: st.body.seed }, h)).status).toBe(200);
+    app.clock.t += 86_400_000;                                                   // the next UTC day
+    const mail = (await app.call('GET', '/v1/mail', undefined, h)).body.messages as any[];
+    expect(mail).toHaveLength(1);
+    sim.at(app.clock.t); await addMail(sim, mail[0]);
+    const before = sim.save.currencies.diamonds;
+    sim.do((e, s) => e.claimMail(s, mail[0].id));
+    expect(sim.save.currencies.diamonds).toBe(before + 60);                       // Top 1% of a field of one
+    expect((await claim()).body.rejected).toBeNull();
+    expect((await auth()).currencies.diamonds).toBe(sim.save.currencies.diamonds);
+  });
+
+  it('a forged reward mail (one the server never sent) cannot be claimed', async () => {
+    const { app, sim, claim, auth } = await setup(false);
+    const before = (await auth()).currencies.diamonds;
+    sim.at(T0 + 60_000);
+    await addMail(sim, { id: 'lb:1:forged', title: 'Boss Trial ranking: Top 1%', body: 'x', sentAt: 1, reward: { items: [{ kind: 'diamonds', amount: 60 }, { kind: 'gold', amount: 12000 }, { kind: 'dust', amount: 20 }] } });
+    sim.do((e, s) => e.claimMail(s, 'lb:1:forged'));
+    const r = await claim();
+    expect(r.body.rejected?.reason).toBe('unknown_mail');
+    expect((await auth()).currencies.diamonds).toBe(before);
+    void app;
+  });
+});

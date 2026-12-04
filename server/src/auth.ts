@@ -1,3 +1,4 @@
+import type { PlayerSave } from '../../src/core/types';
 import { displayNameProblem } from '../../src/core/displayName';
 import { hashPassword, newAccountId, newToken, pbkdf2, sha256Hex, timingSafeEqual, PBKDF2_ITERATIONS } from './crypto';
 import type { Env } from './env';
@@ -83,13 +84,14 @@ export async function register(req: Request, env: Env): Promise<Response> {
     ]);
   } catch { return err('email_taken', 409); }
   await recordFailure(env, ip);
+  let registeredView: PlayerSave | null = null;
   if (guestSave?.ok) {
     const base = await importBaseline(env, accountId, guestSave.save, 'register');
-    const view = composeSave(base, guestSave.save, false);
-    await insertFirstSave(env, accountId, view, JSON.stringify(view));
+    registeredView = composeSave(base, guestSave.save, false);
+    await insertFirstSave(env, accountId, registeredView, JSON.stringify(registeredView));
   }
   const s = await createSession(env, accountId);
-  return json({ token: s.token, expiresAt: s.expiresAt, accountId, role: 'player', displayName, upgraded: !!guestSave?.ok }, 201);
+  return json({ token: s.token, expiresAt: s.expiresAt, accountId, role: 'player', displayName, upgraded: !!guestSave?.ok, ...(registeredView ? { save: registeredView } : {}) }, 201);
 }
 
 export async function login(req: Request, env: Env): Promise<Response> {

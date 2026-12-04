@@ -79,12 +79,13 @@ export class CloudService {
    * from now on its economy seeds derive from the cloud account id, which is the one the server checks.
    */
   async register(email: string, password: string, displayName: string | undefined, local: PlayerSave): Promise<PlayerSave> {
-    const r = await this.api.post<{ token: string; accountId: string; expiresAt: number; displayName: string | null }>('/v1/auth/register', { email, password, ...(displayName ? { displayName } : {}), guestSave: local }, { idempotent: false });
+    const r = await this.api.post<{ token: string; accountId: string; expiresAt: number; displayName: string | null; save?: PlayerSave }>('/v1/auth/register', { email, password, ...(displayName ? { displayName } : {}), guestSave: local }, { idempotent: false });
     await this.adopt(r, email.trim().toLowerCase());
     await this.store.set(revKey(r.accountId), '1');
     await this.setOutbox([]);
     this.lastSavedAt = this.now(); this.set('saved');
-    return { ...local, economyId: r.accountId };
+    // The server clamps the baseline to what the game can produce; keep playing from its version so both sides start identical.
+    return r.save ? this.fromCloud(r.save, local.accountId) : { ...local, economyId: r.accountId };
   }
 
   /** Logs in and takes the cloud save. A device save cannot prove how it got its gems and heroes, so it never replaces the cloud copy. */

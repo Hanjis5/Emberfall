@@ -34,6 +34,15 @@ describe('CloudService against the real Worker', () => {
     expect(pulled!.save.accountId).toBe(sim.id);
   });
 
+  it('register returns the server\'s clamped baseline, so client and server start identical (an over-levelled hero is brought back to the cap)', async () => {
+    const app = makeApp(T0); const a = device(app);
+    const sim = new Sim(newId(), T0, (s) => ({ ...s, currencies: { gold: 1e9, diamonds: 1e7 }, heroes: s.heroes.map((h, i) => (i === 0 ? { ...h, level: 60, stars: 9 } : h)) }));
+    const kept = await a.cloud.register('a@example.com', PASSWORD, undefined, sim.save);
+    expect(kept.heroes[0]!.level).toBe(50); expect(kept.heroes[0]!.stars).toBe(6);
+    expect(kept.currencies.diamonds).toBeLessThanOrEqual(20_000);
+    expect(diffProtected(kept, (await a.cloud.pull())!.save)).toEqual([]);
+  });
+
   it('push sends the transactions, the server replays them, and the client and server agree', async () => {
     const app = makeApp(T0); const a = device(app); const sim = new Sim(newId(), T0);
     await a.cloud.register('a@example.com', PASSWORD, undefined, sim.save);

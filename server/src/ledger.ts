@@ -70,9 +70,14 @@ const isTxn = (t: unknown): t is EconomyTxn => {
  * cloud account id, timestamp not in the past or far future) and must replay to the same deltas and result. Stage clears and boss settles
  * are also verified by replaying the battle from the server's heroes. The first rejected transaction stops the batch; earlier ones stay applied.
  */
-export async function applyTxns(env: Env, accountId: string, txns: unknown[], client: { squad?: unknown }): Promise<ClaimResult> {
+export async function applyTxns(env: Env, accountId: string, txns: unknown[], client: { squad?: unknown }, trusted = false): Promise<ClaimResult> {
   const auth = await loadAuth(env, accountId);
   if (!auth) throw new Error('no_baseline');
+  if (trusted) {                                       // owner-granted admin role: dev edits are accepted when the full save is uploaded (see adminRebaseline); nothing is replayed
+    const nonces = txns.filter(isTxn).map((t) => t.nonce);
+    await logSecurity(env, accountId, 'admin_batch_trusted', { count: nonces.length });
+    return { accepted: nonces, skipped: 0, rejected: null, state: { ...auth.save, rngNonce: Math.max(auth.save.rngNonce, ...nonces.map((x) => x + 1)) } };
+  }
   let state = auth.save, lastAt = auth.lastAt;
   const nowMs = now(env), accepted: number[] = [];
   let skipped = 0, rejected: ClaimResult['rejected'] = null;

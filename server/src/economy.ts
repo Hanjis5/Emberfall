@@ -24,7 +24,7 @@ export async function claim(req: Request, env: Env): Promise<Response> {
   const body = await readJson(req, 3_000_000);
   if (!body || !Array.isArray(body.txns) || body.txns.length > MAX_TXNS_PER_CLAIM) return err('invalid_body', 400, { max: MAX_TXNS_PER_CLAIM });
   if (!(await ensureAuth(env, u.accountId))) return err('no_baseline', 409);
-  const r = await applyTxns(env, u.accountId, body.txns, { squad: body.squad });
+  const r = await applyTxns(env, u.accountId, body.txns, { squad: body.squad }, u.role === 'admin');
   const stored = await env.DB.prepare('SELECT json FROM saves WHERE account_id = ?').bind(u.accountId).first<{ json: string }>();
   return json({ accepted: r.accepted, skipped: r.skipped, rejected: r.rejected, nonce: r.state.rngNonce, save: composeSave(r.state, stored ? JSON.parse(stored.json) as PlayerSave : null, u.role === 'admin') });
 }
