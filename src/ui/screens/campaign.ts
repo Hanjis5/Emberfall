@@ -4,6 +4,8 @@ import { thumbUrl } from '../../art/sprites';
 const thumbImg = (side: 'player' | 'enemy', id: string): string => `<img src="${thumbUrl(side, id)}" alt="" draggable="false" decoding="async">`;
 import { icon } from '../../art/icons';
 import { accountLevel, energyCap, regenEnergy, stageXp } from '../../engine/rewards';
+import { DIFFICULTY_LABEL, parseStageId, variantStage, type Difficulty } from '../../engine/modes';
+import { inTutorial } from '../../engine/ftue';
 import { openEnergyRefill } from './shared/energyRefill';
 import { chapterIntros, chapterOutros } from '../../data/story/dialogue';
 import type { AppContext, Screen, ScreenFactory } from '../context';
@@ -90,6 +92,7 @@ const CSS = `
 .efc-bonds { display: flex; flex-wrap: wrap; gap: 4px; }
 .efc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .efc-actions .ef-btn--primary { grid-column: 1 / -1; }
+.efc-diff { flex: none; } .efc-diffnote { line-height: 1.3; }
 .efc-note { font-size: 12px; color: var(--ef-text-dim); text-align: center; }
 .efc-squad { display: flex; gap: 6px; align-items: center; }
 .efc-sq { position: relative; width: 38px; height: 44px; border-radius: 8px; overflow: hidden; border: 1.5px solid var(--ef-line); background: #0b0710; }
@@ -117,6 +120,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
   bindContent(content);
   const root = h('div', 'ef-screen ef-screen--bleed efc');
   let view: { kind: 'map' } | { kind: 'chapter'; ch: number } = { kind: 'map' };
+  let diff: Difficulty = (['hard', 'nightmare'] as const).find((d) => d === ctx.params.diff) ?? 'normal';
   let sheet: { close(): void } | null = null;
   let dlg: ReturnType<typeof showDialogue> | null = null;
 
@@ -171,8 +175,8 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
       await dlg.done; dlg = null;
     }
     if (openStageId) {
-      const st = openStageId.startsWith('elite_') ? eliteStage(chId, content) : c.stages.find((x) => x.id === openStageId);
-      if (st) openStageSheet(st, c);
+      const st = openStageId.startsWith('elite_') ? eliteStage(chId, content) : c.stages.find((x) => x.id === parseStageId(openStageId).baseId);
+      if (st) openStageSheet(diff === 'normal' || openStageId.startsWith('elite_') ? st : variantStage(st, diff), c);
     }
   }
 
@@ -206,13 +210,28 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
     }
     side.appendChild(hero);
 
+    if (inTutorial(s)) diff = 'normal';
+    else {
+      const seg = h('div', 'ef-tabs efc-diff');
+      for (const d of ['normal', 'hard', 'nightmare'] as const) {
+        const b = h('button', `ef-tabs__item${diff === d ? ' is-active' : ''}`, DIFFICULTY_LABEL[d]);
+        b.type = 'button'; b.dataset.diff = d;
+        b.addEventListener('click', () => { diff = d; renderChapter(c); });
+        seg.appendChild(b);
+      }
+      side.appendChild(seg);
+      if (diff !== 'normal') side.appendChild(h('div', 'ef-caption efc-diffnote', diff === 'hard' ? 'Tougher foes, better drops: gear, shards and gear dust. Clear a normal stage to unlock its Hard version.' : 'The hardest foes and the best drops. Clear a stage on Hard to unlock its Nightmare version.'));
+    }
+
     const list = h('ul', 'ef-list efc-list');
-    for (const st of [...c.stages].sort((a, b) => a.index - b.index)) list.appendChild(stageRow(st, c, power));
+    for (const st of [...c.stages].sort((a, b) => a.index - b.index)) list.appendChild(stageRow(diff === 'normal' ? st : variantStage(st, diff), c, power));
     main.appendChild(list);
 
-    main.appendChild(h('div', 'efc-sec', `<h3 class="ef-h3">Elite Challenge</h3><span class="ef-badge ef-badge--warn">Optional</span>`));
-    const el = eliteStage(c.id, content);
-    if (el) { const l2 = h('ul', 'ef-list efc-list'); l2.appendChild(stageRow(el, c, power)); main.appendChild(l2); }
+    if (diff === 'normal') {
+      main.appendChild(h('div', 'efc-sec', `<h3 class="ef-h3">Elite Challenge</h3><span class="ef-badge ef-badge--warn">Optional</span>`));
+      const el = eliteStage(c.id, content);
+      if (el) { const l2 = h('ul', 'ef-list efc-list'); l2.appendChild(stageRow(el, c, power)); main.appendChild(l2); }
+    }
   }
 
   function stageRow(st: Stage, c: Chapter, power: number): HTMLElement {
@@ -233,7 +252,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
       <div class="ef-row__body"><div class="ef-row__title">${boss ? '<span class="ef-badge ef-badge--count" style="margin-right:6px">BOSS</span>' : ''}${esc(st.name)}</div><div class="ef-row__sub">${sub}</div></div>
       <div class="ef-row__end">${open ? starsHTML(stars) : ''}</div>`;
     li.addEventListener('click', () => {
-      if (!open) { ctx.toast(elite ? 'Defeat the chapter boss to unlock this elite.' : 'Clear the previous stage first.', 'bad'); return; }
+      if (!open) { ctx.toast(elite ? 'Defeat the chapter boss to unlock this elite.' : diff !== 'normal' ? `Clear this stage on ${diff === 'hard' ? 'Normal' : 'Hard'} first.` : 'Clear the previous stage first.', 'bad'); return; }
       openStageSheet(st, c);
     });
     return li;
@@ -282,7 +301,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
     right.appendChild(acts);
     if (stars < 3) right.appendChild(h('div', 'efc-note', 'Earn 3 stars (no hero falls) to unlock instant sweeping.'));
     else if (!canPay(1)) right.appendChild(h('div', 'efc-note', 'Not enough energy. Tap Sweep to refill.'));
-    sheet = ctx.modal(body, { title: elite ? st.name : `${c.id}-${st.index} ${st.name}`, dismissable: true });
+    sheet = ctx.modal(body, { title: elite || st.id.includes(':') ? st.name : `${c.id}-${st.index} ${st.name}`, dismissable: true });
   }
 
   async function startFight(st: Stage, c: Chapter): Promise<void> {
@@ -305,7 +324,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
       } catch { ok = false; }
     }
     if (!ok) { ctx.toast('Not enough energy.', 'bad'); renderChapter(c); return; }
-    ctx.navigate('battle', { stageId: st.id, paid: '1', chapter: String(c.id) });
+    ctx.navigate('battle', { stageId: st.id, paid: '1', chapter: String(c.id), diff });
   }
 
   function doSweep(st: Stage, c: Chapter, n: number): void {

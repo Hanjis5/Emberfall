@@ -1,5 +1,6 @@
 // The Hearth: living campfire home screen.
-import { isUnlocked } from '../../engine/ftue';
+import { inTutorial, isUnlocked } from '../../engine/ftue';
+import { bossAttemptsLeft, trialsUnlocked } from '../../engine/modes';
 import type { Screen, ScreenFactory } from '../context';
 import type { ShellContext } from '../app';
 import { mountSprite, spriteUrl, SPRITE_SCALE } from '../../art/sprites';
@@ -88,6 +89,16 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
   if (!isUnlocked(save, 'quests')) dq.classList.add('is-locked');
   row.append(dq);
 
+  let trialsBtn: HTMLButtonElement | null = null;
+  if (!inTutorial(save)) {
+    const open = trialsUnlocked(save);
+    const ready = open && bossAttemptsLeft(save) >= 3;
+    const tr = button(`${icon('weapon', 18)} Trials${ready ? ' <span class="ef-badge ef-badge--count">!</span>' : ''}`, 'ef-btn--secondary ef-btn--block', () => (open ? ctx.navigate('trials') : ctx.toast('Trials open after you defeat the boss of Chapter 2.')));
+    tr.dataset.coach = 'trials';
+    if (!open) tr.classList.add('is-locked');
+    trialsBtn = tr;
+  }
+
   const chest = shopCatalog.find((i) => i.kind === 'daily_chest');
   let chestBtn: HTMLButtonElement | null = null;
   const paintChest = () => {
@@ -112,6 +123,7 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
     paintChest();
   }
   actions.append(row);
+  if (trialsBtn) actions.append(trialsBtn);
 
   // login streak progress
   const days = getCounter(save, 'login_days');

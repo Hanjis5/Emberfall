@@ -11,6 +11,7 @@ import { squadScreen } from './squad';
 import { inboxScreen } from './inbox';
 import { settingsScreen } from './settings';
 import { adminScreen } from './admin';
+import { trialsScreen } from './trials';
 export const screenRegistry: Record<Route, ScreenFactory> = {
   hearth: hearthScreen,
   heroes: heroesScreen,
@@ -23,4 +24,5 @@ export const screenRegistry: Record<Route, ScreenFactory> = {
   squad: squadScreen,
   inbox: inboxScreen,
   settings: settingsScreen,
+  trials: trialsScreen,
 };

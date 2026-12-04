@@ -4,10 +4,11 @@ import type { Screen, ScreenFactory } from '../context';
 import type { ShellContext } from '../app';
 import { heroCardHTML, RARITY_LABEL, starRowHTML } from '../../art/frames';
 import { icon, ELEMENT_COLORS, FACTION_COLORS, RARITY_COLORS } from '../../art/icons';
-import { computeStats, gearMainValue, levelCap, MAX_STARS, statsPower, xpToNext } from '../../engine/stats';
+import { computeStats, gearMainValue, levelCap, MAX_STARS, SET_BONUS, statsPower, xpToNext } from '../../engine/stats';
 import {
-  ASCEND_COST_GOLD, ITEM, STAR_COSTS, equip, getCounter, GEAR_SLOTS, heroGear, levelUpCost, unequip,
+  ASCEND_COST_GOLD, ITEM, STAR_COSTS, enhanceCost, equip, GEAR_LEVEL_CAP, getCounter, GEAR_SLOTS, heroGear, levelUpCost, unequip,
 } from '../../engine/rewards';
+import { sfx } from '../audio';
 import type { StatBonus } from '../../engine/types';
 import {
   REASON_TEXT, STAT_LABEL, activeBonds, bondBonus, button, esc, filterSortHeroes, fmtGearVal, fmtNum, fmtStat, h, heroRows,
@@ -212,7 +213,12 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
       const g = save.gear.find((x) => x.uid === inst.equipment[slot]);
       return `<button class="ef-gearslot${g ? ' has' : ''}" data-slot="${slot}" style="${g ? `--rc:${RARITY_COLORS[g.rarity]}` : ''}">` +
         `<span class="ef-gearslot__ic">${icon(slot, 26)}</span><span class="ef-gearslot__t">${g ? `${fmtGearVal(g.main.stat, gearMainValue(g))} ${STAT_LABEL[g.main.stat]}` : titleCase(slot)}</span>${g ? `<span class="ef-caption">+${g.level}</span>` : ''}</button>`;
-    }).join('')}</div></div>`);
+    }).join('')}</div>${(() => {
+      const counts: Record<string, number> = {};
+      for (const g of gear) counts[g.set] = (counts[g.set] ?? 0) + 1;
+      const lines = Object.entries(counts).filter(([s, n]) => SET_BONUS[s] && n >= 2).map(([s, n]) => { const b = SET_BONUS[s]!; return `<span class="ef-badge ef-badge--ok">${titleCase(s)} ${n}pc: +${Math.round((b.two + (n >= 4 ? b.four : 0)) * 100)}% ${b.label}</span>`; });
+      return lines.length ? `<div class="ef-flex ef-gap-2" style="flex-wrap:wrap;margin-top:6px">${lines.join('')}</div>` : '<div class="ef-caption" style="margin-top:6px">Wear 2 pieces of one set for a bonus, 4 for a bigger one.</div>';
+    })()}</div>`);
 
     // bonds
     const myBonds = bonds.filter((b) => b.heroIds.includes(def.id));
@@ -278,7 +284,7 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
       const items = save.gear.filter((g) => g.slot === slot).sort((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity) || b.level - a.level);
       const cur = inst.equipment[slot];
       box.innerHTML = '';
-      if (!items.length) box.append(h('div', 'ef-small ef-dim', `No ${slot} gear yet. Bosses and first clears drop gear.`));
+      if (!items.length) box.append(h('div', 'ef-small ef-dim', `No ${slot} gear yet. Bosses, Hard stages and gear dungeons drop gear.`));
       for (const g of items) {
         const owner = save.heroes.find((x) => x.equipment[slot] === g.uid && x.uid !== uid);
         const ownerName = owner ? getHero(owner.defId)?.name : '';
@@ -289,8 +295,21 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
           ctx.update(() => r.save); afterChange();
           if (cur === g.uid) paint(); else handle?.close();
         });
-        row.append(b); box.append(row);
+        const cap = GEAR_LEVEL_CAP[g.rarity], cost = enhanceCost(g), maxed = g.level >= cap;
+        const enh = button(maxed ? 'Max' : `Enhance ${fmtNum(cost.gold)}g ${cost.dust}d`, 'ef-btn--secondary ef-btn--sm', () => {
+          try { const t = ctx.economy.enhanceGear(ctx.getSave(), g.uid); ctx.update(() => t.save); afterChange(); sfx('claim'); ctx.toast(`${titleCase(g.slot)} enhanced to +${g.level + 1}`, 'good'); paint(); }
+          catch (e) { const code = (e as { code?: string }).code ?? ''; ctx.toast(code === 'not_enough_dust' ? 'Not enough Gear Dust. Gear dungeons and Hard stages drop it.' : code === 'not_enough_gold' ? 'Not enough gold.' : REASON_TEXT[code] ?? 'Cannot enhance.', 'bad'); }
+        });
+        if (maxed) enh.setAttribute('disabled', '');
+        const wornBy = save.heroes.some((x) => Object.values(x.equipment).includes(g.uid));
+        const salv = button('Salvage', 'ef-btn--ghost ef-btn--sm', () => {
+          try { const t = ctx.economy.salvageGear(ctx.getSave(), g.uid); ctx.update(() => t.save); afterChange(); ctx.toast(`Salvaged for ${(t.txn.result as { dust: number }).dust} Gear Dust`, 'good'); paint(); }
+          catch { ctx.toast('Take it off first.', 'bad'); }
+        });
+        if (wornBy) salv.setAttribute('disabled', '');
+        row.append(b, enh, salv); box.append(row);
       }
+      box.append(h('div', 'ef-caption', `Gear Dust: ${fmtNum(getCounter(save, ITEM.dust))}. Wear 2 pieces of a set for a bonus, 4 for a bigger one.`));
     };
     paint();
     handle = ctx.modal(box, { title: `${titleCase(slot)} gear` });
