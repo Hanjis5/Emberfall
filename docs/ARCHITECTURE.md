@@ -108,3 +108,20 @@ Everything below changes gold, gems, energy or items only through `EconomyServic
 - **Audio** (`src/ui/audio.ts`): fully procedural WebAudio (oscillators, filtered noise, a 16-step lookahead sequencer). Themes: camp, map, battle, boss. 13 SFX. No audio files, so no licensing issues; see `docs/AUDIO_CREDITS.md`. It starts on the first tap and pauses when the page is hidden. Music and SFX volumes are separate settings (`UiSettings.music` / `sfx`).
 - **Economy sim** (`tests/econ-sim.ts`, `tests/econ-7day.test.ts`): drives the real engine functions with real headless battles over 7 simulated days, for 3 player profiles x 12 seeds, and asserts that Chapter 1 is cleared free by day 3. Results are in `docs/ECONOMY-7DAY.md`.
 - **Style ids**: `injectStyles(id, css)` dedupes by id, so screens must not share an id or class prefix (quests = `efqu`, squad editor = `efq`).
+
+## Week 2+ modes, gear and the difficulty curve
+
+- Curve (`src/data/story/curve.ts`): `CURVE {from 10, jump 14, slope 1.3, recFrom 2650, recSlope 255}`. Hard uses stage n+14, Nightmare n+28, gear dungeons use equivalent n of [14,20,27,34,41]. Variant and dungeon stage ids contain `:` and skip first-clear metrics.
+- Modes: Hard/Nightmare for all 60 stages (tabs in Campaign), gear dungeons and the daily boss trial (Trials screen). Boss damage tiers: Bronze 2k, Silver 5k, Gold 11k, Platinum 20k, Mythic 32k, auto-resolved.
+- Gear: sets with bonuses, enhance and salvage (dust). All changes go through `EconomyService.commit` and the ledger, so they stay replayable.
+- Summon: standard gold summons (80,000 gold) have no pity and no Ultra Rare; premium is 300 gems per pull with the 10-pull Rare guarantee. The FTUE free Rare is a flag-based premium guarantee (`flags.ftue.rareGiven`), also granted on the Skip Tutorial path.
+- Cloudflare Worker, D1 and R2 remain local code only. Nothing deployed.
+
+## Unfinished items
+
+- Daily boss has no live battle UI; the Challenge button sits below the fold in landscape.
+- Elite stages missing from the sim; gold is the economy choke point and may need tuning with real data.
+- Existing saves lose "different stages" quest progress (new metric).
+- Google Play Billing and the server receipt verifier are stubs; mock billing only.
+- Online play (accounts, server-side Argon2id/scrypt hashing) not built.
+- The post-tutorial next-fight pointer only runs for sessions that started in the tutorial.

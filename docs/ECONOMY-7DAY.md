@@ -1,43 +1,40 @@
-# Free-player economy check: first 7 days
+# Economy sim: after rebalance (regular free player, 14 days)
 
-Method: `tests/econ-sim.ts` drives the real engine (energy regen and caps, free energy slots, stage rewards, quests, summon and pity, hero levels and stars) with real headless battles. 12 seeded players per pattern. The simulated player never pays, never buys energy with gems, uses Auto-fill for the squad, claims every quest, spends scrolls first, then gems on 10-pulls and gold on standard summons. Gear and bonds are not used, so power is slightly understated. Numbers are averages.
+Reproduce: `npx vite-node tests/econ-cli.ts 14 6`. Mock billing only. The sim now includes gear, bonds, Hard/Nightmare, gear dungeons and the daily boss.
 
-## 7-day totals
+| Day | Gems earned | Gems held | Summons | Stages | Ch | Squad power | Heroes | Hard battles | Dungeon battles | Boss tier |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 693 | 693 | 18 | 15 | 2 | 3701 | 20 | 16 | 0 | 0 |
+| 2 | 160 | 603 | 5 | 18 | 2 | 4114 | 24 | 55 | 1 | 0 |
+| 3 | 143 | 695 | 2 | 19 | 2 | 4990 | 26 | 87 | 7 | 0 |
+| 4 | 134 | 729 | 1 | 21 | 2 | 5295 | 26 | 118 | 12 | 1 |
+| 5 | 230 | 709 | 4 | 24 | 3 | 6061 | 29 | 144 | 21 | 1 |
+| 6 | 172 | 681 | 2 | 27 | 3 | 6694 | 31 | 167 | 30 | 2 |
+| 7 | 231 | 713 | 3 | 32 | 4 | 7224 | 33 | 187 | 42 | 2 |
+| 14 | 182 | 744 | 2 | 43 | 5 | 11254 | 43 | 284 | 137 | 5 |
 
-| Pattern | Energy spent | Gems earned | Summons | Stages cleared (of 60) | Chapter 1 cleared | Squad power d1 / d7 |
-|---|---|---|---|---|---|---|
-| Casual (1 session/day) | 2156 | 5845 | 127 | 58 | day 1 in 12/12 runs | 3139 / 5121 |
-| Regular (2 sessions/day) | 2929 | 5981 | 149 | 60 | day 1 in 12/12 runs | 3575 / 5717 |
-| Dedicated (4 sessions/day) | 4726 | 6029 | 159 | 60 | day 1 in 12/12 runs | 4166 / 6381 |
+## Targets vs result (week 1, 4-6 seeds)
 
-## Regular player, day by day
+| Profile | Gems earned | Summons | Gems held d7 | Ch2 cleared | Ch4 reached |
+|---|---|---|---|---|---|
+| Casual | 1,681 | 34 | 781 | day 4.7 | after d14 |
+| **Regular** | **1,763** | **35** | **713** | day 4.8 | day 12.2 |
+| Dedicated | 2,008 | 44 | 607 | day 3 | day 6.8 |
 
-| Day | Energy spent | Gems earned | Gems held | Summons | Stages cleared | Chapter reached | Account level |
-|---|---|---|---|---|---|---|---|
-| 1 | 701 | 2508 | 2275 | 46 | 37 | 4 | 7 |
-| 2 | 378 | 1139 | 2606 | 38 | 47 | 5 | 8 |
-| 3 | 380 | 502 | 1648 | 20 | 54 | 6 | 10 |
-| 4 | 365 | 685 | 2580 | 12 | 57 | 6 | 11 |
-| 5 | 368 | 602 | 2344 | 14 | 59 | 7 | 12 |
-| 6 | 368 | 210 | 878 | 12 | 59 | 7 | 13 |
-| 7 | 369 | 335 | 1002 | 7 | 60 | 7 | 14 |
+Targets were 1,500-2,000 gems, 25-35 summons, 300-800 held, Ch2 in week 1, about Ch4 by day 14. All met for the regular player. Before the rebalance: about 6,000 gems and 150 summons a week.
 
 ## Findings
 
-- **Chapter 1 is free.** Every simulated player clears it in the first session (about 66 energy of the 100 they start with). No purchase is needed.
-- **Energy is the real limit.** A regular player spends about 370 energy a day against a 100 cap, so they run dry at the end of every session. That is the first natural spending point: a 50-gem refill (the gems come from the campaign), or the energy packs in the shop. Nothing forces it: a free player ends the week still holding 1,000 to 2,700 gems.
-- **Content runs out before the economy squeezes.** A regular player has cleared 59 of 60 stages by day 5 and the whole map by day 7; a dedicated player by day 6; even a casual one-session-a-day player reaches stage 58 by day 7. Week 2 needs more content (chapter 7+, a Hard mode, or events).
+- Gold is the bottleneck (hero levels, gear enhancing, gold summons). Gems are not.
+- Day 1 is generous (free Rare plus about 18 summons). After that income is about 150-230 gems a day.
+- Dedicated players run slightly past the summon target (44). Acceptable, they play the most.
 
-## Tuning applied after the first run
+## Shop decisions
 
-The first run showed the campaign finished in 2 to 4 days and a free player pulling 100 summons on day 1, mostly from gold. Two changes:
-
-- Standard summon price with gold: 8,000 to 30,000, so gold is a real sink next to hero levels.
-- Stage energy rises with chapter: +1 energy in chapters 3 and 4, +2 in chapters 5 and 6.
-
-Result: the dedicated pattern finishes on day 6 instead of day 4, the regular pattern on day 7, and day-1 summons for a regular player fall from about 53 to 46. Gem income is unchanged. Combat balance is unchanged and all balance tests pass.
+- Ember Pass daily 80 gems, Energy Pass daily 30 gems, so both stay worth buying next to about 150-230 free gems a day.
+- Gem packs and Starter Pack prices unchanged; a free player ends the week holding 600-800 gems, so a refill or pack is tempting but not forced.
 
 ## Caveats
 
-- The model plays four fixed time slots; real players are messier. It ignores gear, bonds, events and the daily login mail, so real progress is a bit faster, not slower.
-- Mock billing only. Shop prices were not changed.
+- Elite stages are not in the sim. Players are modelled on fixed time slots.
+- The daily boss is auto-resolved in the sim and in the game (no live battle).

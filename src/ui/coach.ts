@@ -80,10 +80,11 @@ export function startCoach(host: CoachHost): () => void {
         return tab('hearth', 'Back to camp.');
       default: {
         const ft = save.flags.ftue;
-        if (!ft || ft.skipped || Object.keys(save.progress.clearedStages).length >= 2 || modal) return null;
+        if (!ft || ft.skipped || Object.keys(save.progress.clearedStages).length >= 2) return null;
         if (route === 'battle') return null;
+        if (route === 'campaign' && $('.efc-fight')) return { sel: '.efc-fight', text: 'Tap Fight to start 1-2!' };
+        if (modal) return null;
         if (route === 'campaign') {
-          if ($('.efc-fight')) return { sel: '.efc-fight', text: 'Tap Fight!' };
           if ($('[data-stage="c1s2"]')) return { sel: '[data-stage="c1s2"]', text: 'Next fight: 1-2 Wick Has Opinions. Tap it!' };
           return { sel: '.efc-pin.is-current', text: 'Tap the glowing chapter.' };
         }
