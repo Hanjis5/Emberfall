@@ -42,7 +42,7 @@ export async function getEvents(req: Request, env: Env): Promise<Response> {
   const t = now(env), live = rewardsLive(env);
   const active = await env.DB.prepare('SELECT id, type, start_ms, end_ms, config, enabled FROM events WHERE enabled = 1 AND start_ms <= ? AND end_ms > ? ORDER BY start_ms DESC').bind(t, t).all<Row>();
   const next = await env.DB.prepare("SELECT id, type, start_ms, end_ms, config, enabled FROM events WHERE enabled = 1 AND start_ms > ? AND start_ms < ? AND type IN ('weekend_double', 'wandering_merchant') ORDER BY start_ms LIMIT 4").bind(t, t + 7 * DAY_MS).all<Row>();
-  return json({ events: active.results.map((r) => toInstance(r, live)), upcoming: next.results.map((r) => toInstance(r, live)), rewardsLive: live });
+  return json({ now: t, events: active.results.map((r) => toInstance(r, live)), upcoming: next.results.map((r) => toInstance(r, live)), rewardsLive: live });
 }
 
 /** A claim's event must be exactly a row of the schedule, enabled, with the same window and config, and the server's own reward switch. */

@@ -21,3 +21,15 @@ describe('Arena visibility', () => {
     expect(RAW['../src/ui/screens/arena.ts']).toMatch(/if \(!cloud\) \{ root\.appendChild\(h\('div', 'ef-panel', '<p class="ef-body">Arena needs an online build/);
   });
 });
+
+describe('Events visibility', () => {
+  it('the Events button, the fetch and the screen all sit behind the cloud service (hidden with VITE_ONLINE=0)', () => {
+    expect(RAW['../src/ui/screens/hearth.ts']).toMatch(/\(ctx as ShellContext\)\.services\.cloud\) \{\s*\n\s*eventsBtn = button/);
+    expect(RAW['../src/ui/screens/events.ts']).toMatch(/if \(!cloud\) \{ root\.appendChild\(h\('div', 'ef-panel', '<p class="ef-body">Events need an online build/);
+    expect(RAW['../src/ui/screens/shared/events.ts']).toMatch(/if \(!cloud\?\.session\) return null/);
+  });
+  it('the weekend bonus comes only from the server-fetched list, never from the device date', () => {
+    expect(RAW['../src/ui/screens/battle.ts']).toMatch(/activeEvent\('weekend_double'/);
+    expect(RAW['../src/ui/screens/shared/events.ts']).not.toMatch(/new Date|getUTCDay|Date\.now/);
+  });
+});

@@ -1,4 +1,5 @@
 // The Hearth: living campfire home screen.
+import { refreshEvents } from './shared/events';
 import { inTutorial, isUnlocked } from '../../engine/ftue';
 import { bossAttemptsLeft, trialsUnlocked } from '../../engine/modes';
 import { arenaUnlocked } from '../../engine/arena';
@@ -132,6 +133,13 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
     arenaBtn.dataset.coach = 'arena';
     if (!open) arenaBtn.classList.add('is-locked');
   }
+  let eventsBtn: HTMLButtonElement | null = null;
+  if (!inTutorial(save) && (ctx as ShellContext).services.cloud) {
+    eventsBtn = button(`${icon('star', 18)} Events`, 'ef-btn--secondary ef-btn--block', () => ctx.navigate('events'));
+    eventsBtn.dataset.coach = 'events';
+    void refreshEvents((ctx as ShellContext).services.cloud, ctx.now());
+  }
+  if (eventsBtn) actions.append(eventsBtn);
   if (trialsBtn && arenaBtn) { const r2 = h('div', 'ef-flex ef-gap-2'); trialsBtn.classList.remove('ef-btn--block'); trialsBtn.classList.add('ef-grow'); arenaBtn.classList.remove('ef-btn--block'); arenaBtn.classList.add('ef-grow'); r2.append(trialsBtn, arenaBtn); actions.append(r2); }
   else if (trialsBtn) actions.append(trialsBtn);
   else if (arenaBtn) actions.append(arenaBtn);

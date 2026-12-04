@@ -8,6 +8,7 @@ import type { EconomyTxn } from '../../core/economy';
 import type { PlayerSave } from '../../core/types';
 import { localOffsetMin } from '../../core/clock';
 import type { ArenaSnapshot } from '../../engine/arena';
+import type { EventInstance } from '../../engine/events';
 import type { TxnHistoryData } from '../history';
 import type { KeyValueStore } from '../storage';
 import { ApiClient, ApiError } from './api';
@@ -19,6 +20,7 @@ export interface CloudBackup { slot: number; savedAt: number; reason: string }
 export type PushResult = { kind: 'ok' } | { kind: 'remote_won'; save: PlayerSave } | { kind: 'corrected'; save: PlayerSave; reason: string } | { kind: 'offline' } | { kind: 'error'; code: string };
 export interface BossStartResult { seed: number; expiresAt: number; day: number; bossId: string; attemptsLeft: number }
 export interface BossSubmitResult { day: number; bossId: string; damage: number; best: number; improved: boolean; rank: number; total: number }
+export interface EventsView { now: number; events: EventInstance[]; upcoming: EventInstance[]; rewardsLive: boolean }
 export interface ArenaOpponent { id: string; name: string; rating: number; tier: string; bot: boolean; power: number; heroes: { defId: string; level: number; stars: number }[] }
 export interface ArenaMe {
   unlocked: boolean; unlockStage: string; rewards: boolean;
@@ -244,4 +246,7 @@ export class CloudService {
   /** Only the seed is sent: the server replays the locked fight and decides. */
   arenaFinish(seed: number): Promise<ArenaFinish> { return this.api.post<ArenaFinish>('/v1/arena/finish', { seed }, { idempotent: false }); }
   arenaBoard(): Promise<ArenaBoard> { return this.api.get<ArenaBoard>('/v1/arena/leaderboard'); }
+
+  /** The active and upcoming events by SERVER time. The client never decides what is open from its own clock. */
+  events(): Promise<EventsView> { return this.api.get<EventsView>('/v1/events'); }
 }

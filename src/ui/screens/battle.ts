@@ -1,4 +1,6 @@
 // Battle screen: animated playback of the engine event log, AUTO/manual, speed, skip, result modal.
+import { isStoryStage } from '../../engine/events';
+import { activeEvent } from './shared/events';
 import type { PlayerSave, RewardItem, Stage } from '../../core/types';
 import type { BattleClaim, BattleOp } from '../../core/economy';
 import { initialOp } from '../../engine/replay';
@@ -798,7 +800,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     let levelUps: { uid: string; to: number }[] = [];
     let after: PlayerSave = before;
     try {
-      const t = ctx.economy.completeStage(before, st, claim);
+      const t = ctx.economy.completeStage(before, st, claim, isStoryStage(st) ? activeEvent('weekend_double', ctx.now()) ?? undefined : undefined);
       after = t.save; ctx.update(() => t.save);
       const res = t.txn.result as { items?: RewardItem[]; grants?: { item: RewardItem }[]; levelUps?: { uid: string; to: number }[]; stars?: number } | undefined;
       if (res?.items) items = res.items; else if (res?.grants) items = res.grants.map((g) => g.item);
