@@ -6,6 +6,8 @@ import { mergeMail } from '../../src/engine/mail';
 import { bossOfDay, findAnyStage } from '../../src/engine/modes';
 import { verifyBossProof, verifyStageClaim } from '../../src/engine/replay';
 import { replayTxnDetailed } from '../../src/services/economy';
+import type { EventType } from '../../src/engine/events';
+import { verifyEvent } from './events';
 import { genesisSave } from '../../src/engine/genesis';
 import { sanitizeBaseline } from './baseline';
 import { CONTENT } from './content';
@@ -16,20 +18,23 @@ const DAILY_IDS = dailyIdsOf(CONTENT.quests);
 /** How far ahead of the server clock a transaction may be stamped (device clocks drift). */
 export const CLOCK_SKEW_MS = 10 * 60_000;
 export const MAX_TXNS_PER_CLAIM = 200;
+/** Event claims are online-only: their timestamp must be within this of the server clock when they arrive, so backdating cannot reach an event that has closed. */
+const EVENT_TYPE_FOR: Record<string, EventType> = { calendar_claim: 'login_calendar', wheel_collect: 'ember_wheel', wheel_spin: 'ember_wheel', merchant_buy: 'wandering_merchant', lantern_claim: 'lantern_chest' };
+const EVENT_INPUT_KEYS: Record<string, string[]> = { calendar_claim: ['event'], wheel_collect: ['event'], wheel_spin: ['event'], lantern_claim: ['event'], merchant_buy: ['event', 'slot'] };
 
 /** Kinds the server will replay. Purchases and promo codes need server-side receipt/promo tables that do not exist yet; admin edits are not replayable. */
 const REPLAYABLE = new Set<TxnKind>(['stage_clear', 'sweep', 'energy', 'energy_refill', 'energy_free', 'quest_claim', 'summon', 'level_up', 'star_up', 'ascend', 'gear_enhance', 'gear_salvage',
-  'equip', 'shop_visit', 'ftue_skip', 'boss_trial', 'boss_start', 'boss_settle', 'shop_convert', 'daily_chest', 'mail_claim']);
+  'equip', 'shop_visit', 'ftue_skip', 'calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim', 'boss_trial', 'boss_start', 'boss_settle', 'shop_convert', 'daily_chest', 'mail_claim']);
 export const UNSUPPORTED_ONLINE = new Set<TxnKind>(['purchase', 'promo_redeem', 'admin', 'starter']);
 
 export async function logSecurity(env: Env, accountId: string | null, kind: string, detail: unknown): Promise<void> {
   await env.DB.prepare('INSERT INTO security_log (at, account_id, kind, detail) VALUES (?, ?, ?, ?)').bind(now(env), accountId, kind, JSON.stringify(detail).slice(0, 4000)).run();
 }
 
-interface AuthRow { nonce: number; last_at: number; json: string }
-export async function loadAuth(env: Env, accountId: string): Promise<{ save: PlayerSave; lastAt: number } | null> {
-  const r = await env.DB.prepare('SELECT nonce, last_at, json FROM auth_state WHERE account_id = ?').bind(accountId).first<AuthRow>();
-  return r ? { save: JSON.parse(r.json) as PlayerSave, lastAt: r.last_at } : null;
+interface AuthRow { nonce: number; last_at: number; json: string; synced_at: number }
+export async function loadAuth(env: Env, accountId: string): Promise<{ save: PlayerSave; lastAt: number; syncedAt: number } | null> {
+  const r = await env.DB.prepare('SELECT nonce, last_at, json, synced_at FROM auth_state WHERE account_id = ?').bind(accountId).first<AuthRow>();
+  return r ? { save: JSON.parse(r.json) as PlayerSave, lastAt: r.last_at, syncedAt: r.synced_at } : null;
 }
 
 /**
@@ -104,6 +109,19 @@ export async function applyTxns(env: Env, accountId: string, txns: unknown[], cl
     const inp = (txn.input ?? {}) as Record<string, any>;
     let squad: string[] | null = null;
     let seedKind: string | null = null, seed = 0;
+    const evType = EVENT_TYPE_FOR[txn.kind];
+    if (evType) {
+      const want = EVENT_INPUT_KEYS[txn.kind]!, keys = Object.keys(inp);
+      if (keys.length !== want.length || want.some((k) => !keys.includes(k))) { await reject(txn, 'invalid_input', { keys }); break; }         // e.g. a spin "paid with gems" has no place in the input
+      if (txn.at < nowMs - CLOCK_SKEW_MS) { await reject(txn, 'event_stale', { at: txn.at, now: nowMs }); break; }
+      const why = await verifyEvent(env, inp.event, txn.at, evType);
+      if (why) { await reject(txn, why); break; }
+    }
+    if (txn.kind === 'stage_clear' && inp.weekend !== undefined) {
+      const why = await verifyEvent(env, inp.weekend, txn.at, 'weekend_double');
+      if (why) { await reject(txn, why); break; }
+      if (auth.syncedAt > 0 && txn.at < auth.syncedAt - CLOCK_SKEW_MS) { await reject(txn, 'event_stale', { at: txn.at, syncedAt: auth.syncedAt }); break; }   // cannot be dated before the last time the server heard from this player
+    }
     if (txn.kind === 'energy_free' && inp.tzOffsetMin !== tz) { await reject(txn, 'tz_mismatch', { sent: inp.tzOffsetMin, stored: tz }); break; }   // the device's own offset is never trusted
     if (txn.kind === 'stage_clear') {
       const stage = findAnyStage(String(inp.stageId), CONTENT.chapters, CONTENT.enemies);
@@ -151,6 +169,7 @@ export async function applyTxns(env: Env, accountId: string, txns: unknown[], cl
     stmts.push(env.DB.prepare('UPDATE auth_state SET nonce = ?, last_at = ?, json = ?, updated_at = ? WHERE account_id = ?').bind(state.rngNonce, lastAt, JSON.stringify(state), t, accountId));
     await env.DB.batch(stmts);
   }
+  await env.DB.prepare('UPDATE auth_state SET synced_at = ? WHERE account_id = ?').bind(nowMs, accountId).run();
   return { accepted, skipped, rejected, state };
 }
 

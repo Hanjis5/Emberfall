@@ -13,6 +13,7 @@ import type { Env } from './env';
 import { getProfile, login, logout, register, setDisplayName, setTimeZone } from './auth';
 import { deleteSave, getSave, listBackups, putSave, restoreBackup } from './save';
 import { claim } from './economy';
+import { getEvents } from './events';
 import { finishAttack, getBoard, getMe, getOpponents, putDefense, refreshOpponents, startAttack } from './arena';
 import { getBoss, getMail, startBoss, submitBoss } from './leaderboard';
 import { configProblem, json } from './util';
@@ -50,6 +51,7 @@ export const routes: Route[] = [
   { method: 'POST', pattern: '/v1/arena/start', contract: 'body {opponent, squad:[heroUid]} -> {seed, expiresAt, attacksLeft, attacker, defender, opponent}. Locks both snapshots, the ratings and a single-use seed (30 min). 5 a day, 2 per opponent, opponent must be on today\'s list.', handler: (req, env) => startAttack(req, env) },
   { method: 'POST', pattern: '/v1/arena/finish', contract: 'body {seed} -> {result,turns,ratingBefore,rating,delta,tier}. The server replays the locked fight; an unfinished attack is a loss when the seed expires.', handler: (req, env) => finishAttack(req, env) },
   { method: 'GET', pattern: '/v1/arena/leaderboard', contract: '-> {week,weekEndsAt,total,top (100),me}. Weekly board by rating.', handler: (req, env) => getBoard(req, env) },
+  { method: 'GET', pattern: '/v1/events', contract: '-> {events:[{id,type,start,end,config,live}] active now in SERVER time, upcoming:[...], rewardsLive}. Event claims are economy txns carrying one of these instances.', handler: (req, env) => getEvents(req, env) },
   { method: 'POST', pattern: '/v1/economy/claim', contract: 'body {txns: EconomyTxn[], squad?} -> 200 {accepted:nonce[], skipped, rejected:{nonce,kind,reason}|null, nonce, save}. Replays each txn from the server\'s own state (nonce, seed from the cloud account id, clock, result and deltas); stage clears and boss settles also replay the battle; purchases, promo codes and admin edits are rejected (unsupported_online).', handler: (req, env) => claim(req, env) },
   { method: 'POST', pattern: '/v1/purchases/verify', contract: 'body {sku, purchaseToken, accountId} -> 200 VerifiedReceipt {sku,receiptId,provider:"google_play",verifiedBy:"server",at} | 402 rejected. Google Play Developer API check, acknowledge/consume, INSERT purchases (receipt UNIQUE), idempotent per token.',
     handler: notImplemented('POST /v1/purchases/verify  {sku,purchaseToken,accountId} -> VerifiedReceipt') },

@@ -16,7 +16,7 @@ import type { BattleResult, Grant } from './types';
 
 export const ITEM = {
   scrollStandard: 'item:summon_scroll_standard', scrollPremium: 'item:summon_scroll_premium',
-  shards: 'item:shards', heroXp: 'item:hero_xp', dust: 'item:gear_dust',
+  shards: 'item:shards', heroXp: 'item:hero_xp', dust: 'item:gear_dust', wheelToken: 'item:wheel_token',
 } as const;
 export const ENERGY_BASE_CAP = 100;
 export const ENERGY_CAP_MAX = 160;

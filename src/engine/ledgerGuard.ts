@@ -5,7 +5,8 @@ import type { PlayerSave } from '../core/types';
 import { ITEM } from './rewards';
 
 const byUid = <T extends { uid: string }>(xs: T[]): T[] => [...xs].sort((a, b) => (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0));
-const items = (s: PlayerSave) => Object.values(ITEM).map((k) => s.quests.counters[k] ?? 0);
+/** Item counters plus every event counter (calendar, wheel, lantern, merchant purchases): none of them may be edited. */
+const items = (s: PlayerSave) => [...Object.values(ITEM).map((k) => s.quests.counters[k] ?? 0), ...Object.keys(s.quests.counters).filter((k) => k.startsWith('event:')).sort().map((k) => `${k}=${s.quests.counters[k]}`)];
 
 export function protectedView(s: PlayerSave): Record<string, unknown> {
   return {

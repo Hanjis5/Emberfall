@@ -15,6 +15,7 @@ import { ITEM, addCounter, addMetric, equip, unequip, dailyReset, getCounter, ad
 import { BOSS_ATTEMPTS_KEY, BOSS_DAMAGE_CAP, BOSS_SETTLED_KEY, BOSS_STAT_REF, BOSS_TIERS, bossOfDay, findAnyStage, runBossTrial, settleBossTrial, startBossTrial } from '../engine/modes';
 import { buildSquadMembers } from '../engine/squad';
 import { skipFtue } from '../engine/ftue';
+import { claimCalendar, claimLantern, collectWheelTokens, merchantBuy, spinWheel, weekendBonus, type EventInstance } from '../engine/events';
 import type { BattleResult } from '../engine/types';
 import { addMail, claimAllMail, claimMail, getMail } from '../engine/mail';
 import { StoreError, cooldownRemaining, findItem, owns, passActive, type FullGrants, type Receipt, type ShopItem } from './catalog';
@@ -91,10 +92,10 @@ export class LocalEconomyService implements EconomyService {
     });
   }
 
-  completeStage(save: PlayerSave, stage: Stage, claim: BattleClaim): TxnResult {
+  completeStage(save: PlayerSave, stage: Stage, claim: BattleClaim, weekend?: EventInstance): TxnResult {
     if (!claim.won) return this.noop(save, 'stage_clear', { won: false });
     const stars = Math.min(3, Math.max(1, Math.floor(claim.stars)));
-    const input = { stageId: stage.id, claim: { ...claim, stars } };
+    const input = { stageId: stage.id, claim: { ...claim, stars }, ...(weekend ? { weekend } : {}) };
     return this.commit(save, 'stage_clear', input, (s, rng, now) => {
       if (stage.chapter > s.progress.chapterUnlocked) throw new EconomyError('chapter_locked');
       const ch = this.deps.content.chapters.find((c) => c.id === stage.chapter);
@@ -102,7 +103,11 @@ export class LocalEconomyService implements EconomyService {
       const result: BattleResult = { victory: true, turns: claim.turns, wavesCleared: stage.waves.length, totalWaves: stage.waves.length,
         survivors: [], deaths: 3 - stars, bossesDefeated: bosses };
       const r = completeStage(s, stage, result, rng, { now, chapter: ch, heroRarity: this.heroRarity });
-      return { save: r.save, result: { grants: r.grants, stars: r.stars, firstClear: r.firstClear, levelUps: r.levelUps } };
+      // Weekend double drops: story stages pay their gold and Gear Dust a second time. Nothing else is ever doubled.
+      const bonus = weekend ? weekendBonus(stage, r.grants, weekend, now) : [];
+      if (weekend && !bonus.length && weekend.type === 'weekend_double' && !weekend.live) throw new EconomyError('event_rewards_off');
+      const b = bonus.length ? applyReward(r.save, { items: bonus }, rng, { now, heroRarity: this.heroRarity }) : null;
+      return { save: b ? b.save : r.save, result: { grants: r.grants, stars: r.stars, firstClear: r.firstClear, levelUps: r.levelUps, ...(bonus.length ? { bonus } : {}) } };
     });
   }
 
@@ -259,6 +264,30 @@ export class LocalEconomyService implements EconomyService {
       return { save: r.save, result: { heroUid, slot } };
     });
   }
+  // ---- live events --------------------------------------------------------------
+  private event<R extends { ok: boolean; save: PlayerSave }>(save: PlayerSave, kind: TxnKind, input: Record<string, unknown>, run: (s: PlayerSave, rng: Rng, now: number) => R, result: (r: Extract<R, { ok: true }>) => unknown): TxnResult {
+    return this.commit(save, kind, input, (s, rng, now) => {
+      const r = run(s, rng, now);
+      if (!r.ok) throw new EconomyError((r as unknown as { reason: string }).reason);
+      return { save: r.save, result: result(r as Extract<R, { ok: true }>) };
+    });
+  }
+  claimCalendar(save: PlayerSave, event: EventInstance): TxnResult {
+    return this.event(save, 'calendar_claim', { event }, (s, rng, now) => claimCalendar(s, event, now, rng, { heroRarity: this.heroRarity }), (r) => ({ day: r.day, tokens: r.tokens, grants: r.grants }));
+  }
+  collectWheelTokens(save: PlayerSave, event: EventInstance): TxnResult {
+    const daily = this.deps.content.quests.filter((q) => q.kind === 'daily').map((q) => q.id);
+    return this.event(save, 'wheel_collect', { event }, (s, _r, now) => collectWheelTokens(s, event, now, daily), (r) => ({ gained: r.gained }));
+  }
+  spinWheel(save: PlayerSave, event: EventInstance): TxnResult {
+    return this.event(save, 'wheel_spin', { event }, (s, rng, now) => spinWheel(s, event, now, rng, { heroRarity: this.heroRarity }), (r) => ({ slice: r.slice.id, grants: r.grants }));
+  }
+  merchantBuy(save: PlayerSave, event: EventInstance, slot: number): TxnResult {
+    return this.event(save, 'merchant_buy', { event, slot }, (s, rng, now) => merchantBuy(s, event, slot, now, rng, { heroRarity: this.heroRarity }), (r) => ({ item: r.item.id, grants: r.grants }));
+  }
+  claimLantern(save: PlayerSave, event: EventInstance): TxnResult {
+    return this.event(save, 'lantern_claim', { event }, (s, rng, now) => claimLantern(s, event, now, rng, { heroRarity: this.heroRarity }), (r) => ({ charges: r.charges, grants: r.grants }));
+  }
   skipTutorial(save: PlayerSave): TxnResult {
     return this.commit(save, 'ftue_skip', {}, (s) => {
       const out = skipFtue(s);
@@ -355,7 +384,12 @@ function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSa
   const inp = txn.input as Record<string, any>;
   const stage = (id: string) => { const s = findAnyStage(id, content.chapters, content.enemies); if (!s) throw new EconomyError('unknown_stage'); return s; };
   switch (txn.kind) {
-    case 'stage_clear': return e.completeStage(before, stage(inp.stageId), inp.claim);
+    case 'stage_clear': return e.completeStage(before, stage(inp.stageId), inp.claim, inp.weekend);
+    case 'calendar_claim': return e.claimCalendar(before, inp.event);
+    case 'wheel_collect': return e.collectWheelTokens(before, inp.event);
+    case 'wheel_spin': return e.spinWheel(before, inp.event);
+    case 'merchant_buy': return e.merchantBuy(before, inp.event, inp.slot);
+    case 'lantern_claim': return e.claimLantern(before, inp.event);
     case 'sweep': return e.sweepStage(before, stage(inp.stageId), inp.times);
     case 'energy': return e.startStage(before, stage(inp.stageId));
     case 'quest_claim': { const q = content.quests.find((x) => x.id === inp.questId); if (!q) throw new EconomyError('unknown_quest'); return e.claimQuest(before, q); }

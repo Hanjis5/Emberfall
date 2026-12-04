@@ -192,3 +192,14 @@ CREATE TABLE arena_attacks (                  -- one row per attack: both snapsh
 CREATE INDEX idx_arena_attacks_day ON arena_attacks(attacker, day);
 CREATE INDEX idx_arena_attacks_def ON arena_attacks(defender, used_at);
 CREATE TABLE arena_payouts (kind TEXT NOT NULL, key INTEGER NOT NULL, players INTEGER NOT NULL, finalized_at INTEGER NOT NULL, PRIMARY KEY (kind, key));  -- 'week' | 'day'
+
+-- Live events -----------------------------------------------------------------------------------------------------
+CREATE TABLE events (                         -- the server-side schedule: every start and end is in SERVER time; the device clock is never consulted
+  id        TEXT PRIMARY KEY,                -- 'calendar' | 'wheel' | 'lantern' | 'weekend:<week>' | 'merchant:<day>'
+  type      TEXT NOT NULL,                   -- login_calendar | weekend_double | ember_wheel | wandering_merchant | lantern_chest
+  start_ms  INTEGER NOT NULL, end_ms INTEGER NOT NULL,
+  config    TEXT NOT NULL,                   -- JSON copied into every claim and compared with this row
+  enabled   INTEGER NOT NULL DEFAULT 1       -- the owner can switch any row off
+);
+CREATE INDEX idx_events_window ON events(start_ms, end_ms);
+ALTER TABLE auth_state ADD COLUMN synced_at INTEGER NOT NULL DEFAULT 0;   -- server time of the last claim batch: a lower bound for the next one

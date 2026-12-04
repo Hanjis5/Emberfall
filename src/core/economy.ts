@@ -1,8 +1,9 @@
 // ECONOMY CONTRACT. Gold, diamonds, shards, scrolls, loot and quest rewards change ONLY through an EconomyService.
 // Local implementation runs in-app; the same interface later calls the Worker, which re-runs the pure engine with `txn.seed` and compares `txn.result`.
+import type { EventInstance } from '../engine/events';
 import type { GearSlot, MailMsg, PlayerSave, Reward, Stage, Quest } from './types';
 
-export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep' | 'gear_enhance' | 'gear_salvage' | 'boss_trial' | 'boss_start' | 'boss_settle' | 'shop_visit' | 'ftue_skip';
+export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep' | 'gear_enhance' | 'gear_salvage' | 'boss_trial' | 'boss_start' | 'boss_settle' | 'shop_visit' | 'ftue_skip' | 'calendar_claim' | 'wheel_collect' | 'wheel_spin' | 'merchant_buy' | 'lantern_claim';
 export interface EconomyTxn {
   id: string;            // `${accountId}:${nonce}`
   kind: TxnKind; at: number; nonce: number; seed: number;
@@ -21,7 +22,8 @@ export interface BattleClaim {   // what the client reports; the server replays 
 /** Evidence for a boss fight: the server replays it from its own state and requires the same damage. */
 export interface BossProof { seed: number; squad: string[]; ops: BattleOp[]; upTo: number }
 export interface EconomyService {
-  completeStage(save: PlayerSave, stage: Stage, claim: BattleClaim): TxnResult;
+  /** `weekend` is the active weekend-double event instance, when there is one: story stages then also pay their gold and Gear Dust again. */
+  completeStage(save: PlayerSave, stage: Stage, claim: BattleClaim, weekend?: EventInstance): TxnResult;
   sweepStage(save: PlayerSave, stage: Stage, times: number): TxnResult;
   claimQuest(save: PlayerSave, quest: Quest): TxnResult;
   summon(save: PlayerSave, tier: 'standard' | 'premium', count: 1 | 10, payWith: 'scroll' | 'currency'): TxnResult;
@@ -44,6 +46,12 @@ export interface EconomyService {
   unequipGear(save: PlayerSave, heroUid: string, slot: GearSlot): TxnResult;
   /** Opening the shop counts toward the 'visit the shop' quests; a transaction so a server replays the same quest state. */
   visitShop(save: PlayerSave): TxnResult;
+  // ---- live events: every claim is a transaction carrying the event instance the server scheduled; the server checks it against its schedule and the time.
+  claimCalendar(save: PlayerSave, event: EventInstance): TxnResult;
+  collectWheelTokens(save: PlayerSave, event: EventInstance): TxnResult;
+  spinWheel(save: PlayerSave, event: EventInstance): TxnResult;
+  merchantBuy(save: PlayerSave, event: EventInstance, slot: number): TxnResult;
+  claimLantern(save: PlayerSave, event: EventInstance): TxnResult;
   /** The tutorial's Skip button. A transaction because skipping changes what the first summon gives. */
   skipTutorial(save: PlayerSave): TxnResult;
   spendOnHero(save: PlayerSave, action: { kind: 'level_up' | 'star_up' | 'ascend'; heroUid: string; levels?: number }): TxnResult;

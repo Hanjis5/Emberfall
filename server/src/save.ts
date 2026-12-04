@@ -82,7 +82,7 @@ export async function putSave(req: Request, env: Env): Promise<Response> {
   let auth = (await loadAuth(env, u.accountId))!;
 
   if (adminSkipsReplay(env, u.role)) {                        // SKIP_REPLAY_FOR_ADMIN (local dev only): accepted as-is, logged
-    auth = { save: await adminRebaseline(env, u.accountId, up), lastAt: 0 };
+    auth = { save: await adminRebaseline(env, u.accountId, up), lastAt: 0, syncedAt: 0 };
   } else {
     const diff = diffProtected(up, auth.save);
     if (diff.length) {
