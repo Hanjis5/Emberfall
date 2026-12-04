@@ -6,6 +6,7 @@ import { PROMO_MESSAGES, PromoError } from '../../services/promo';
 import { button, esc, h, loadUiSettings, saveUiSettings, validateCredentials } from '../util';
 import { applyVolumes, music, sfx } from '../audio';
 import { getGraphics, setGraphics, type Gfx } from '../graphics';
+import { buildCloudPanel } from './cloudPanel';
 
 const errText = (e: unknown): string => (e instanceof AuthError ? e.message : (e as Error)?.message ?? String(e));
 
@@ -63,6 +64,9 @@ export const settingsScreen: ScreenFactory = (c): Screen => {
     } finally { b.classList.remove('is-busy'); }
   });
   rd.append(codeField, rm, redeem);
+
+  const cloud = ctx.services.cloud;
+  if (cloud) buildCloudPanel(ctx, cloud, panel('Online account & cloud save'));
 
   if (session.guest) {
     const up = panel('Upgrade guest to account');

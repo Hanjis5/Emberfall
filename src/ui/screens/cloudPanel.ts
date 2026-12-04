@@ -1,0 +1,107 @@
+// Settings panel: online account + cloud save (rendered only when VITE_ONLINE=1).
+import type { ShellContext } from '../app';
+import { ApiError } from '../../services/remote/api';
+import type { CloudService } from '../../services/remote/cloud';
+import { displayNameProblem, NAME_PROBLEM_TEXT } from '../../core/displayName';
+import { button, esc, h } from '../util';
+
+const TEXT: Record<string, string> = {
+  email_taken: 'That email already has an account. Use Log in instead.',
+  invalid_email: 'Enter a valid email address.',
+  invalid_password: 'Use 8 to 128 characters for the password.',
+  bad_credentials: 'Wrong email or password.',
+  display_name_taken: 'That display name is taken.',
+  invalid_display_name: 'Display names are 3 to 16 letters or numbers, and some words are not allowed.',
+  account_exists: 'This profile is already linked to an online account. Use Log in instead.',
+  rate_limited: 'Too many attempts. Try again later.',
+  network: 'Cannot reach the server right now. Your progress is safe on this device.',
+};
+export function cloudError(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.code === 'locked') { const s = Number((e.body as { retryAfterSec?: number } | null)?.retryAfterSec ?? 900); return `Too many tries. Try again in ${Math.ceil(s / 60)} minute${s > 60 ? 's' : ''}.`; }
+    return TEXT[e.isNetwork ? 'network' : e.code] ?? `Server error (${e.code}).`;
+  }
+  return (e as Error)?.message ?? String(e);
+}
+
+const field = (label: string, type: string, ac: string, ph = '') => {
+  const l = h('label', 'ef-field');
+  l.innerHTML = `<span class="ef-label">${label}</span><input class="ef-input" type="${type}" autocomplete="${ac}" placeholder="${ph}" autocapitalize="none" spellcheck="false"/>`;
+  return l;
+};
+const val = (l: HTMLElement) => l.querySelector('input')!.value.trim();
+
+export function buildCloudPanel(ctx: ShellContext, cloud: CloudService, p: HTMLElement): void {
+  const msg = h('div', 'ef-form-error'); msg.setAttribute('role', 'status');
+  const fail = (t: string) => { msg.className = 'ef-form-error'; msg.textContent = t; };
+  const ok = (t: string) => { msg.className = 'ef-form-ok'; msg.textContent = t; };
+  const again = () => ctx.navigate('settings');
+
+  const s = cloud.session;
+  if (!s) {
+    p.append(h('p', 'ef-small ef-dim', 'Back up your progress and play on any device. Your current save becomes your first cloud save, nothing is lost.'));
+    const email = field('Email', 'email', 'email'), pw = field('Password', 'password', 'current-password', '8+ characters'), nm = field('Leaderboard name (optional)', 'text', 'off', '3-16 letters or numbers');
+    const check = (): string | null => {
+      if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(val(email))) return 'Enter a valid email address.';
+      if (pw.querySelector('input')!.value.length < 8) return 'Use at least 8 characters for the password.';
+      return null;
+    };
+    const busy = async (b: HTMLElement, run: () => Promise<void>) => { b.classList.add('is-busy'); try { await run(); } catch (e) { fail(cloudError(e)); } b.classList.remove('is-busy'); };
+    p.append(email, pw, nm, msg,
+      button('Create online account', 'ef-btn--primary ef-btn--block', (b) => busy(b, async () => {
+        const bad = check(); if (bad) return fail(bad);
+        const name = val(nm);
+        if (name && displayNameProblem(name)) return fail(NAME_PROBLEM_TEXT[displayNameProblem(name)!]);
+        await cloud.register(val(email), pw.querySelector('input')!.value, name || undefined, ctx.getSave());
+        ctx.toast('Online account created. Your progress is saved to the cloud.', 'good'); again();
+      })),
+      button('Log in', 'ef-btn--secondary ef-btn--block', (b) => busy(b, async () => {
+        const bad = check(); if (bad) return fail(bad);
+        const r = await cloud.login(val(email), pw.querySelector('input')!.value, ctx.getSave());
+        if (r.kind === 'adopted_cloud') { ctx.replaceSave(r.save); ctx.toast('Loaded your cloud save.', 'good'); }
+        else ctx.toast('Logged in. Cloud save is up to date.', 'good');
+        again();
+      })));
+    return;
+  }
+
+  p.append(h('div', 'ef-row', `<div class="ef-row__body"><div class="ef-row__title">${esc(s.email)}</div><div class="ef-row__sub">Cloud save: ${esc(cloud.status === 'offline' ? 'offline, will upload later' : cloud.status === 'error' ? 'last upload failed' : 'on')}</div></div>`));
+  const nm = field('Leaderboard name', 'text', 'off', '3-16 letters or numbers');
+  nm.querySelector('input')!.value = s.displayName ?? '';
+  p.append(nm, msg,
+    button('Save name', 'ef-btn--secondary ef-btn--block', async (b) => {
+      const name = val(nm), prob = displayNameProblem(name);
+      if (prob) return fail(NAME_PROBLEM_TEXT[prob]);
+      b.classList.add('is-busy');
+      try { await cloud.setDisplayName(name); ok('Name saved.'); } catch (e) { fail(cloudError(e)); }
+      b.classList.remove('is-busy');
+    }),
+    button('Save to cloud now', 'ef-btn--secondary ef-btn--block', async (b) => {
+      b.classList.add('is-busy');
+      const r = await cloud.push(ctx.getSave());
+      if (r.kind === 'ok') ok('Saved.'); else if (r.kind === 'offline') fail('Offline. Your progress is safe on this device.'); else if (r.kind === 'remote_won') { ctx.replaceSave(r.save); ok('Your cloud save had more progress, so it was loaded.'); } else fail(cloudError(new ApiError(0, r.code, r.code)));
+      b.classList.remove('is-busy');
+    }));
+
+  const list = h('div', 'ef-stack');
+  const bk = button('Cloud backups', 'ef-btn--ghost ef-btn--block', async (b) => {
+    b.classList.add('is-busy');
+    try {
+      const items = await cloud.listBackups();
+      list.innerHTML = '';
+      if (!items.length) list.append(h('p', 'ef-small ef-dim', 'No backups yet. The server keeps your last 3 saves.'));
+      for (const it of items) {
+        const row = h('div', 'ef-row', `<div class="ef-row__body"><div class="ef-row__title">${esc(new Date(it.savedAt).toLocaleString())}</div><div class="ef-row__sub">${it.reason === 'conflict_loser' ? 'Kept after a sync conflict' : it.reason === 'restore' ? 'Before a restore' : 'Previous save'}</div></div>`);
+        const end = h('div', 'ef-row__end');
+        end.append(button('Restore', 'ef-btn--sm ef-btn--secondary', async (rb) => {
+          rb.classList.add('is-busy');
+          try { const restored = await cloud.restoreBackup(it.slot, ctx.getSave().accountId); ctx.replaceSave(restored); ctx.toast('Backup restored.', 'good'); again(); }
+          catch (e) { fail(cloudError(e)); rb.classList.remove('is-busy'); }
+        }));
+        row.append(end); list.append(row);
+      }
+    } catch (e) { fail(cloudError(e)); }
+    b.classList.remove('is-busy');
+  });
+  p.append(bk, list, button('Log out of cloud save', 'ef-btn--danger ef-btn--block', async () => { await cloud.logout(); ctx.toast('Logged out of cloud save. Your progress stays on this device.', 'info'); again(); }));
+}

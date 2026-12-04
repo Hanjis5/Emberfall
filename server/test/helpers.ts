@@ -53,3 +53,12 @@ export function guestSave(accountId = 'acc_11111111-2222-3333-4444-555555555555'
   const s = createEmptySave(accountId, 'Guest');
   return mutate ? mutate(s) : s;
 }
+
+/** An ApiClient-compatible fetch that talks straight to the Worker (optionally "offline"). */
+export function workerFetch(app: TestApp, state: { offline?: boolean } = {}): typeof fetch {
+  return (async (url: string, init?: RequestInit) => {
+    if (state.offline) throw new TypeError('network down');
+    const u = new URL(url);
+    return worker.fetch(new Request(`https://api.test${u.pathname}${u.search}`, init), app.env);
+  }) as unknown as typeof fetch;
+}

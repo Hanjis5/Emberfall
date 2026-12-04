@@ -8,8 +8,10 @@ import type { AuthService } from '../services/auth';
 import { regenEnergy, msToNextEnergy, energyCap, syncQuests } from '../engine/rewards';
 import { CONFIG } from '../core/config';
 import { mergeMail, unreadCount } from '../engine/mail';
+import { compareProgress } from '../engine/progress';
 import { startFpsMeter } from './fpsMeter';
 import { startCoach } from './coach';
+import type { CloudService } from '../services/remote/cloud';
 import { evaluateFtue, isUnlocked, LOCK_HINT, routeFeature, skipFtue, unlockedSet } from '../engine/ftue';
 import type { MailProvider } from '../services/mail';
 import type { PromoProvider } from '../services/promo';
@@ -25,7 +27,7 @@ import { applyDailyLogin, claimableCount, esc, fmtCompact, fmtCountdown, fmtNum,
 
 export interface AdminStateShape { godMode: boolean; speedMultiplier: number; infiniteEnergy: boolean; skipBattles: boolean }
 /** Subset of GameServices (src/services/bootstrap.ts) that the shell needs. */
-export interface Services { mail: MailProvider; promos: PromoProvider; purchaseProvider: PurchaseProvider; verifier: ReceiptVerifier; clock: Clock; auth: AuthService; saves: SaveService; economy: EconomyService; content: ContentPack; newSeed(kind: string): number; bindSave(getSave: () => PlayerSave | null): void }
+export interface Services { cloud?: CloudService | null; mail: MailProvider; promos: PromoProvider; purchaseProvider: PurchaseProvider; verifier: ReceiptVerifier; clock: Clock; auth: AuthService; saves: SaveService; economy: EconomyService; content: ContentPack; newSeed(kind: string): number; bindSave(getSave: () => PlayerSave | null): void }
 
 /** AppContext plus shell-only capabilities used by settings/admin/login flows. */
 export interface ShellContext extends AppContext {
@@ -125,7 +127,10 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   const mailBtn = toolBtn('mail', 'Inbox', 'inbox');
   const mailBadge = h('span', 'ef-topbar__badge ef-hidden');
   mailBtn.append(mailBadge);
-  tools.append(mailBtn, settingsBtn);
+  const cloud = services.cloud ?? null;
+  const cloudPill = h('button', 'ef-cloudpill ef-hidden'); cloudPill.type = 'button';
+  cloudPill.addEventListener('click', () => ctx.navigate('settings'));
+  tools.append(cloudPill, mailBtn, settingsBtn);
   // Role is re-checked by src/admin in every cheat call; this is only visibility.
   if (ADMIN_ON && session.role === 'admin') tools.prepend(toolBtn('admin', 'Admin panel', 'admin', 'ef-topbar__btn--admin'));
 
@@ -264,6 +269,55 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     if (r !== 'battle' && pendingToasts.length) { const q = pendingToasts.splice(0); window.setTimeout(() => q.forEach((m) => toast(m, 'good')), 500); }
   }
 
+  // ----- cloud save (online builds only): push on stage clear / summon / boss result and on app close; never blocks play
+  const CLOUD_KINDS = new Set(['stage_clear', 'summon', 'sweep', 'boss_settle']);
+  let cloudDirty = false, cloudTimer: ReturnType<typeof setTimeout> | null = null;
+  const CLOUD_TEXT: Record<string, string> = { saved: 'Saved', saving: 'Saving', offline: 'Offline', error: 'Not saved', idle: 'Saved' };
+  function renderCloud(): void {
+    const on = !!cloud?.session;
+    cloudPill.classList.toggle('ef-hidden', !on);
+    if (!on) return;
+    const st = cloudDirty && cloud!.status === 'saved' ? 'saving' : cloud!.status;
+    cloudPill.textContent = CLOUD_TEXT[st] ?? 'Saved';
+    cloudPill.dataset.state = st;
+    cloudPill.title = st === 'offline' ? 'Offline: your progress is safe on this device and will upload when the connection returns.' : 'Cloud save';
+  }
+  async function pushCloud(keepalive = false): Promise<void> {
+    if (!cloud?.session || !cloudDirty) return;
+    cloudDirty = false;
+    const r = await cloud.push(save, { keepalive });
+    if (destroyed) return;
+    if (r.kind === 'offline' || r.kind === 'error') cloudDirty = true;
+    if (r.kind === 'remote_won') {
+      ctx.replaceSave(r.save);
+      toast('Your cloud save had more progress, so it was loaded. This device\'s copy is kept as a server backup.', 'info');
+    }
+    renderCloud();
+  }
+  function scheduleCloud(delay = 2500): void {
+    if (!cloud?.session) return;
+    cloudDirty = true; renderCloud();
+    if (cloudTimer) clearTimeout(cloudTimer);
+    cloudTimer = setTimeout(() => { cloudTimer = null; void pushCloud(); }, delay);
+  }
+  const unCloud = cloud?.onChange(renderCloud);
+  const cloudRetry = cloud ? setInterval(() => { if (cloudDirty && !cloudTimer) void pushCloud(); }, 60_000) : null;
+  const onOnline = () => { if (cloudDirty) void pushCloud(); };
+  window.addEventListener('online', onOnline);
+  renderCloud();
+  // Opening the app with a cloud session: take the cloud save if another device got further, else upload ours.
+  async function syncDown(): Promise<void> {
+    if (!cloud?.session) return;
+    try {
+      const c = await cloud.pull();
+      if (destroyed || !c) return;
+      const remote = cloud.fromCloud(c.save, save.accountId);
+      if (compareProgress(remote, save) > 0) { ctx.replaceSave(remote); toast('Loaded your newer cloud save.', 'good'); }
+      else if (compareProgress(save, remote) > 0) scheduleCloud(500);
+      else { cloudDirty = false; renderCloud(); }
+    } catch { cloudDirty = true; renderCloud(); }
+  }
+
   // ----- context
   const ctx: ShellContext = {
     get session() { return session; },
@@ -281,9 +335,11 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     getSave: () => save,
     update(fn) {
       const had = new Set(unlockedSet(save));
+      const nonceBefore = save.rngNonce;
       try { save = bookkeep(fn(save)); } catch (e) { toast(`Update failed: ${(e as Error).message}`, 'bad'); console.error(e); return; }
       for (const f of unlockedSet(save)) if (!had.has(f) && save.flags.ftue && !save.flags.ftue.skipped) { sfx('unlock'); const msg = `${f === 'quests' ? 'Daily Quests' : f[0]!.toUpperCase() + f.slice(1)} unlocked!`; if (route === 'battle') pendingToasts.push(msg); else toast(msg, 'good'); }
       autosaver.schedule();
+      if (save.rngNonce !== nonceBefore && CLOUD_KINDS.has(save.ledger[save.ledger.length - 1]?.kind ?? '')) scheduleCloud();
       chrome();
     },
     navigate,
@@ -292,7 +348,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     setSession(s) { session = s; },
     replaceSave(s) { save = bookkeep(applyDailyLogin(s, now(), DAILY_IDS)); autosaver.schedule(); mountRoute(); },
     async saveNow() { autosaver.cancel(); await services.saves.save(save.accountId, save); },
-    async logout() { await this.saveNow().catch(() => undefined); await services.auth.logout(); exit(); },
+    async logout() { await this.saveNow().catch(() => undefined); await pushCloud().catch(() => undefined); await services.auth.logout(); exit(); },
     leave: () => exit(),
     currentRoute: () => route,
   };
@@ -307,6 +363,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     } catch (e) { console.warn('mail sync failed', e); }
   }
   void syncMail();
+  void syncDown();
   const mailTimer = setInterval(() => void syncMail(), 5 * 60_000);
 
   // ----- timers & lifecycle
@@ -315,7 +372,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     const next = applyDailyLogin(save, now(), DAILY_IDS);
     if (next !== save) { save = bookkeep(next); autosaver.schedule(); chrome(); if (route === 'hearth' || route === 'quests') mountRoute(); }
   }, 60_000);
-  const flush = () => { void autosaver.flush(); };
+  const flush = () => { void pushCloud(true); void autosaver.flush(); };
   const onVis = () => { if (document.visibilityState === 'hidden') flush(); };
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('pagehide', flush);
@@ -330,7 +387,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   function destroy(): void {
     if (destroyed) return;
     destroyed = true;
-    clearInterval(secondTimer); clearInterval(minuteTimer); clearInterval(mailTimer); stopFps?.(); stopCoach?.();
+    clearInterval(secondTimer); clearInterval(minuteTimer); clearInterval(mailTimer); if (cloudRetry) clearInterval(cloudRetry); if (cloudTimer) clearTimeout(cloudTimer); unCloud?.(); window.removeEventListener('online', onOnline); stopFps?.(); stopCoach?.();
     document.removeEventListener('visibilitychange', onVis);
     document.removeEventListener('keydown', onKey);
     window.removeEventListener('pagehide', flush);

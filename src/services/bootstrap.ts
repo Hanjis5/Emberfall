@@ -1,7 +1,7 @@
 /**
  * Single wiring point. UI/main call `await createGameServices()` once; nothing else constructs services.
  *   local  (CONFIG.onlineEnabled=false): systemClock, LocalSaveService, BundledContentProvider, LocalPlaceholderVerifier, mock billing
- *   online (VITE_ONLINE=1): OffsetClock synced from API responses, RemoteSaveService (mirrored to local), RemoteContentProvider
+ *   online (VITE_ONLINE=1): OffsetClock synced from API responses, local saves + CloudService (cloud mirror), RemoteContentProvider
  *          (cache -> bundled fallback), RemoteReceiptVerifier, GooglePlayBillingProvider.
  * The economy is always the LocalEconomyService (optimistic client); online, the Worker re-validates its ledger.
  */
@@ -16,7 +16,7 @@ import { BundledContentProvider, RemoteContentProvider, buildBundledPack } from 
 import { createLocalEconomy, type LocalEconomyService } from './economy';
 import { GooglePlayBillingProvider, LocalMockPurchaseProvider, UnavailablePurchaseProvider, LocalPlaceholderVerifier, RemoteReceiptVerifier, type PurchaseProvider, type ReceiptVerifier } from './purchases';
 import { ApiClient, KeyValueOfflineQueue } from './remote/api';
-import { RemoteSaveService } from './remote/saveService';
+import { CloudService } from './remote/cloud';
 import { LocalFileMailProvider, RemoteMailProvider, type MailProvider } from './mail';
 import { LocalHashedPromoProvider, RemotePromoProvider, type PromoProvider } from './promo';
 import { LocalSaveService, type SaveService } from './save';
@@ -39,6 +39,8 @@ export interface GameServices {
   bindSave(getSave: () => PlayerSave | null): void;
   /** null when running locally. */
   api: ApiClient | null;
+  /** Online account + cloud save; null when running locally (VITE_ONLINE=0). */
+  cloud: CloudService | null;
 }
 export interface BootOptions { store?: KeyValueStore; clock?: Clock; online?: boolean; fetch?: typeof fetch; getSave?: () => PlayerSave | null; getToken?: () => string | null }
 
@@ -63,11 +65,12 @@ export async function createGameServices(opts: BootOptions = {}): Promise<GameSe
   const store = opts.store ?? getDefaultStore();
   const offset = online && !opts.clock ? new OffsetClock(systemClock) : null;
   const clock: Clock = opts.clock ?? offset ?? systemClock;
-  let token: string | null = null;
-  const api = online ? new ApiClient({ fetch: opts.fetch, getToken: opts.getToken ?? (() => token), clock: offset ?? undefined, queue: new KeyValueOfflineQueue(store, () => clock.now()) }) : null;
+  const cloud = online ? new CloudService(store, () => clock.now()) : null;
+  const api = online ? new ApiClient({ fetch: opts.fetch, getToken: opts.getToken ?? (() => cloud?.token() ?? null), clock: offset ?? undefined, queue: new KeyValueOfflineQueue(store, () => clock.now()) }) : null;
+  if (cloud && api) { cloud.bind(api); await cloud.init(); }
 
   const local = new LocalSaveService({ store, clock });
-  const saves: SaveService = api ? new RemoteSaveService(api, { mirror: local, now: () => clock.now() }) : local;
+  const saves: SaveService = local;
   const auth = new LocalAuthService({ store, clock, onAccountDeleted: async (id) => { await saves.delete(id).catch(() => undefined); } });
   const provider = online ? new RemoteContentProvider({ store, fetch: opts.fetch }) : new BundledContentProvider();
   const content = await provider.load().catch(() => buildBundledPack());
@@ -75,9 +78,8 @@ export async function createGameServices(opts: BootOptions = {}): Promise<GameSe
 
   let getSave = opts.getSave ?? (() => null);
   const seed = createSeeder(() => getSave());
-  void token;
   return {
-    clock, store, auth, saves, api, content,
+    clock, store, auth, saves, api, cloud, content,
     economy: createLocalEconomy({ clock, content }),
     purchaseProvider: online ? new GooglePlayBillingProvider() : CONFIG.testBuild ? new LocalMockPurchaseProvider() : new UnavailablePurchaseProvider(),
     verifier: api ? new RemoteReceiptVerifier(api) : new LocalPlaceholderVerifier(clock),

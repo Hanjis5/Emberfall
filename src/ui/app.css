@@ -247,3 +247,8 @@ body { overflow: hidden; }
 
 .ef-tab.is-locked { opacity: .45; } .ef-tab__lock { position: absolute; top: 6px; right: calc(50% - 22px); display: grid; place-items: center; }
 .ef-btn.is-locked { opacity: .5; }
+
+/* Cloud save indicator (online builds, signed in) */
+.ef-cloudpill { flex: none; height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid var(--ef-line); background: rgba(10, 16, 30, .7); color: #9fe3b0; font: 700 10px/20px var(--ef-font-ui, system-ui); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; align-self: center; }
+.ef-cloudpill[data-state="offline"], .ef-cloudpill[data-state="error"] { color: #ffb4a0; }
+.ef-cloudpill[data-state="saving"] { color: var(--ef-gold-hi); }

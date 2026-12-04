@@ -51,7 +51,7 @@ export interface ApiClientOptions {
   sleep?: (ms: number) => Promise<void>;
   queue?: OfflineQueue;
 }
-export interface RequestOpts { headers?: Record<string, string>; /** default: GET/PUT/DELETE true, POST false */ idempotent?: boolean; /** queue instead of failing when offline */ queueIfOffline?: boolean }
+export interface RequestOpts { headers?: Record<string, string>; /** default: GET/PUT/DELETE true, POST false */ idempotent?: boolean; /** queue instead of failing when offline */ queueIfOffline?: boolean; /** let the request outlive the page (app close) */ keepalive?: boolean }
 export interface ApiResponse<T> { status: number; data: T; headers: Headers }
 
 export class ApiClient {
@@ -72,7 +72,7 @@ export class ApiClient {
     for (let i = 0; i < attempts; i++) {
       if (i > 0) await this.sleep(this.o.backoffMs * 2 ** (i - 1));
       let res: Response;
-      try { res = await f(this.base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }); }
+      try { res = await f(this.base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), ...(opts.keepalive ? { keepalive: true } : {}) }); }
       catch (e) { last = new ApiError(0, 'network', e instanceof Error ? e.message : 'network error'); continue; }
       const data = await this.parse(res);
       this.syncClock(res, data);
