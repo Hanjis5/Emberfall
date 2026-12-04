@@ -13,6 +13,7 @@ import type { Env } from './env';
 import { getProfile, login, logout, register, setDisplayName, setTimeZone } from './auth';
 import { deleteSave, getSave, listBackups, putSave, restoreBackup } from './save';
 import { claim } from './economy';
+import { getManifest } from './content';
 import { getEvents } from './events';
 import { finishBossRush, getBossRush, startBossRush } from './bossRush';
 import { finishAttack, getBoard, getMe, getOpponents, putDefense, refreshOpponents, startAttack } from './arena';
@@ -59,8 +60,8 @@ export const routes: Route[] = [
   { method: 'POST', pattern: '/v1/economy/claim', contract: 'body {txns: EconomyTxn[], squad?} -> 200 {accepted:nonce[], skipped, rejected:{nonce,kind,reason}|null, nonce, save}. Replays each txn from the server\'s own state (nonce, seed from the cloud account id, clock, result and deltas); stage clears and boss settles also replay the battle; purchases, promo codes and admin edits are rejected (unsupported_online).', handler: (req, env) => claim(req, env) },
   { method: 'POST', pattern: '/v1/purchases/verify', contract: 'body {sku, purchaseToken, accountId} -> 200 VerifiedReceipt {sku,receiptId,provider:"google_play",verifiedBy:"server",at} | 402 rejected. Google Play Developer API check, acknowledge/consume, INSERT purchases (receipt UNIQUE), idempotent per token.',
     handler: notImplemented('POST /v1/purchases/verify  {sku,purchaseToken,accountId} -> VerifiedReceipt') },
-  { method: 'GET', pattern: '/v1/content/manifest', contract: '-> 200 {version,url,sha256,minAppVersion} from content_versions WHERE active=1 (url is relative to https://files.hemiller.com/). Clients may also read content/manifest.json straight from R2.',
-    handler: notImplemented('GET /v1/content/manifest -> ContentManifest') },
+  { method: 'GET', pattern: '/v1/content/manifest', contract: '?appVersion=&contentVersion=&sha256= (all optional, no auth) -> 200 {version,url,sha256,minAppVersion,parts:{heroes|enemies|chapters|quests|bonds:{count,sha256}}[,match,action:ok|download|update_app]} | 426 update_required (appVersion below minAppVersion). Describes the pack the server replays with (the bundled one); url is relative to https://files.hemiller.com/.',
+    handler: (req, env) => getManifest(req, env) },
 ];
 
 function match(pattern: string, path: string): Record<string, string> | null {

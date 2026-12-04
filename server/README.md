@@ -25,8 +25,8 @@ After a schema change, delete `server/.wrangler` and re-run `db:local` (the loca
 
 ## Endpoints
 Implemented: `POST /v1/auth/register|login|logout`, `GET /v1/profile`, `PUT /v1/profile/name`, `GET|PUT|DELETE /v1/save`, `GET /v1/save/backups`,
-`POST /v1/save/backups/:slot/restore`, `POST /v1/economy/claim`, `GET /v1/arena/me|opponents|leaderboard`, `PUT /v1/arena/defense`, `POST /v1/arena/refresh|start|finish`, `POST /v1/boss/start`, `POST|GET /v1/leaderboard/boss`, `GET /v1/mail`, `GET /v1/events`, `GET /v1/bossrush`, `POST /v1/bossrush/start|finish`.
-Still 501: `POST /v1/auth/google`, `POST /v1/purchases/verify`, `GET /v1/content/manifest`. Transactions of kind `purchase`, `promo_redeem` and `admin` are refused by `/v1/economy/claim` until their server-side tables exist.
+`POST /v1/save/backups/:slot/restore`, `POST /v1/economy/claim`, `GET /v1/arena/me|opponents|leaderboard`, `PUT /v1/arena/defense`, `POST /v1/arena/refresh|start|finish`, `POST /v1/boss/start`, `POST|GET /v1/leaderboard/boss`, `GET /v1/mail`, `GET /v1/events`, `GET /v1/bossrush`, `POST /v1/bossrush/start|finish`, `GET /v1/content/manifest` (the bundled pack the server replays with: version, sha256, per-section hashes; `?appVersion=` below `minAppVersion` -> 426 `update_required`; `?contentVersion=&sha256=` -> `action` ok|download|update_app).
+Still 501: `POST /v1/auth/google`, `POST /v1/purchases/verify`. Transactions of kind `purchase`, `promo_redeem` and `admin` are refused by `/v1/economy/claim` until their server-side tables exist.
 Client counterparts: `src/services/remote/*` (`cloud.ts` is the online client), `src/ui/screens/cloudPanel.ts`, `bossBoard.ts`.
 
 ## Content publishing (also local until approved)

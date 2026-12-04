@@ -29,7 +29,7 @@ import { applyDailyLogin, claimableCount, esc, fmtCompact, fmtCountdown, fmtNum,
 
 export interface AdminStateShape { godMode: boolean; speedMultiplier: number; infiniteEnergy: boolean; skipBattles: boolean }
 /** Subset of GameServices (src/services/bootstrap.ts) that the shell needs. */
-export interface Services { history?: (accountId: string) => TxnHistory; cloud?: CloudService | null; mail: MailProvider; promos: PromoProvider; purchaseProvider: PurchaseProvider; verifier: ReceiptVerifier; clock: Clock; auth: AuthService; saves: SaveService; economy: EconomyService; content: ContentPack; newSeed(kind: string): number; bindSave(getSave: () => PlayerSave | null): void }
+export interface Services { contentCheck?: Promise<import('../services/content').ServerContentCheck> | null; history?: (accountId: string) => TxnHistory; cloud?: CloudService | null; mail: MailProvider; promos: PromoProvider; purchaseProvider: PurchaseProvider; verifier: ReceiptVerifier; clock: Clock; auth: AuthService; saves: SaveService; economy: EconomyService; content: ContentPack; newSeed(kind: string): number; bindSave(getSave: () => PlayerSave | null): void }
 
 /** AppContext plus shell-only capabilities used by settings/admin/login flows. */
 export interface ShellContext extends AppContext {
@@ -307,6 +307,8 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     cloudTimer = setTimeout(() => { cloudTimer = null; void pushCloud(); }, delay);
   }
   const unCloud = cloud?.onChange(renderCloud);
+  // Online builds: the server replays with its own content pack. An app too old for it is told to update (once, at start).
+  void services.contentCheck?.then((c) => { if (!destroyed && c.kind === 'update_required') toast(c.message, 'bad'); });
   const cloudRetry = cloud ? setInterval(() => { if (cloudDirty && !cloudTimer) void pushCloud(); }, 60_000) : null;
   const onOnline = () => { if (cloudDirty) void pushCloud(); };
   window.addEventListener('online', onOnline);

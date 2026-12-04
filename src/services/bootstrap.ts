@@ -12,7 +12,7 @@ import { hashSeed, txnSeed } from '../core/rng';
 import type { PlayerSave } from '../core/types';
 import { setActiveContent } from '../data/registry';
 import { LocalAuthService, type AuthService } from './auth';
-import { BundledContentProvider, RemoteContentProvider, buildBundledPack } from './content';
+import { BundledContentProvider, RemoteContentProvider, buildBundledPack, checkServerContent, type ServerContentCheck } from './content';
 import { createLocalEconomy, type LocalEconomyService } from './economy';
 import { GooglePlayBillingProvider, LocalMockPurchaseProvider, UnavailablePurchaseProvider, LocalPlaceholderVerifier, RemoteReceiptVerifier, type PurchaseProvider, type ReceiptVerifier } from './purchases';
 import { ApiClient, KeyValueOfflineQueue } from './remote/api';
@@ -30,6 +30,8 @@ export interface GameServices {
   saves: SaveService;
   economy: LocalEconomyService;
   content: ContentPack;
+  /** Online only: does the server replay with this pack, and is this app new enough for it? null when local. */
+  contentCheck: Promise<ServerContentCheck> | null;
   purchaseProvider: PurchaseProvider;
   verifier: ReceiptVerifier;
   mail: MailProvider;
@@ -84,6 +86,7 @@ export async function createGameServices(opts: BootOptions = {}): Promise<GameSe
   const seed = createSeeder(() => getSave());
   return {
     clock, store, auth, saves, api, cloud, content,
+    contentCheck: api ? checkServerContent(api, content) : null,
     history: (id) => (histories.get(id) ?? histories.set(id, new TxnHistory(store, id)).get(id)!),
     economy: createLocalEconomy({ clock, content }),
     purchaseProvider: online ? new GooglePlayBillingProvider() : CONFIG.testBuild ? new LocalMockPurchaseProvider() : new UnavailablePurchaseProvider(),

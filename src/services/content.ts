@@ -153,3 +153,28 @@ export class RemoteContentProvider implements ContentProvider {
     } catch { return null; }
   }
 }
+
+// ---- server agreement -----------------------------------------------------------
+/** What the Worker answers on GET /v1/content/manifest (see server/src/content.ts). */
+export type ServerContentCheck =
+  | { kind: 'ok'; version: number; sha256: string }
+  /** The server replays with a different pack: download it (RemoteContentProvider) before playing online. */
+  | { kind: 'download'; version: number; sha256: string }
+  /** This app build is too old for the server's content (426 update_required, or the server is ahead of what this build can read). */
+  | { kind: 'update_required'; minAppVersion: number; message: string }
+  | { kind: 'unknown'; error: string };
+export interface ManifestGetter { get<T>(path: string): Promise<T> }
+
+/** Asks the server which content version it replays with and whether this app's pack is the same one. Never throws. */
+export async function checkServerContent(api: ManifestGetter, pack: ContentPack, appVersion: number = APP_VERSION): Promise<ServerContentCheck> {
+  try {
+    const sha = await sha256Hex(JSON.stringify(pack));
+    const m = await api.get<{ version: number; sha256: string; minAppVersion: number; action?: string }>(`/v1/content/manifest?appVersion=${appVersion}&contentVersion=${pack.version}&sha256=${sha}`);
+    if (m.minAppVersion > appVersion || m.action === 'update_app') return { kind: 'update_required', minAppVersion: m.minAppVersion, message: 'Update the app from Google Play to keep playing online.' };
+    return m.action === 'ok' ? { kind: 'ok', version: m.version, sha256: m.sha256 } : { kind: 'download', version: m.version, sha256: m.sha256 };
+  } catch (e) {
+    const x = e as { status?: number; code?: string; body?: { minAppVersion?: number; message?: string } };
+    if (x?.status === 426 || x?.code === 'update_required') return { kind: 'update_required', minAppVersion: x.body?.minAppVersion ?? appVersion + 1, message: x.body?.message ?? 'Update the app from Google Play to keep playing online.' };
+    return { kind: 'unknown', error: e instanceof Error ? e.message : String(e) };
+  }
+}
