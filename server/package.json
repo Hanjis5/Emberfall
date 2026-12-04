@@ -1,0 +1,17 @@
+{
+  "name": "emberfall-api",
+  "version": "1.0.0",
+  "description": "Emberfall API Worker (local only; never deployed)",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8787",
+    "db:local": "wrangler d1 execute emberfall --local --file=schema.sql",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261202.1",
+    "wrangler": "^4.171.0"
+  },
+  "private": true,
+  "type": "module"
+}

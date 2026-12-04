@@ -1,0 +1,139 @@
+import { displayNameProblem } from '../../src/core/displayName';
+import { hashPassword, newAccountId, newToken, pbkdf2, sha256Hex, timingSafeEqual, PBKDF2_ITERATIONS } from './crypto';
+import type { Env } from './env';
+import { insertFirstSave, parseSaveBody } from './save';
+import { DAY_MS, clientIp, err, json, now, readJson } from './util';
+
+export const SESSION_TTL_MS = 30 * DAY_MS;
+export const LOGIN_MAX_FAILURES = 5;
+export const LOGIN_WINDOW_MS = 15 * 60_000;
+const REGISTER_MAX_PER_HOUR = 10;
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/;
+// Fixed dummy so an unknown email costs the same PBKDF2 time as a known one.
+const DUMMY_SALT = 'AAAAAAAAAAAAAAAAAAAAAA==';
+
+export interface AuthedUser { accountId: string; role: 'player' | 'admin' | 'support' }
+
+const normEmail = (v: unknown): string | null => {
+  if (typeof v !== 'string') return null;
+  const e = v.trim().toLowerCase();
+  return e.length <= 254 && EMAIL_RE.test(e) ? e : null;
+};
+
+async function roleOf(env: Env, accountId: string): Promise<AuthedUser['role']> {
+  const r = await env.DB.prepare('SELECT role FROM admin_roles WHERE account_id = ?').bind(accountId).first<{ role: 'admin' | 'support' }>();
+  return r?.role ?? 'player';
+}
+
+async function createSession(env: Env, accountId: string): Promise<{ token: string; expiresAt: number }> {
+  const token = newToken(), t = now(env), expiresAt = t + SESSION_TTL_MS;
+  await env.DB.prepare('INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)').bind(await sha256Hex(token), accountId, t, expiresAt).run();
+  await env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(t).run();
+  return { token, expiresAt };
+}
+
+/** Bearer token -> account, or null (missing, unknown, expired, banned). */
+export async function authenticate(req: Request, env: Env): Promise<AuthedUser | null> {
+  const m = /^Bearer\s+(\S+)$/.exec(req.headers.get('Authorization') ?? '');
+  if (!m) return null;
+  const row = await env.DB.prepare('SELECT s.account_id AS id, a.banned AS banned FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ? AND s.expires_at > ?')
+    .bind(await sha256Hex(m[1]!), now(env)).first<{ id: string; banned: number }>();
+  if (!row || row.banned) return null;
+  return { accountId: row.id, role: await roleOf(env, row.id) };
+}
+
+async function failuresIn(env: Env, key: string, since: number): Promise<{ n: number; oldest: number }> {
+  const r = await env.DB.prepare('SELECT COUNT(*) AS n, MIN(at) AS oldest FROM login_failures WHERE key = ? AND at > ?').bind(key, since).first<{ n: number; oldest: number | null }>();
+  return { n: r?.n ?? 0, oldest: r?.oldest ?? 0 };
+}
+const recordFailure = (env: Env, key: string) => env.DB.prepare('INSERT INTO login_failures (key, at) VALUES (?, ?)').bind(key, now(env)).run();
+
+export async function register(req: Request, env: Env): Promise<Response> {
+  const body = await readJson(req);
+  if (!body) return err('invalid_body', 400);
+  const email = normEmail(body.email);
+  if (!email) return err('invalid_email', 400);
+  const password = body.password;
+  if (typeof password !== 'string' || password.length < 8 || password.length > 128 || password.toLowerCase() === email) return err('invalid_password', 400, { detail: 'Use 8 to 128 characters.' });
+  let displayName: string | null = null;
+  if (body.displayName !== undefined && body.displayName !== null && body.displayName !== '') {
+    if (typeof body.displayName !== 'string' || displayNameProblem(body.displayName)) return err('invalid_display_name', 400);
+    displayName = body.displayName;
+  }
+  const t = now(env), ip = `reg:${clientIp(req)}`;
+  if ((await failuresIn(env, ip, t - 3_600_000)).n >= REGISTER_MAX_PER_HOUR) return err('rate_limited', 429);
+
+  let accountId = newAccountId();
+  let guestSave: ReturnType<typeof parseSaveBody> | null = null;
+  if (body.guestSave !== undefined) {
+    guestSave = parseSaveBody(body.guestSave);
+    if (!guestSave.ok) return err(guestSave.error, 400);
+    accountId = guestSave.save.accountId;
+    if (await env.DB.prepare('SELECT 1 AS x FROM accounts WHERE account_id = ?').bind(accountId).first()) return err('account_exists', 409);
+  }
+  if (await env.DB.prepare('SELECT 1 AS x FROM accounts WHERE email = ?').bind(email).first()) return err('email_taken', 409);
+  if (displayName && await env.DB.prepare('SELECT 1 AS x FROM accounts WHERE display_name = ?').bind(displayName).first()) return err('display_name_taken', 409);
+
+  const h = await hashPassword(password);
+  try {
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO accounts (account_id, email, password_hash, password_salt, password_iter, display_name, guest, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)').bind(accountId, email, h.hash, h.salt, h.iterations, displayName, t),
+      env.DB.prepare('INSERT INTO identities (provider, external_id, account_id, linked_at) VALUES (?, ?, ?, ?)').bind('local_password', email, accountId, t),
+    ]);
+  } catch { return err('email_taken', 409); }
+  await recordFailure(env, ip);
+  if (guestSave?.ok) await insertFirstSave(env, accountId, guestSave.save, guestSave.json);
+  const s = await createSession(env, accountId);
+  return json({ token: s.token, expiresAt: s.expiresAt, accountId, role: 'player', displayName, upgraded: !!guestSave?.ok }, 201);
+}
+
+export async function login(req: Request, env: Env): Promise<Response> {
+  const body = await readJson(req, 10_000);
+  const email = normEmail(body?.email);
+  if (!body || !email || typeof body.password !== 'string' || body.password.length > 128) return err('bad_credentials', 401);
+  const t = now(env), since = t - LOGIN_WINDOW_MS, ipKey = `ip:${clientIp(req)}`, emailKey = `email:${email}`;
+  const [fe, fi] = await Promise.all([failuresIn(env, emailKey, since), failuresIn(env, ipKey, since)]);
+  if (fe.n >= LOGIN_MAX_FAILURES || fi.n >= LOGIN_MAX_FAILURES) {
+    const oldest = fe.n >= LOGIN_MAX_FAILURES ? fe.oldest : fi.oldest;
+    return err('locked', 429, { retryAfterSec: Math.max(1, Math.ceil((oldest + LOGIN_WINDOW_MS - t) / 1000)) });
+  }
+  const a = await env.DB.prepare('SELECT account_id, password_hash, password_salt, password_iter, banned FROM accounts WHERE email = ?').bind(email)
+    .first<{ account_id: string; password_hash: string | null; password_salt: string | null; password_iter: number | null; banned: number }>();
+  const derived = await pbkdf2(body.password, a?.password_salt ?? DUMMY_SALT, a?.password_iter ?? PBKDF2_ITERATIONS);
+  if (!a || !a.password_hash || !timingSafeEqual(derived, a.password_hash)) {
+    await recordFailure(env, emailKey); await recordFailure(env, ipKey);
+    return err('bad_credentials', 401);
+  }
+  if (a.banned) return err('banned', 403);
+  await env.DB.prepare('DELETE FROM login_failures WHERE key = ? OR at < ?').bind(emailKey, t - LOGIN_WINDOW_MS * 4).run();
+  const s = await createSession(env, a.account_id);
+  const d = await env.DB.prepare('SELECT display_name FROM accounts WHERE account_id = ?').bind(a.account_id).first<{ display_name: string | null }>();
+  return json({ token: s.token, expiresAt: s.expiresAt, accountId: a.account_id, role: await roleOf(env, a.account_id), displayName: d?.display_name ?? null });
+}
+
+export async function logout(req: Request, env: Env): Promise<Response> {
+  const m = /^Bearer\s+(\S+)$/.exec(req.headers.get('Authorization') ?? '');
+  if (m) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256Hex(m[1]!)).run();
+  return new Response(null, { status: 204 });
+}
+
+export async function getProfile(req: Request, env: Env): Promise<Response> {
+  const u = await authenticate(req, env);
+  if (!u) return err('unauthorized', 401);
+  const a = await env.DB.prepare('SELECT email, display_name FROM accounts WHERE account_id = ?').bind(u.accountId).first<{ email: string | null; display_name: string | null }>();
+  return json({ accountId: u.accountId, email: a?.email ?? null, displayName: a?.display_name ?? null, role: u.role });
+}
+
+export async function setDisplayName(req: Request, env: Env): Promise<Response> {
+  const u = await authenticate(req, env);
+  if (!u) return err('unauthorized', 401);
+  const body = await readJson(req, 2000);
+  const name = body?.displayName;
+  if (typeof name !== 'string') return err('invalid_display_name', 400);
+  const problem = displayNameProblem(name);
+  if (problem) return err('invalid_display_name', 400, { detail: problem });
+  const taken = await env.DB.prepare('SELECT account_id FROM accounts WHERE display_name = ?').bind(name).first<{ account_id: string }>();
+  if (taken && taken.account_id !== u.accountId) return err('display_name_taken', 409);
+  await env.DB.prepare('UPDATE accounts SET display_name = ? WHERE account_id = ?').bind(name, u.accountId).run();
+  return json({ displayName: name });
+}

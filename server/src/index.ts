@@ -9,35 +9,32 @@
  *  - Errors: { error: '<code>' } with a 4xx/5xx status.
  *  - Roles (admin/support) are read from D1 `admin_roles` per request - the real admin gate.
  */
-export interface Env {
-  DB: D1Database;
-  FILES: R2Bucket;
-  ALLOWED_ORIGINS: string;
-  CONTENT_PREFIX: string;
-  // secrets (wrangler secret put): JWT_SECRET, GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET
-}
+import type { Env } from './env';
+import { getProfile, login, logout, register, setDisplayName } from './auth';
+import { deleteSave, getSave, listBackups, putSave, restoreBackup } from './save';
+import { json } from './util';
+export type { Env } from './env';
 
 type Handler = (req: Request, env: Env, params: Record<string, string>) => Promise<Response>;
 interface Route { method: string; pattern: string; handler: Handler; contract: string }
 
-const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
-  new Response(JSON.stringify({ ...(body as object), serverTime: Date.now() }), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 const notImplemented = (contract: string): Handler => async () => json({ error: 'not_implemented', contract }, 501);
 
 export const routes: Route[] = [
-  { method: 'POST', pattern: '/v1/auth/register', contract: 'body {username,password,guestAccountId?} -> 200 {token, accountId, role} | 409 username_taken. Creates accounts+identities(local_password); if guestAccountId is given the guest account is UPGRADED (same accountId).',
-    handler: notImplemented('POST /v1/auth/register  {username,password,guestAccountId?} -> {token,accountId,role}') },
-  { method: 'POST', pattern: '/v1/auth/login', contract: 'body {username,password} -> 200 {token, accountId, role} | 401 bad_credentials | 429 locked',
-    handler: notImplemented('POST /v1/auth/login  {username,password} -> {token,accountId,role}') },
+  { method: 'POST', pattern: '/v1/auth/register', contract: 'body {email,password,displayName?,guestSave?} -> 201 {token,expiresAt,accountId,role,displayName,upgraded} | 409 email_taken|display_name_taken|account_exists. guestSave (the guest\'s local save) becomes the first cloud save under the same accountId.',
+    handler: (req, env) => register(req, env) },
+  { method: 'POST', pattern: '/v1/auth/login', contract: 'body {email,password} -> 200 {token,expiresAt,accountId,role,displayName} | 401 bad_credentials | 429 locked (5 failures / 15 min per email and per IP)',
+    handler: (req, env) => login(req, env) },
+  { method: 'POST', pattern: '/v1/auth/logout', contract: '-> 204 (deletes the session)', handler: (req, env) => logout(req, env) },
+  { method: 'GET', pattern: '/v1/profile', contract: '-> {accountId,email,displayName,role}', handler: (req, env) => getProfile(req, env) },
+  { method: 'PUT', pattern: '/v1/profile/name', contract: 'body {displayName} 3-16 letters/digits, filtered -> {displayName} | 400 | 409 display_name_taken', handler: (req, env) => setDisplayName(req, env) },
   { method: 'POST', pattern: '/v1/auth/google', contract: 'body {playerId, serverAuthCode, accountId?} -> 200 {token, accountId}. Exchange serverAuthCode with Google (never trust playerId alone); map identities(google_play_games, playerId) -> account; link to accountId if given and free, else create.',
     handler: notImplemented('POST /v1/auth/google  {playerId,serverAuthCode,accountId?} -> {token,accountId}') },
-  { method: 'GET', pattern: '/v1/save', contract: '-> 200 {save, revision} | 404',
-    handler: notImplemented('GET /v1/save -> {save,revision}') },
-  { method: 'PUT', pattern: '/v1/save', contract: 'If-Match: <revision>|* body {save} -> 200 {revision} | 409 {save,revision} on mismatch. Reject saves whose ledger fails replay or whose currencies drift from the verified ledger.',
-    handler: notImplemented('PUT /v1/save  If-Match -> {revision} | 409 {save,revision}') },
-  { method: 'GET', pattern: '/v1/save/backups', contract: '-> 200 [{slot,savedAt}]', handler: notImplemented('GET /v1/save/backups') },
-  { method: 'POST', pattern: '/v1/save/backups/:slot/restore', contract: '-> 200 {save,revision}', handler: notImplemented('POST /v1/save/backups/:slot/restore') },
-  { method: 'DELETE', pattern: '/v1/save', contract: '-> 204', handler: notImplemented('DELETE /v1/save') },
+  { method: 'GET', pattern: '/v1/save', contract: '-> 200 {save, revision} | 404', handler: (req, env) => getSave(req, env) },
+  { method: 'PUT', pattern: '/v1/save', contract: 'If-Match: <revision>|* body {save} -> 200 {revision} | 409 {save,revision,conflict} (the save with more progress is kept; the other is backed up)', handler: (req, env) => putSave(req, env) },
+  { method: 'GET', pattern: '/v1/save/backups', contract: '-> 200 {backups:[{slot,savedAt,reason}]} (last 3, slot 0 newest)', handler: (req, env) => listBackups(req, env) },
+  { method: 'POST', pattern: '/v1/save/backups/:slot/restore', contract: '-> 200 {save,revision}; the current save is backed up first', handler: (req, env, p) => restoreBackup(req, env, p) },
+  { method: 'DELETE', pattern: '/v1/save', contract: '-> 204', handler: (req, env) => deleteSave(req, env) },
   { method: 'POST', pattern: '/v1/economy/claim',
     contract: 'body {txns: EconomyTxn[], saveBeforeRevision} -> 200 {accepted: txnId[], rejected: {txnId, reason}[], save}. For each txn: load save_before, check nonce == save.rngNonce and seed == txnSeed(account, kind, nonce), re-run the SAME pure engine (src/engine/*, src/core/rng.ts, shared via a build step or npm workspace) with mulberry32(seed) and the pinned ContentPack version, compare result+deltas; for stage_clear also replay createBattle(squad snapshot, waves, claim.seed) and require claim.seed unused (battle_seeds).',
     handler: notImplemented('POST /v1/economy/claim  {txns} -> {accepted,rejected,save}') },
