@@ -58,9 +58,9 @@ export const shopCatalog: ShopItem[] = [
   dia('diamonds_2500', 'Chest of Embers', 19.99, 2500, 400),
   dia('diamonds_6500', 'Hoard of Embers', 49.99, 6500, 1300),
   // Gold packs (real money)
-  money('gold_20k', 'gold_pack', 'Purse of Gold', '20,000 gold.', 1.99, { gold: 20_000 }),
-  money('gold_120k', 'gold_pack', 'Strongbox of Gold', '120,000 gold.', 9.99, { gold: 120_000 }),
-  money('gold_700k', 'gold_pack', 'Vault of Gold', '700,000 gold.', 49.99, { gold: 700_000 }),
+  money('gold_20k', 'gold_pack', 'Purse of Gold', '50,000 gold.', 1.99, { gold: 50_000 }),
+  money('gold_120k', 'gold_pack', 'Strongbox of Gold', '350,000 gold.', 9.99, { gold: 350_000 }),
+  money('gold_700k', 'gold_pack', 'Vault of Gold', '2,000,000 gold.', 49.99, { gold: 2_000_000 }),
   // Ember Pass (monthly)
   money('ember_pass', 'pass', 'Ember Pass', `Monthly: 500 gems now, plus 80 gems and 10,000 gold daily for ${EMBER_PASS_DAYS} days.`,
     4.99, { diamonds: 500 }, { durationDays: EMBER_PASS_DAYS }),

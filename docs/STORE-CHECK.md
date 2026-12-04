@@ -1,4 +1,6 @@
-# Store pack check (2026-12-04, report only: no price or content changed)
+# Store pack check (2026-12-04)
+
+**Update 2026-12-04, approved by owner:** gold packs raised (prices unchanged, SKU ids unchanged for Play Console): Purse 20,000 -> 50,000; Strongbox 120,000 -> 350,000; Vault 700,000 -> 2,000,000. Each now gives about 7-10% more gold per dollar than buying the nearest gem pack and converting, so buying gold directly is never the worse deal. No change to gem packs, passes or free income.
 
 Reproduce: `node scripts/run-ts.mjs scripts/store-check.ts` (reads `src/services/catalog.ts` and `src/engine/summon.ts` live).
 
@@ -14,9 +16,9 @@ Economy it is checked against: premium pull 300 gems; Ultra 2%, soft pity from p
 | diamonds_1200 | $9.99 | 1350 | 2550 | 135 | 255 | 135 | 4.5 |  |
 | diamonds_2500 | $19.99 | 2900 | 5400 | 145 | 270 | 145 | 9.7 |  |
 | diamonds_6500 | $49.99 | 7800 | 14300 | 156 | 286 | 156 | 26.0 |  |
-| gold_20k | $1.99 | 0 |  | 0 |  | 42 | 0.3 | 10,050 gold/$ |
-| gold_120k | $9.99 | 0 |  | 0 |  | 50 | 1.7 | 12,012 gold/$ |
-| gold_700k | $49.99 | 0 |  | 0 |  | 58 | 9.7 | 14,003 gold/$ |
+| gold_20k | $1.99 | 0 |  | 0 |  | 105 | 0.7 | 25,126 gold/$ (50,000 gold) |
+| gold_120k | $9.99 | 0 |  | 0 |  | 146 | 4.9 | 35,035 gold/$ (350,000 gold) |
+| gold_700k | $49.99 | 0 |  | 0 |  | 167 | 27.8 | 40,008 gold/$ (2,000,000 gold) |
 | ember_pass | $4.99 | 500 |  | 100 |  | 832 | 13.8 | 2,900 gems (581/$) + 300k gold if claimed all 30 days |
 | energy_pass | $4.99 | 0 |  | 0 |  | 434 | 7.2 | 900 gems + 1,900 energy if claimed all 30 days |
 | starter_bundle | $4.99 | 300 |  | 60 |  | 419 | 7.0 | + Rare hero, 10 standard scrolls (not counted) |
