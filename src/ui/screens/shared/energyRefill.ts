@@ -1,5 +1,6 @@
 // Energy refill pop-up: free window, gem refills (price rises per full refill today), link to the gem shop.
 import type { AppContext } from '../../context';
+import type { ShellContext } from '../../app';
 import { icon } from '../../../art/icons';
 import { localOffsetMin } from '../../../core/clock';
 import {
@@ -22,7 +23,8 @@ const CSS = `
 @media (max-height: 420px) { .efr { gap: 6px; } .efr-head .big { font-size: 22px; } .efr-opt { padding: 6px 4px; } }
 `;
 
-const tzOffsetMin = localOffsetMin;
+/** Signed in: the server's stored zone (it replays the claim with it). Offline play: the device's. */
+const tzFor = (ctx: AppContext): number => (ctx as ShellContext).services?.cloud?.session?.tzOffsetMin ?? localOffsetMin();
 
 export function openEnergyRefill(ctx: AppContext, opts: { reason?: string; onDone?: () => void } = {}): void {
   injectStyles('efr-css', CSS);
@@ -39,7 +41,7 @@ export function openEnergyRefill(ctx: AppContext, opts: { reason?: string; onDon
     const gems = save.currencies.diamonds;
     const refills = getCounter(dailyReset(save, now), ENERGY_REFILLS_KEY);
     const fullPrice = fullRefillPrice(refills);
-    const free = msToFreeRefill(save, now, tzOffsetMin());
+    const free = msToFreeRefill(save, now, tzFor(ctx));
     const next = e.value >= cap ? '' : `Next +1 in ${countdown(msToNextEnergy(save.energy, now, cap))}`;
     body.innerHTML = `${opts.reason ? `<div class="efr-sub" style="color:var(--ef-warn)">${esc(opts.reason)}</div>` : ''}
       <div class="efr-head">${icon('energy', 34)}<span class="big${e.value > cap ? ' is-over' : ''}" data-e>${e.value}/${cap}</span></div>
@@ -80,7 +82,7 @@ export function openEnergyRefill(ctx: AppContext, opts: { reason?: string; onDon
   }
   function claimFree(): void {
     try {
-      const t = ctx.economy.claimFreeEnergy(ctx.getSave(), tzOffsetMin());
+      const t = ctx.economy.claimFreeEnergy(ctx.getSave(), tzFor(ctx));
       ctx.update(() => t.save);
       ctx.toast(`+${FREE_REFILL_ENERGY} free energy`, 'good');
       m?.close(); clearInterval(timer);

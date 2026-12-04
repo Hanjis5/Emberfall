@@ -3,7 +3,10 @@ import type { ShellContext } from '../app';
 import { ApiError } from '../../services/remote/api';
 import type { CloudService } from '../../services/remote/cloud';
 import { displayNameProblem, NAME_PROBLEM_TEXT } from '../../core/displayName';
+import { localOffsetMin } from '../../core/clock';
 import { button, esc, h } from '../util';
+
+const tzLabel = (min: number): string => `UTC${min < 0 ? '-' : '+'}${Math.floor(Math.abs(min) / 60)}${Math.abs(min) % 60 ? ':' + String(Math.abs(min) % 60).padStart(2, '0') : ''}`;
 
 const TEXT: Record<string, string> = {
   email_taken: 'That email already has an account. Use Log in instead.',
@@ -14,6 +17,8 @@ const TEXT: Record<string, string> = {
   invalid_display_name: 'Display names are 3 to 16 letters or numbers, and some words are not allowed.',
   account_exists: 'This profile is already linked to an online account. Use Log in instead.',
   rate_limited: 'Too many attempts. Try again later.',
+  tz_change_too_soon: 'The time zone can only be changed once every 7 days.',
+  invalid_tz: 'That time zone is not valid.',
   network: 'Cannot reach the server right now. Your progress is safe on this device.',
 };
 export function cloudError(e: unknown): string {
@@ -67,6 +72,17 @@ export function buildCloudPanel(ctx: ShellContext, cloud: CloudService, p: HTMLE
   }
 
   p.append(h('div', 'ef-row', `<div class="ef-row__body"><div class="ef-row__title">${esc(s.email)}</div><div class="ef-row__sub">Cloud save: ${esc(cloud.status === 'offline' ? 'offline, will upload later' : cloud.status === 'error' ? 'last upload failed' : 'on')}</div></div>`));
+  const tzRow = h('div', 'ef-row', `<div class="ef-row__body"><div class="ef-row__title">Time zone: ${tzLabel(s.tzOffsetMin ?? 0)}</div><div class="ef-row__sub">Free energy windows follow this zone. It can change once every 7 days.</div></div>`);
+  const here = localOffsetMin();
+  if (here !== (s.tzOffsetMin ?? 0)) {
+    const end = h('div', 'ef-row__end');
+    end.append(button(`Use ${tzLabel(here)}`, 'ef-btn--sm ef-btn--secondary', async (b) => {
+      b.classList.add('is-busy');
+      try { await cloud.setTimeZone(here); ok('Time zone saved.'); again(); } catch (e) { fail(cloudError(e)); b.classList.remove('is-busy'); }
+    }));
+    tzRow.append(end);
+  }
+  p.append(tzRow);
   const nm = field('Leaderboard name', 'text', 'off', '3-16 letters or numbers');
   nm.querySelector('input')!.value = s.displayName ?? '';
   p.append(nm, msg,

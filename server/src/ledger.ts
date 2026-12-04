@@ -78,6 +78,7 @@ export async function applyTxns(env: Env, accountId: string, txns: unknown[], cl
     await logSecurity(env, accountId, 'admin_batch_trusted', { count: nonces.length });
     return { accepted: nonces, skipped: 0, rejected: null, state: { ...auth.save, rngNonce: Math.max(auth.save.rngNonce, ...nonces.map((x) => x + 1)) } };
   }
+  const tz = (await env.DB.prepare('SELECT tz_offset_min FROM accounts WHERE account_id = ?').bind(accountId).first<{ tz_offset_min: number }>())?.tz_offset_min ?? 0;
   let state = auth.save, lastAt = auth.lastAt;
   const nowMs = now(env), accepted: number[] = [];
   let skipped = 0, rejected: ClaimResult['rejected'] = null;
@@ -99,6 +100,7 @@ export async function applyTxns(env: Env, accountId: string, txns: unknown[], cl
     const inp = (txn.input ?? {}) as Record<string, any>;
     let squad: string[] | null = null;
     let seedKind: string | null = null, seed = 0;
+    if (txn.kind === 'energy_free' && inp.tzOffsetMin !== tz) { await reject(txn, 'tz_mismatch', { sent: inp.tzOffsetMin, stored: tz }); break; }   // the device's own offset is never trusted
     if (txn.kind === 'stage_clear') {
       const stage = findAnyStage(String(inp.stageId), CONTENT.chapters, CONTENT.enemies);
       if (!stage || !inp.claim) { await reject(txn, 'unknown_stage'); break; }

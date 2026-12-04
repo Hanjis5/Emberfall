@@ -8,6 +8,8 @@ CREATE TABLE accounts (
   password_salt TEXT,                        -- base64, 16 random bytes per user
   password_iter INTEGER,                     -- iteration count used for this hash (so it can be raised later)
   display_name  TEXT UNIQUE COLLATE NOCASE,  -- leaderboard name: 3-16 letters/digits, filtered
+  tz_offset_min INTEGER NOT NULL DEFAULT 0,   -- the time zone free-energy windows use; set at registration, changeable once per 7 days
+  tz_changed_at INTEGER NOT NULL DEFAULT 0,   -- ms epoch of registration or the last change
   guest         INTEGER NOT NULL DEFAULT 1,
   banned        INTEGER NOT NULL DEFAULT 0,
   created_at    INTEGER NOT NULL             -- ms epoch (server clock)

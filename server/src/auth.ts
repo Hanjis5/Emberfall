@@ -2,7 +2,7 @@ import type { PlayerSave } from '../../src/core/types';
 import { displayNameProblem } from '../../src/core/displayName';
 import { hashPassword, newAccountId, newToken, pbkdf2, sha256Hex, timingSafeEqual, PBKDF2_ITERATIONS } from './crypto';
 import type { Env } from './env';
-import { composeSave, importBaseline } from './ledger';
+import { composeSave, importBaseline, logSecurity } from './ledger';
 import { insertFirstSave, parseSaveBody } from './save';
 import { DAY_MS, clientIp, err, json, now, readJson } from './util';
 
@@ -10,6 +10,8 @@ export const SESSION_TTL_MS = 30 * DAY_MS;
 export const LOGIN_MAX_FAILURES = 5;
 export const LOGIN_WINDOW_MS = 15 * 60_000;
 const REGISTER_MAX_PER_HOUR = 10;
+export const TZ_CHANGE_COOLDOWN_MS = 7 * DAY_MS;
+const validTz = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= -720 && v <= 840;
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/;
 // Fixed dummy so an unknown email costs the same PBKDF2 time as a known one.
 const DUMMY_SALT = 'AAAAAAAAAAAAAAAAAAAAAA==';
@@ -62,6 +64,8 @@ export async function register(req: Request, env: Env): Promise<Response> {
     if (typeof body.displayName !== 'string' || displayNameProblem(body.displayName)) return err('invalid_display_name', 400);
     displayName = body.displayName;
   }
+  if (body.tzOffsetMin !== undefined && !validTz(body.tzOffsetMin)) return err('invalid_tz', 400);
+  const tz = (body.tzOffsetMin as number | undefined) ?? 0;
   const t = now(env), ip = `reg:${clientIp(req)}`;
   if ((await failuresIn(env, ip, t - 3_600_000)).n >= REGISTER_MAX_PER_HOUR) return err('rate_limited', 429);
 
@@ -79,7 +83,7 @@ export async function register(req: Request, env: Env): Promise<Response> {
   const h = await hashPassword(password);
   try {
     await env.DB.batch([
-      env.DB.prepare('INSERT INTO accounts (account_id, email, password_hash, password_salt, password_iter, display_name, guest, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)').bind(accountId, email, h.hash, h.salt, h.iterations, displayName, t),
+      env.DB.prepare('INSERT INTO accounts (account_id, email, password_hash, password_salt, password_iter, display_name, tz_offset_min, tz_changed_at, guest, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)').bind(accountId, email, h.hash, h.salt, h.iterations, displayName, tz, t, t),
       env.DB.prepare('INSERT INTO identities (provider, external_id, account_id, linked_at) VALUES (?, ?, ?, ?)').bind('local_password', email, accountId, t),
     ]);
   } catch { return err('email_taken', 409); }
@@ -91,7 +95,7 @@ export async function register(req: Request, env: Env): Promise<Response> {
     await insertFirstSave(env, accountId, registeredView, JSON.stringify(registeredView));
   }
   const s = await createSession(env, accountId);
-  return json({ token: s.token, expiresAt: s.expiresAt, accountId, role: 'player', displayName, upgraded: !!guestSave?.ok, ...(registeredView ? { save: registeredView } : {}) }, 201);
+  return json({ token: s.token, expiresAt: s.expiresAt, accountId, role: 'player', displayName, tzOffsetMin: tz, upgraded: !!guestSave?.ok, ...(registeredView ? { save: registeredView } : {}) }, 201);
 }
 
 export async function login(req: Request, env: Env): Promise<Response> {
@@ -114,8 +118,8 @@ export async function login(req: Request, env: Env): Promise<Response> {
   if (a.banned) return err('banned', 403);
   await env.DB.prepare('DELETE FROM login_failures WHERE key = ? OR at < ?').bind(emailKey, t - LOGIN_WINDOW_MS * 4).run();
   const s = await createSession(env, a.account_id);
-  const d = await env.DB.prepare('SELECT display_name FROM accounts WHERE account_id = ?').bind(a.account_id).first<{ display_name: string | null }>();
-  return json({ token: s.token, expiresAt: s.expiresAt, accountId: a.account_id, role: await roleOf(env, a.account_id), displayName: d?.display_name ?? null });
+  const d = await env.DB.prepare('SELECT display_name, tz_offset_min FROM accounts WHERE account_id = ?').bind(a.account_id).first<{ display_name: string | null; tz_offset_min: number }>();
+  return json({ token: s.token, expiresAt: s.expiresAt, accountId: a.account_id, role: await roleOf(env, a.account_id), displayName: d?.display_name ?? null, tzOffsetMin: d?.tz_offset_min ?? 0 });
 }
 
 export async function logout(req: Request, env: Env): Promise<Response> {
@@ -127,8 +131,8 @@ export async function logout(req: Request, env: Env): Promise<Response> {
 export async function getProfile(req: Request, env: Env): Promise<Response> {
   const u = await authenticate(req, env);
   if (!u) return err('unauthorized', 401);
-  const a = await env.DB.prepare('SELECT email, display_name FROM accounts WHERE account_id = ?').bind(u.accountId).first<{ email: string | null; display_name: string | null }>();
-  return json({ accountId: u.accountId, email: a?.email ?? null, displayName: a?.display_name ?? null, role: u.role });
+  const a = await env.DB.prepare('SELECT email, display_name, tz_offset_min, tz_changed_at FROM accounts WHERE account_id = ?').bind(u.accountId).first<{ email: string | null; display_name: string | null; tz_offset_min: number; tz_changed_at: number }>();
+  return json({ accountId: u.accountId, email: a?.email ?? null, displayName: a?.display_name ?? null, role: u.role, tzOffsetMin: a?.tz_offset_min ?? 0, tzChangeAllowedAt: (a?.tz_changed_at ?? 0) + TZ_CHANGE_COOLDOWN_MS });
 }
 
 export async function setDisplayName(req: Request, env: Env): Promise<Response> {
@@ -143,4 +147,19 @@ export async function setDisplayName(req: Request, env: Env): Promise<Response> 
   if (taken && taken.account_id !== u.accountId) return err('display_name_taken', 409);
   await env.DB.prepare('UPDATE accounts SET display_name = ? WHERE account_id = ?').bind(name, u.accountId).run();
   return json({ displayName: name });
+}
+
+/** Changes the stored time zone. At most once every 7 days (registration counts as the first set); every change is logged. */
+export async function setTimeZone(req: Request, env: Env): Promise<Response> {
+  const u = await authenticate(req, env);
+  if (!u) return err('unauthorized', 401);
+  const body = await readJson(req, 500);
+  if (!validTz(body?.tzOffsetMin)) return err('invalid_tz', 400);
+  const a = await env.DB.prepare('SELECT tz_offset_min, tz_changed_at FROM accounts WHERE account_id = ?').bind(u.accountId).first<{ tz_offset_min: number; tz_changed_at: number }>();
+  const t = now(env), allowedAt = (a?.tz_changed_at ?? 0) + TZ_CHANGE_COOLDOWN_MS;
+  if (t < allowedAt) return err('tz_change_too_soon', 429, { retryAfterSec: Math.ceil((allowedAt - t) / 1000), tzChangeAllowedAt: allowedAt });
+  if (a && a.tz_offset_min === body.tzOffsetMin) return json({ tzOffsetMin: a.tz_offset_min, tzChangeAllowedAt: allowedAt });
+  await env.DB.prepare('UPDATE accounts SET tz_offset_min = ?, tz_changed_at = ? WHERE account_id = ?').bind(body.tzOffsetMin, t, u.accountId).run();
+  await logSecurity(env, u.accountId, 'tz_change', { from: a?.tz_offset_min ?? 0, to: body.tzOffsetMin });
+  return json({ tzOffsetMin: body.tzOffsetMin, tzChangeAllowedAt: t + TZ_CHANGE_COOLDOWN_MS });
 }

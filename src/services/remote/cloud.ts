@@ -6,11 +6,12 @@
  */
 import type { EconomyTxn } from '../../core/economy';
 import type { PlayerSave } from '../../core/types';
+import { localOffsetMin } from '../../core/clock';
 import type { KeyValueStore } from '../storage';
 import { ApiClient, ApiError } from './api';
 
 export type CloudStatus = 'signed_out' | 'idle' | 'saving' | 'saved' | 'offline' | 'error';
-export interface CloudSession { token: string; accountId: string; email: string; displayName: string | null; expiresAt: number }
+export interface CloudSession { token: string; accountId: string; email: string; displayName: string | null; expiresAt: number; /** the zone free-energy windows use; the server's copy, never the device's */ tzOffsetMin: number }
 export interface CloudBackup { slot: number; savedAt: number; reason: string }
 /** `corrected`: the server did not accept something (a rejected transaction, or a save that did not match its ledger) and sent its own state back. */
 export type PushResult = { kind: 'ok' } | { kind: 'remote_won'; save: PlayerSave } | { kind: 'corrected'; save: PlayerSave; reason: string } | { kind: 'offline' } | { kind: 'error'; code: string };
@@ -49,8 +50,8 @@ export class CloudService {
       if (s && s.expiresAt > this.now()) { this.sess = s; this.st = 'idle'; } else if (s) await this.store.remove(SESSION_KEY);
     } catch { /* corrupt entry: stay signed out */ }
   }
-  private async adopt(r: { token: string; accountId: string; expiresAt: number; displayName?: string | null }, email: string): Promise<void> {
-    this.sess = { token: r.token, accountId: r.accountId, email, displayName: r.displayName ?? null, expiresAt: r.expiresAt };
+  private async adopt(r: { token: string; accountId: string; expiresAt: number; displayName?: string | null; tzOffsetMin?: number }, email: string): Promise<void> {
+    this.sess = { token: r.token, accountId: r.accountId, email, displayName: r.displayName ?? null, expiresAt: r.expiresAt, tzOffsetMin: r.tzOffsetMin ?? 0 };
     await this.store.set(SESSION_KEY, JSON.stringify(this.sess));
     this.set('idle');
   }
@@ -79,7 +80,7 @@ export class CloudService {
    * from now on its economy seeds derive from the cloud account id, which is the one the server checks.
    */
   async register(email: string, password: string, displayName: string | undefined, local: PlayerSave): Promise<PlayerSave> {
-    const r = await this.api.post<{ token: string; accountId: string; expiresAt: number; displayName: string | null; save?: PlayerSave }>('/v1/auth/register', { email, password, ...(displayName ? { displayName } : {}), guestSave: local }, { idempotent: false });
+    const r = await this.api.post<{ token: string; accountId: string; expiresAt: number; displayName: string | null; tzOffsetMin?: number; save?: PlayerSave }>('/v1/auth/register', { email, password, tzOffsetMin: localOffsetMin(), ...(displayName ? { displayName } : {}), guestSave: local }, { idempotent: false });
     await this.adopt(r, email.trim().toLowerCase());
     await this.store.set(revKey(r.accountId), '1');
     await this.setOutbox([]);
@@ -90,7 +91,7 @@ export class CloudService {
 
   /** Logs in and takes the cloud save. A device save cannot prove how it got its gems and heroes, so it never replaces the cloud copy. */
   async login(email: string, password: string, local: PlayerSave): Promise<LoginOutcome> {
-    const r = await this.api.post<{ token: string; accountId: string; expiresAt: number; displayName: string | null }>('/v1/auth/login', { email, password }, { idempotent: false });
+    const r = await this.api.post<{ token: string; accountId: string; expiresAt: number; displayName: string | null; tzOffsetMin?: number }>('/v1/auth/login', { email, password }, { idempotent: false });
     await this.adopt(r, email.trim().toLowerCase());
     await this.setOutbox([]);
     const cloud = await this.pull();
@@ -173,6 +174,17 @@ export class CloudService {
   async setDisplayName(name: string): Promise<void> {
     const r = await this.api.request<{ displayName: string }>('PUT', '/v1/profile/name', { displayName: name });
     if (this.sess) { this.sess = { ...this.sess, displayName: r.data.displayName }; await this.store.set(SESSION_KEY, JSON.stringify(this.sess)); this.set(this.st); }
+  }
+  /** The server stores the time zone; it can be changed once every 7 days. Throws ApiError(429, 'tz_change_too_soon') otherwise. */
+  async setTimeZone(tzOffsetMin: number): Promise<{ tzChangeAllowedAt: number }> {
+    const r = await this.api.request<{ tzOffsetMin: number; tzChangeAllowedAt: number }>('PUT', '/v1/profile/tz', { tzOffsetMin });
+    if (this.sess) { this.sess = { ...this.sess, tzOffsetMin: r.data.tzOffsetMin }; await this.store.set(SESSION_KEY, JSON.stringify(this.sess)); this.set(this.st); }
+    return { tzChangeAllowedAt: r.data.tzChangeAllowedAt };
+  }
+  async profile(): Promise<{ tzOffsetMin: number; tzChangeAllowedAt: number }> {
+    const r = await this.api.get<{ tzOffsetMin: number; tzChangeAllowedAt: number }>('/v1/profile');
+    if (this.sess && r.tzOffsetMin !== this.sess.tzOffsetMin) { this.sess = { ...this.sess, tzOffsetMin: r.tzOffsetMin }; await this.store.set(SESSION_KEY, JSON.stringify(this.sess)); }
+    return r;
   }
   async listBackups(): Promise<CloudBackup[]> { return (await this.api.get<{ backups: CloudBackup[] }>('/v1/save/backups')).backups; }
   async restoreBackup(slot: number, localId: string): Promise<PlayerSave> {
