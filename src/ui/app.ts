@@ -273,7 +273,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   }
 
   // ----- cloud save (online builds only): push on stage clear / summon / boss result and on app close; never blocks play
-  const CLOUD_KINDS = new Set(['stage_clear', 'summon', 'sweep', 'boss_settle', 'calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim', 'cinder_buy']);
+  const CLOUD_KINDS = new Set(['stage_clear', 'summon', 'sweep', 'boss_settle', 'calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim', 'cinder_buy', 'featured_summon']);
   let cloudDirty = false, cloudTimer: ReturnType<typeof setTimeout> | null = null;
   const CLOUD_TEXT: Record<string, string> = { saved: 'Saved', saving: 'Saving', offline: 'Offline', error: 'Not saved', idle: 'Saved' };
   function renderCloud(): void {

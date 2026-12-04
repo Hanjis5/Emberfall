@@ -50,7 +50,9 @@ function rollRarity(tier: SummonTier, state: PityState, rng: () => number, minRa
   return { rarity: order[order.length - 1]!, pity: forceRare };
 }
 
-function pickHero(pool: HeroDef[], rarity: Rarity, rng: () => number): HeroDef {
+/** Chooses the hero once the rarity is rolled. The default picks uniformly within the rarity; the featured banner swaps in its 50/50 rule for Ultras. */
+export type PickHero = (pool: HeroDef[], rarity: Rarity, rng: () => number) => HeroDef;
+export function pickHero(pool: HeroDef[], rarity: Rarity, rng: () => number): HeroDef {
   for (let i = RARITY_ORDER.indexOf(rarity); i >= 0; i--) {
     const c = pool.filter(h => h.rarity === RARITY_ORDER[i]);
     if (c.length) return c[Math.floor(rng() * c.length)]!;
@@ -59,9 +61,9 @@ function pickHero(pool: HeroDef[], rarity: Rarity, rng: () => number): HeroDef {
   return pool[Math.floor(rng() * pool.length)]!;
 }
 
-function pull(state: PityState, tier: SummonTier, pool: HeroDef[], rng: () => number, owned: Set<string>, minRarity: Rarity | null): { res: SummonResult; state: PityState } {
+function pull(state: PityState, tier: SummonTier, pool: HeroDef[], rng: () => number, owned: Set<string>, minRarity: Rarity | null, pick: PickHero = pickHero): { res: SummonResult; state: PityState } {
   const { rarity, pity } = rollRarity(tier, state, rng, minRarity);
-  const def = pickHero(pool, rarity, rng);
+  const def = pick(pool, rarity, rng);
   const isNew = !owned.has(def.id);
   owned.add(def.id);
   const got = def.rarity;
@@ -79,13 +81,14 @@ export function summonOnce(state: PityState, tier: SummonTier, heroPool: HeroDef
 }
 
 /** Pulls `count` times; every full block of 10 premium pulls guarantees at least one rare+ (gold pulls: mostly Common/Uncommon, no ultra). Duplicates convert to shards. */
-export function summonMany(state: PityState, tier: SummonTier, count: number, heroPool: HeroDef[], rng: () => number, ownedDefIds: Iterable<string> = []) {
+/** `pick` (optional) replaces the hero choice only; the rarity roll, pity and the 10-pull Rare+ guarantee are exactly the tier's. */
+export function summonMany(state: PityState, tier: SummonTier, count: number, heroPool: HeroDef[], rng: () => number, ownedDefIds: Iterable<string> = [], pick?: PickHero) {
   const owned = new Set(ownedDefIds);
   const results: SummonResult[] = [];
   let s = state, blockHasRare = false;
   for (let i = 0; i < count; i++) {
     const lastOfBlock = (i + 1) % TEN_PULL === 0;
-    const r = pull(s, tier, heroPool, rng, owned, tier === 'premium' && lastOfBlock && !blockHasRare ? 'rare' : null);
+    const r = pull(s, tier, heroPool, rng, owned, tier === 'premium' && lastOfBlock && !blockHasRare ? 'rare' : null, pick);
     s = r.state; results.push(r.res);
     if (RARITY_ORDER.indexOf(r.res.rarity) >= 2) blockHasRare = true;
     if (lastOfBlock) blockHasRare = false;

@@ -11,6 +11,8 @@ export interface Env {
   EVENT_REWARDS?: string;
   /** '1' pays Cinders (the event currency) on event claims and opens the Cinder Shop. Separate from EVENT_REWARDS; OFF until the owner approves the amounts. */
   EVENT_SHOP_REWARDS?: string;
+  /** '1' lets players pull on the Featured Ultra banner (a gem sink with the premium banner's odds). Needs EVENT_REWARDS too. OFF until the owner approves. */
+  FEATURED_BANNER?: string;
   /** 'local' only for wrangler dev on this machine. Anything else (or unset) is treated as not local. Set to "production" at go-live. */
   ENVIRONMENT?: string;
   /** '1' lets an owner-granted admin account skip economy replay (dev tooling). Default off. The Worker refuses every request if it is on outside a local environment. */

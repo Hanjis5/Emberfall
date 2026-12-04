@@ -195,8 +195,8 @@ CREATE TABLE arena_payouts (kind TEXT NOT NULL, key INTEGER NOT NULL, players IN
 
 -- Live events -----------------------------------------------------------------------------------------------------
 CREATE TABLE events (                         -- the server-side schedule: every start and end is in SERVER time; the device clock is never consulted
-  id        TEXT PRIMARY KEY,                -- 'calendar' | 'wheel' | 'lantern' | 'weekend:<week>' | 'merchant:<day>' | 'cshop:<week>'
-  type      TEXT NOT NULL,                   -- login_calendar | weekend_double | ember_wheel | wandering_merchant | lantern_chest | cinder_shop
+  id        TEXT PRIMARY KEY,                -- 'calendar' | 'wheel' | 'lantern' | 'weekend:<week>' | 'merchant:<day>' | 'cshop:<week>' | 'fban:<window>'
+  type      TEXT NOT NULL,                   -- login_calendar | weekend_double | ember_wheel | wandering_merchant | lantern_chest | cinder_shop | featured_banner
   start_ms  INTEGER NOT NULL, end_ms INTEGER NOT NULL,
   config    TEXT NOT NULL,                   -- JSON copied into every claim and compared with this row
   enabled   INTEGER NOT NULL DEFAULT 1       -- the owner can switch any row off

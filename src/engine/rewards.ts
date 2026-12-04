@@ -11,7 +11,7 @@
 // (or pass explicit ids to dailyReset).
 import type { Chapter, GearItem, GearSlot, HeroDef, HeroInstance, PlayerSave, Quest, Rarity, Reward, RewardItem, Stage, Stats } from '../core/types';
 import { applyXp, levelCap, MAX_STARS, xpToNext } from './stats';
-import { SHARDS_BY_RARITY, SUMMON_COST, summonMany, type SummonResult, type SummonTier } from './summon';
+import { SHARDS_BY_RARITY, SUMMON_COST, summonMany, type PickHero, type SummonResult, type SummonTier } from './summon';
 import type { BattleResult, Grant } from './types';
 
 export const ITEM = {
@@ -324,7 +324,7 @@ export function summonCostFor(tier: SummonTier, count: number) {
   return tier === 'premium' ? { diamonds: SUMMON_COST.premium.diamonds * count } : { gold: SUMMON_COST.standard.gold * count };
 }
 /** Pays (scrolls first, remainder in currency), pulls, adds new heroes, converts dupes to shards. */
-export function performSummon(save: PlayerSave, tier: SummonTier, count: number, heroPool: HeroDef[], rng: () => number, now: number):
+export function performSummon(save: PlayerSave, tier: SummonTier, count: number, heroPool: HeroDef[], rng: () => number, now: number, pick?: PickHero):
   { ok: true; save: PlayerSave; results: SummonResult[] } | Fail {
   const key = tier === 'premium' ? ITEM.scrollPremium : ITEM.scrollStandard;
   const useScrolls = Math.min(getCounter(save, key), count);
@@ -335,7 +335,7 @@ export function performSummon(save: PlayerSave, tier: SummonTier, count: number,
   let s = addCounter(save, key, -useScrolls);
   s = { ...s, currencies: { ...s.currencies, ...(tier === 'premium' ? { diamonds: s.currencies.diamonds - price } : { gold: s.currencies.gold - price }) } };
   if (tier === 'standard' && price > 0) s = addMetric(s, 'gold_spent', price);
-  const out = summonMany(s.summon, tier, count, heroPool, rng, s.heroes.map(h => h.defId));
+  const out = summonMany(s.summon, tier, count, heroPool, rng, s.heroes.map(h => h.defId), pick);
   const taken = new Set([...s.heroes.map(h => h.uid), ...s.gear.map(g => g.uid)]);
   const heroes = [...s.heroes], squad = [...s.squad];
   for (const r of out.results) if (r.isNew) {

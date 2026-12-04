@@ -28,6 +28,7 @@ bucket_name = "emberfall-files"    # placeholder
 [vars]
 ENVIRONMENT = "local"              # GO-LIVE: must be "production" (or removed) on the real deployment
 SKIP_REPLAY_FOR_ADMIN = "0"        # dev only; the Worker refuses to serve if this is "1" outside ENVIRONMENT=local on localhost
+FEATURED_BANNER = "0"              # Featured Ultra banner pulls: OFF until the owner approves (docs/ECONOMY-7DAY.md, PROPOSED). While "0" the banner is shown but every pull is refused (banner_off). Needs EVENT_REWARDS = "1" too
 EVENT_SHOP_REWARDS = "1"           # Cinders and the Cinder Shop: amounts approved by the owner 2026-12-04 (Standard Scroll limit 1/week), see docs/ECONOMY-7DAY.md. Needs EVENT_REWARDS = "1" too. Never paid retroactively
 EVENT_REWARDS = "1"                # live event rewards approved by the owner (amounts in docs/ECONOMY-7DAY.md, approved 2026-12-04). Days that closed while this was "0" are never paid retroactively
 ARENA_REWARDS = "1"                # Arena rewards approved by the owner (amounts in docs/ECONOMY-7DAY.md). Weeks and days that closed while this was "0" are never paid retroactively

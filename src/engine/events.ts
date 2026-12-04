@@ -1,17 +1,19 @@
 // Live events (pure): login calendar, weekend double drops, Ember Wheel, Wandering Merchant, Lantern Chest, and the Cinder Shop
-// (Cinders: an event-only currency earned from the other events, spent only in the Cinder Shop).
+// (Cinders: an event-only currency earned from the other events, spent only in the Cinder Shop), and the Featured Ultra banner.
 // The server owns the schedule (when each event runs, in server time). These rules are shared so the app and the server replay every
 // event claim identically. Rewards are paid only while the instance says `live` (the server's EVENT_REWARDS switch).
-import type { PlayerSave, Quest, Reward, RewardItem, Stage } from '../core/types';
+import type { HeroDef, PlayerSave, Quest, Rarity, Reward, RewardItem, Stage } from '../core/types';
 import { hashSeed, mulberry32 } from '../core/rng';
-import { ITEM, addCounter, applyReward, getCounter, DAY_MS, type ApplyOpts } from './rewards';
+import { ITEM, addCounter, applyReward, getCounter, performSummon, DAY_MS, type ApplyOpts } from './rewards';
+import { pickHero, type PityState, type SummonResult } from './summon';
 import type { Grant } from './types';
 
-export type EventType = 'login_calendar' | 'weekend_double' | 'ember_wheel' | 'wandering_merchant' | 'lantern_chest' | 'cinder_shop';
-/** `live` is the server's EVENT_REWARDS switch; `cinders` is its separate EVENT_SHOP_REWARDS switch (Cinders paid, Cinder Shop open). */
+export type EventType = 'login_calendar' | 'weekend_double' | 'ember_wheel' | 'wandering_merchant' | 'lantern_chest' | 'cinder_shop' | 'featured_banner';
+/** `live` is the server's EVENT_REWARDS switch (for a `featured_banner` row: its FEATURED_BANNER switch, which also needs EVENT_REWARDS);
+ *  `cinders` is its separate EVENT_SHOP_REWARDS switch (Cinders paid, Cinder Shop open). */
 export interface EventInstance { id: string; type: EventType; start: number; end: number; config: Record<string, number>; live: boolean; cinders?: boolean }
 export const FOREVER = Number.MAX_SAFE_INTEGER;
-export const EVENT_KINDS = ['calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim', 'cinder_buy'] as const;
+export const EVENT_KINDS = ['calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim', 'cinder_buy', 'featured_summon'] as const;
 export const eventOpen = (e: Pick<EventInstance, 'start' | 'end'>, now: number): boolean => now >= e.start && now < e.end;
 export const utcDayNo = (ms: number): number => Math.floor(ms / DAY_MS);
 
@@ -25,7 +27,8 @@ function gate(save: PlayerSave, e: EventInstance, type: EventType, now: number):
 }
 const setCounter = (s: PlayerSave, key: string, v: number): PlayerSave => addCounter(s, key, v - getCounter(s, key));
 export const EV = { calDay: 'event:cal_day', calLast: 'event:cal_last', wheelDay: 'event:wheel_day', wheelGot: 'event:wheel_got', lanternCharges: 'event:lantern_charges', lanternAt: 'event:lantern_at', merchant: 'event:merch:',
-  cinders: 'event:cinders', cinderStageDay: 'event:cinder_stage_day', cinderStageGot: 'event:cinder_stage_got', cinderShop: 'event:cshop:' } as const;
+  cinders: 'event:cinders', cinderStageDay: 'event:cinder_stage_day', cinderStageGot: 'event:cinder_stage_got', cinderShop: 'event:cshop:',
+  featPityUltra: 'event:feat_pity_ultra', featPityRare: 'event:feat_pity_rare', featGuarantee: 'event:feat_guarantee' } as const;
 
 // ---------------------------------------------------------------- Cinders (event currency; earned only from event claims, never bought, never converted from gems)
 /** PROPOSED amounts (docs/ECONOMY-7DAY.md). Paid only while both switches are on (instance `live` and `cinders`). */
@@ -233,6 +236,56 @@ export function cinderBuy(save: PlayerSave, e: EventInstance, itemId: string, no
   if (cinderBalance(save) < item.price) return fail(save, 'not_enough_cinders');
   const r = applyReward(addCounter(save, EV.cinders, -item.price), { items: item.items }, rng, { ...o, now });
   return { ok: true, save: addCounter(r.save, cinderKey(e.id, item.id), 1), item, grants: r.grants };
+}
+
+// ---------------------------------------------------------------- Featured Ultra banner (a rate-up banner; a gem sink, never a source)
+// Exactly the premium banner's odds and cost (SUMMON_RATES.premium, PITY.premium, SUMMON_COST.premium, the 10-pull Rare+ guarantee).
+// The one difference: an Ultra pulled here is the featured hero 50% of the time; losing that 50/50 makes the next Ultra here the featured hero.
+// The featured banner has its OWN pity (Ultra pity, Rare+ pity, the guarantee flag) in `event:feat_*` counters: premium pulls never move it,
+// featured pulls never move the premium pity, and it carries over from one featured window to the next.
+/** The featured hero of each window: `config.hero` indexes this list (the server rotates through it one window at a time; the owner can edit the row). PROPOSED order. */
+export const FEATURED_ROTATION = ['ct_ignatia_ashcrown', 'tb_nerith_moonsinger', 'wr_veyra_moonhowl', 'hc_seneschal_ormund_nil', 'do_aurelian_the_unsetting',
+  'ct_perpetua_cindermother', 'tb_aldous_lanternkeel', 'wr_grandmother_yggra', 'hc_duchess_mirelle_vesperine', 'do_abbot_percival_whiskerby'] as const;
+export const FEATURED_WINDOW_DAYS = 14;
+export const FEATURED_WIN_CHANCE = 0.5;
+export const featuredHeroId = (e: Pick<EventInstance, 'config'>): string | undefined => {
+  const i = e.config.hero;
+  return Number.isInteger(i) && i! >= 0 && i! < FEATURED_ROTATION.length ? FEATURED_ROTATION[i!] : undefined;
+};
+export interface FeaturedPity { pityRare: number; pityUltra: number; guaranteed: boolean }
+export const featuredPity = (save: PlayerSave): FeaturedPity => ({ pityRare: getCounter(save, EV.featPityRare), pityUltra: getCounter(save, EV.featPityUltra), guaranteed: getCounter(save, EV.featGuarantee) > 0 });
+/** won = the 50/50 went to the featured hero; lost = an off-banner Ultra (the next one is guaranteed); guaranteed = paid out by the guarantee. */
+export type FeaturedOutcome = 'won' | 'lost' | 'guaranteed';
+/**
+ * One featured summon of `count` (1 or 10), paid exactly like a premium summon (Premium Scrolls first, then 300 gems each).
+ * `heroId` must be the window's featured hero: a client that names another is refused (`wrong_featured_hero`).
+ */
+export function featuredSummon(save: PlayerSave, e: EventInstance, heroId: string, count: number, pool: HeroDef[], now: number, rng: () => number):
+  ({ ok: true; save: PlayerSave; results: SummonResult[]; outcomes: FeaturedOutcome[]; pity: FeaturedPity }) | Fail {
+  if (e.type !== 'featured_banner') return fail(save, 'wrong_event');
+  if (!e.live) return fail(save, 'banner_off');
+  if (!eventOpen(e, now)) return fail(save, 'event_closed');
+  if (count !== 1 && count !== 10) return fail(save, 'invalid_count');
+  const feat = featuredHeroId(e), fdef = feat ? pool.find((h) => h.id === feat && h.rarity === 'ultra_rare') : undefined;
+  if (!fdef) return fail(save, 'no_featured_hero');
+  if (heroId !== fdef.id) return fail(save, 'wrong_featured_hero');
+  const others = pool.filter((h) => h.rarity === 'ultra_rare' && h.id !== fdef.id);
+  let guaranteed = getCounter(save, EV.featGuarantee) > 0;
+  const outcomes: FeaturedOutcome[] = [];
+  const pick = (p: HeroDef[], rarity: Rarity, r: () => number): HeroDef => {
+    if (rarity !== 'ultra_rare') return pickHero(p, rarity, r);
+    if (guaranteed || !others.length) { outcomes.push(guaranteed ? 'guaranteed' : 'won'); guaranteed = false; return fdef; }
+    if (r() < FEATURED_WIN_CHANCE) { outcomes.push('won'); return fdef; }
+    outcomes.push('lost'); guaranteed = true;
+    return others[Math.floor(r() * others.length) % others.length]!;
+  };
+  const st: PityState = { pityRare: getCounter(save, EV.featPityRare), pityUltra: getCounter(save, EV.featPityUltra), totalSummons: save.summon.totalSummons };
+  const r = performSummon({ ...save, summon: st }, 'premium', count, pool, rng, now, pick);
+  if (!r.ok) return fail(save, r.reason);
+  const after = r.save.summon;
+  let s: PlayerSave = { ...r.save, summon: { ...save.summon, totalSummons: after.totalSummons } };        // the premium banner's own pity is untouched
+  s = setCounter(setCounter(setCounter(s, EV.featPityRare, after.pityRare), EV.featPityUltra, after.pityUltra), EV.featGuarantee, guaranteed ? 1 : 0);
+  return { ok: true, save: s, results: r.results, outcomes, pity: featuredPity(s) };
 }
 
 /** Is a claimed daily quest list long enough for tokens? (helper for the UI) */

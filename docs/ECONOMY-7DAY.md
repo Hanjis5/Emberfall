@@ -184,3 +184,56 @@ At most 20 gems or 1 Premium Scroll per week can come from the shop.
 | dedicated | 1,976 | +6.1% | +6.7% | +6.2% | +20 gems (+0.5 pts) | 42.0 / 46.3 / 46.0 / 47.3 |
 
 The regular (median) player stays under the +8% week-one target in the worst case (a gems rotation). The shop adds about 1-2 summons a week for a regular player (Standard Scrolls, plus gold that turns into gold summons, or the Premium Scroll). In a Premium week the casual player in the sim is still saving for the 200-Cinder scroll at day 7 and buys nothing. Points vs "all on" differ slightly from 20/1,786 because extra gems shift later pulls; sim noise is about +/-1.5 points.
+
+## Events batch 2, part 2: Featured Ultra banner (PROPOSED, `FEATURED_BANNER = "0"`, pulls OFF)
+
+A limited-time rate-up banner. It is a **gem sink, never a gem source**: it pays no gems, scrolls or Cinders, and it costs exactly what the premium banner costs. Nothing below is live until the owner approves it and sets `FEATURED_BANNER = "1"` (it also needs `EVENT_REWARDS = "1"`). While `"0"` the banner is shown on the Summon screen (online builds) with its hero and countdown, but every pull is refused (`banner_off`).
+
+### Rules (approved rates unchanged)
+
+| | Premium banner | Featured banner |
+|---|---|---|
+| Rarity split | Common 43%, Uncommon 35%, Rare 20%, Ultra Rare 2% | identical |
+| Ultra pity | soft from pull 60, hard at 80 | identical |
+| Rare+ | every 10-pull guarantees Rare or better; Rare+ pity 10 | identical |
+| Cost | 300 gems or 1 Premium Scroll a pull | identical |
+| Which Ultra | uniform over the 10 Ultras | 50% the featured hero; if not (lost 50/50), the next Ultra on the featured banner is guaranteed to be the featured hero |
+
+**Pity decision (recommended, built):** the featured banner has its own pity counters (Ultra pity, Rare+ pity, and the guarantee flag), separate from the premium banner's. Premium pulls never move them and featured pulls never move the premium ones. They **carry over** from one featured window to the next (industry standard: a player who lost a 50/50 or built pity late in a window keeps it). Sharing pity between the two banners was rejected because it would let a player build pity on the premium banner and spend it on the featured one, which changes the effective featured rate; resetting at each window was rejected as player-hostile.
+
+### Schedule (PROPOSED)
+
+One featured Ultra per 14-day window, Monday 00:00 UTC to Monday 00:00 UTC two weeks later (server rows `fban:<window>`, config `{ window, hero }`). The hero walks through all 10 Ultras in turn (a 140-day cycle), strikers and mystics first; the owner can change any window's `hero` index or disable it in D1.
+
+| Window | Dates (UTC) | Featured |
+|---|---|---|
+| fban:1486 | Mon 2026-12-14 to Mon 2026-12-28 | Ignatia Ashcrown (ember striker) |
+| fban:1487 | 2026-12-28 to 2027-01-11 | Nerith, Drowned Moon-Singer (tide mystic) |
+| fban:1488 | 2027-01-11 to 2027-01-25 | Veyra Moonhowl (gale striker) |
+| fban:1489 | 2027-01-25 to 2027-02-08 | Seneschal Ormund Nil (umbra mystic) |
+| fban:1490 | 2027-02-08 to 2027-02-22 | Aurelian, the Unsetting Sun-Knight (radiant striker) |
+| then | every 14 days | Perpetua Cindermother, Captain Aldous Lanternkeel, Grandmother Yggra, Duchess Mirelle Vesperine, Abbot Percival Whiskerby, then repeat |
+
+The window running now (fban:1485, 2026-11-30 to 2026-12-14) is generated too and features Abbot Percival Whiskerby (the last slot of the cycle); it only matters if the switch goes on before 2026-12-14.
+
+### Cost of the featured hero
+
+- Expected pulls per Ultra with soft pity: **36.4** (exact, from `ultraRate`). Expected Ultras per featured hero from zero: 1.5, so about **55 pulls = about 16,400 gems** on average.
+- **Worst case from zero pity: 160 pulls** (Ultra at hard pity 80, lost 50/50, next Ultra at hard pity 80 is guaranteed) = **48,000 gems** (or 160 Premium Scrolls). For a regular free player (about 5,800 gems in 28 days) that is roughly 7-8 months of gem income.
+
+### Effect (`npx vite-node tests/econ-featured.ts 20 28 <profile>`, 20 seeds)
+
+Both runs use the live reward set (boss ranking median + Arena + events + Cinder Shop). "Featured" sends every premium pull after the tutorial pull to the featured banner. Ultras = all Ultra Rares from premium-rarity pulls; featured = the featured hero from the featured banner; gems spent = gems paid for summons; gems earned = all gem income.
+
+| Profile | Banner | Ultras d7 | Featured d7 | Gems spent d7 | Gems earned d7 | Ultras d28 | Featured d28 | Gems spent d28 | Gems earned d28 |
+|---|---|---|---|---|---|---|---|---|---|
+| casual | premium only | 0.30 | - | 1,500 | 1,745 | 0.80 | - | 5,265 | 5,546 |
+| casual | featured | 0.30 | 0.20 | 1,500 | 1,741 | 1.05 | 0.75 | 5,250 | 5,535 |
+| **regular** | **premium only** | **0.60** | **-** | **1,815** | **1,921** | **1.05** | **-** | **5,715** | **5,785** |
+| **regular** | **featured** | **0.75** | **0.55** | **1,860** | **1,941** | **1.15** | **0.80** | **5,730** | **5,792** |
+| dedicated | premium only | 0.65 | - | 2,100 | 2,107 | 0.90 | - | 6,105 | 6,094 |
+| dedicated | featured | 0.65 | 0.45 | 2,100 | 2,107 | 0.90 | 0.65 | 6,105 | 6,112 |
+
+- **Gem income does not change**: the banner pays nothing, and the code has no gem grant on this path. The sim's gems-earned differences (-0.2% to +1.0%) are noise from different heroes changing progress, not a source.
+- **Total Ultras do not change** beyond noise (20 seeds give only about 15-25 Ultras per cell; the per-pull rate is the same function, tested to match 43/35/20/2 and pity 60/80). What changes is *which* Ultra: in the long run about 2/3 of featured-banner Ultras are the featured hero.
+- Gems spent are the same: players spend what they earn; the banner only redirects it.

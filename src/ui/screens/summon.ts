@@ -1,15 +1,18 @@
-// Lantern Rift: summon (x1 / x10, premium + standard), reveal sequence, pity, drop rates, history.
+// Lantern Rift: summon (x1 / x10, premium + standard, and the Featured Ultra banner in online builds), reveal sequence, pity, drop rates, history.
 import type { HeroDef, PlayerSave, Rarity } from '../../core/types';
 import { summonRiftSVG, summonRevealClass } from '../../art/scenes';
 import { heroCardHTML, RARITY_LABEL } from '../../art/frames';
 import { icon } from '../../art/icons';
 import { ITEM, getCounter } from '../../engine/rewards';
-import { PITY, SUMMON_COST, SHARDS_BY_RARITY, type SummonTier } from '../../engine/summon';
+import { PITY, SUMMON_COST, SUMMON_RATES, SHARDS_BY_RARITY, type SummonTier } from '../../engine/summon';
+import { FEATURED_WIN_CHANCE, featuredHeroId, featuredPity, type EventInstance } from '../../engine/events';
 import type { AppContext, Screen, ScreenFactory } from '../context';
+import type { ShellContext } from '../app';
+import { eventsView, refreshEvents, serverNow } from './shared/events';
 import { oddsDoc } from './shared/purchaseBridge';
 import { sfx } from '../audio';
 import { bindContent } from './shared/rewardView';
-import { btn, esc, fmt, h, injectStyles, Timers } from './shared/ui';
+import { btn, countdown, esc, fmt, h, injectStyles, Timers } from './shared/ui';
 
 const CSS = `
 .efs { padding: 0 !important; }
@@ -101,7 +104,16 @@ export const summonScreen: ScreenFactory = (ctx: AppContext): Screen => {
   bindContent(ctx.content);
   const timers = new Timers();
   const root = h('div', 'ef-screen ef-screen--bleed efs');
-  let tier: SummonTier = 'premium';
+  let tab: SummonTier | 'featured' = 'premium';
+  /** The featured banner costs and rolls exactly like the premium one; only the Ultra hero choice and its own pity differ. */
+  const tierOf = (): SummonTier => (tab === 'featured' ? 'premium' : tab);
+  // Online builds only: the banner comes from the server's event list (services.cloud exists only when VITE_ONLINE=1).
+  const cloud = (ctx as ShellContext).services?.cloud;
+  const featured = (): EventInstance | null => {
+    if (!cloud) return null;
+    const t = serverNow(ctx.now());
+    return eventsView()?.events.find((e) => e.type === 'featured_banner' && t >= e.start && t < e.end) ?? null;
+  };
   let overlay: HTMLElement | null = null;
   let busy = false;
   const heroes = ctx.content.heroes;
@@ -111,13 +123,17 @@ export const summonScreen: ScreenFactory = (ctx: AppContext): Screen => {
   function render(): void {
     const s = ctx.getSave();
     const sc = counts(s);
+    const fb = featured();
+    if (tab === 'featured' && !fb) tab = 'premium';
+    const tier = tierOf();
     const p = PITY[tier];
     root.replaceChildren();
     const scene = h('div', 'efs-scene', summonRiftSVG());
     const tabs = h('div', 'ef-tabs efs-tabs');
-    for (const [k, label] of [['premium', 'Premium'], ['standard', 'Standard']] as const) {
-      const t = h('button', `ef-tabs__item${tier === k ? ' is-active' : ''}`, label);
-      t.type = 'button'; t.addEventListener('click', () => { tier = k; render(); });
+    const tabList: [SummonTier | 'featured', string][] = [...(fb ? [['featured', 'Featured'] as [SummonTier | 'featured', string]] : []), ['premium', 'Premium'], ['standard', 'Standard']];
+    for (const [k, label] of tabList) {
+      const t = h('button', `ef-tabs__item${tab === k ? ' is-active' : ''}`, label);
+      t.type = 'button'; t.addEventListener('click', () => { tab = k; render(); });
       tabs.appendChild(t);
     }
     scene.appendChild(tabs);
@@ -126,7 +142,7 @@ export const summonScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
     const body = h('div', 'efs-body');
     body.innerHTML = `<div class="ef-panel"><div class="efs-bal"><span>${icon('gem', 18)} ${fmt(s.currencies.diamonds)}</span><span>${icon('gold', 18)} ${fmt(s.currencies.gold)}</span><span>${tier === 'premium' ? 'Premium' : 'Standard'} scrolls: ${fmt(sc[tier])}</span></div></div>
-      ${tier === 'standard'
+      ${tab === 'featured' && fb ? featuredHTML(s, fb) : tier === 'standard'
         ? `<div class="ef-panel efs-pity"><div class="ef-caption" style="grid-column:1/-1;text-align:center">Gold summons: mostly Common and Uncommon heroes, a small chance of Rare. No pity, no Ultra Rare.</div></div>`
         : `<div class="ef-panel efs-pity"><div><div class="ef-caption"><span>RARE+ PITY</span><b>${s.summon.pityRare}/${p.rare}</b></div><div class="ef-progress ef-progress--xp ef-progress--thin"><div class="ef-progress__fill" style="width:${Math.min(100, (s.summon.pityRare / p.rare) * 100)}%"></div></div></div>
       <div><div class="ef-caption"><span>ULTRA PITY</span><b>${s.summon.pityUltra}/${p.ultra}</b></div><div class="ef-progress ef-progress--thin"><div class="ef-progress__fill" style="width:${Math.min(100, (s.summon.pityUltra / p.ultra) * 100)}%"></div></div></div>
@@ -135,6 +151,7 @@ export const summonScreen: ScreenFactory = (ctx: AppContext): Screen => {
     for (const n of [1, 10] as const) {
       const pay = payFor(s, n);
       const b = btn('', `${tier === 'premium' ? 'ef-btn--primary' : 'ef-btn--gold'} efs-pull`, () => requestPull(n));
+      if (tab === 'featured' && !eventsView()?.bannerLive) b.setAttribute('disabled', '');      // the banner is shown, but pulls wait for the server's FEATURED_BANNER switch
       b.innerHTML = `<span>Summon x${n}</span><small>${pay.mode === 'scroll' ? `${icon('summon', 14)} ${n} scroll${n > 1 ? 's' : ''}` : tier === 'premium' ? `${icon('gem', 14)} ${fmt(SUMMON_COST.premium.diamonds * n)}` : `${icon('gold', 14)} ${fmt(SUMMON_COST.standard.gold * n)}`}</small>`;
       pulls.appendChild(b);
     }
@@ -148,7 +165,22 @@ export const summonScreen: ScreenFactory = (ctx: AppContext): Screen => {
     root.appendChild(body);
   }
 
+  /** Featured banner panel: the hero, the countdown, the odds (the premium banner's) and the 50/50 + guarantee rule, and its own pity. */
+  function featuredHTML(s: PlayerSave, fb: EventInstance): string {
+    const hero = heroes.find((x) => x.id === featuredHeroId(fb)), fp = featuredPity(s), p = PITY.premium, r = SUMMON_RATES.premium;
+    const name = esc(hero?.name ?? 'the featured hero'), pct = (x: number) => `${+(x * 100).toFixed(2)}%`;
+    return `<div class="ef-panel"><h3 class="ef-panel__title">Featured Ultra: <span class="ef-text-ultra_rare">${name}</span></h3>
+      <div class="ef-small ef-dim">Ends in ${countdown(fb.end - serverNow(ctx.now()))}.${eventsView()?.bannerLive ? '' : ' Featured pulls open soon.'}</div>
+      <div class="ef-small">Odds are the Premium banner's: Ultra Rare ${pct(r.ultra_rare)}, Rare ${pct(r.rare)}, Uncommon ${pct(r.uncommon)}, Common ${pct(r.common)}. Soft pity from pull ${p.softStart}, an Ultra Rare guaranteed by pull ${p.ultra}; every 10-pull guarantees a Rare or better. Cost is the same: ${fmt(SUMMON_COST.premium.diamonds)} gems or 1 Premium Scroll per pull.</div>
+      <div class="ef-small">When you pull an Ultra Rare here, there is a ${pct(FEATURED_WIN_CHANCE)} chance it is ${name}. If it is not, your next Ultra Rare on a featured banner is guaranteed to be the featured hero.</div>
+      <div class="ef-small ef-dim">Featured pity is separate from the Premium banner's and carries over to the next featured banner.</div></div>
+      <div class="ef-panel efs-pity"><div><div class="ef-caption"><span>RARE+ PITY</span><b>${fp.pityRare}/${p.rare}</b></div><div class="ef-progress ef-progress--xp ef-progress--thin"><div class="ef-progress__fill" style="width:${Math.min(100, (fp.pityRare / p.rare) * 100)}%"></div></div></div>
+      <div><div class="ef-caption"><span>ULTRA PITY</span><b>${fp.pityUltra}/${p.ultra}</b></div><div class="ef-progress ef-progress--thin"><div class="ef-progress__fill" style="width:${Math.min(100, (fp.pityUltra / p.ultra) * 100)}%"></div></div></div>
+      <div class="ef-caption" style="grid-column:1/-1;text-align:center">${fp.guaranteed ? `Guaranteed: your next Ultra Rare here is ${name}.` : '50/50: your next Ultra Rare here has a 50% chance to be the featured hero.'}</div></div>`;
+  }
+
   function payFor(s: PlayerSave, n: 1 | 10): { mode: 'scroll' | 'currency'; ok: boolean } {
+    const tier = tierOf();
     const have = counts(s)[tier];
     if (have >= n) return { mode: 'scroll', ok: true };
     const ok = tier === 'premium' ? s.currencies.diamonds >= SUMMON_COST.premium.diamonds * n : s.currencies.gold >= SUMMON_COST.standard.gold * n;
@@ -162,12 +194,13 @@ export const summonScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
   function requestPull(n: 1 | 10): void {
     if (busy) return;
-    const s = ctx.getSave();
+    const s = ctx.getSave(), tier = tierOf();
+    if (tab === 'featured' && !eventsView()?.bannerLive) { ctx.toast('Featured pulls are not open yet.', 'bad'); return; }
     const pay = payFor(s, n);
     if (!pay.ok) { ctx.toast(tier === 'premium' ? 'Not enough gems or scrolls. Visit the Shop.' : 'Not enough gold or scrolls.', 'bad'); return; }
     const costTxt = pay.mode === 'scroll' ? `${n} ${tier} scroll${n > 1 ? 's' : ''}` : tier === 'premium' ? `${fmt(SUMMON_COST.premium.diamonds * n)} gems` : `${fmt(SUMMON_COST.standard.gold * n)} gold`;
     const body = h('div', 'ef-col ef-gap-3');
-    body.innerHTML = `<p class="ef-body">Summon x${n} from the ${tier === 'premium' ? 'Premium' : 'Standard'} Rift for <b class="ef-gold-text">${costTxt}</b>?</p>
+    body.innerHTML = `<p class="ef-body">Summon x${n} from the ${tab === 'featured' ? 'Featured' : tier === 'premium' ? 'Premium' : 'Standard'} Rift for <b class="ef-gold-text">${costTxt}</b>?</p>
       <p class="ef-small ef-dim">${n === 10 ? 'Guarantees at least one Rare or better. ' : ''}Duplicates turn into shards.</p>`;
     const link = btn('See drop rates and pity rules', 'ef-btn--ghost ef-btn--sm ef-btn--block', () => showOddsModal(ctx));
     const acts = h('div', 'ef-modal__actions');
@@ -181,7 +214,9 @@ export const summonScreen: ScreenFactory = (ctx: AppContext): Screen => {
     if (busy) return;
     busy = true;
     try {
-      const t = ctx.economy.summon(ctx.getSave(), tier, n, mode);
+      const fb = tab === 'featured' ? featured() : null;
+      if (tab === 'featured' && !fb) throw new Error('The featured banner has ended.');
+      const t = fb ? ctx.economy.featuredSummon(ctx.getSave(), fb, featuredHeroId(fb) ?? '', n, mode) : ctx.economy.summon(ctx.getSave(), tierOf(), n, mode);
       const pulls = normalizePulls(t.txn.result, heroes);
       ctx.update(() => t.save);
       const hist = [...pulls.map((p) => ({ defId: p.def.id, rarity: p.rarity, at: ctx.now() })).reverse(), ...loadHist(t.save.accountId)];
@@ -241,5 +276,6 @@ export const summonScreen: ScreenFactory = (ctx: AppContext): Screen => {
   }
 
   render();
+  if (cloud) void refreshEvents(cloud, ctx.now()).then(() => { if (!timers.dead) render(); });
   return { el: root, destroy: () => { timers.clear(); overlay?.remove(); } };
 };

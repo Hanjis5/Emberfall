@@ -14,7 +14,7 @@ import type { SquadMember, StatBonus } from '../src/engine/types';
 import { SUMMON_COST } from '../src/engine/summon';
 import { fight, stages, starterIds } from './engine-balance-sim';
 import { lbMail } from '../src/engine/leaderboard';
-import { FOREVER, LANTERN_MAX, LANTERN_PERIOD_MS, cinderBalance, cinderBought, cinderBuy, cinderStock, claimCalendar, claimLantern, collectWheelTokens, isStoryStage, spinWheel, weekendCinders, type EventInstance, type EventType } from '../src/engine/events';
+import { FEATURED_ROTATION, FEATURED_WINDOW_DAYS, featuredSummon, FOREVER, LANTERN_MAX, LANTERN_PERIOD_MS, cinderBalance, cinderBought, cinderBuy, cinderStock, claimCalendar, claimLantern, collectWheelTokens, isStoryStage, spinWheel, weekendCinders, type EventInstance, type EventType } from '../src/engine/events';
 import { ARENA_ATTACKS_PER_DAY, ARENA_START_RATING, applyDelta, arenaDayGold, arenaDayMailId, arenaFight, arenaUnlocked, arenaWeek, arenaWeekMailId, attackerDelta, botId, botRatingOf, botSnapshot, ratingAtWeek, takeSnapshot, tierFor } from '../src/engine/arena';
 import { addMail, claimMail } from '../src/engine/mail';
 
@@ -39,10 +39,13 @@ const bondBonus = (defIds: string[]): StatBonus => {
 /** `leaderboard`: the player's finishing percentile (0 = best) among a notional field of 1,000 daily boss players; default 0.5; false = leaderboard off. */
 export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: boolean; noWeek2?: boolean; noElite?: boolean; leaderboard?: number | false; arena?: boolean; events?: boolean | EventType[];
   /** Cinders + Cinder Shop (needs `events`). true / 'gems': week one's rotation features the gems item (the gem worst case); 'premium': it features the Premium Scroll. */
-  shop?: boolean | 'gems' | 'premium' }
+  shop?: boolean | 'gems' | 'premium';
+  /** Featured Ultra banner: every premium pull after the first (the tutorial pull) goes to the featured banner instead (same odds and cost, its own pity, 50/50 + guarantee).
+   *  14-day windows from t0 (a Monday); window k features FEATURED_ROTATION[k]. Not a gem source: nothing here pays gems. */
+  featured?: boolean }
 
 
-export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; ultraByDay: number[]; firstClearPower: Map<string, number>; bossDmg: number[]; arena: { log: { day: number; rating: number; winRate: number }[]; wins: number; played: number; rating: number }; cinders: { earned: number; spent: number } } {
+export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; ultraByDay: number[]; firstClearPower: Map<string, number>; bossDmg: number[]; arena: { log: { day: number; rating: number; winRate: number }[]; wins: number; played: number; rating: number }; cinders: { earned: number; spent: number }; pulls: { ultras: number; featuredUltras: number; gemsOnSummons: number; featuredPulls: number; ultraByDayAll: number[]; featuredByDay: number[]; gemsOnSummonsByDay: number[] } } {
   const hardStages = stages.map(s => variantStage(s, 'hard')), nmStages = stages.map(s => variantStage(s, 'nightmare')), dungeons = allDungeonStages();
   const eliteStages = opts.noElite ? [] : chapters.map(c => eliteStageFor(c.id, chapters, enemies)).filter((x): x is NonNullable<typeof x> => !!x);
   const rng = mulberry32(seed);
@@ -56,7 +59,11 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
   const rows: DayRow[] = []; let ch1Day: number | null = null;
   const firstClearDay = new Map<string, number>(), firstClearPower = new Map<string, number>();
   let day = 0, gemsIn = 0;
-  let ultras = 0; const ultraByDay: number[] = []; const bySource: Record<string, number> = {}, bySummon: Record<string, number> = {}, bossDmg: number[] = [];
+  let ultras = 0; const ultraByDay: number[] = [];
+  // every premium-rarity Ultra (premium or featured banner), featured-hero Ultras from the featured banner, and gems paid for summons
+  const pullStats = { ultras: 0, featuredUltras: 0, gemsOnSummons: 0, featuredPulls: 0 }; const ultraByDayAll: number[] = [], featuredByDay: number[] = [], gemsOnSummonsByDay: number[] = [];
+  const featuredOf = (now: number): EventInstance => { const k = Math.floor((now - startOfUtcDay(t0)) / (FEATURED_WINDOW_DAYS * DAY_MS)), st = startOfUtcDay(t0) + k * FEATURED_WINDOW_DAYS * DAY_MS;
+    return { id: `fban:${k}`, type: 'featured_banner', start: st, end: st + FEATURED_WINDOW_DAYS * DAY_MS, config: { window: k, hero: k % FEATURED_ROTATION.length }, live: true, cinders: shopOn }; }; const bySource: Record<string, number> = {}, bySummon: Record<string, number> = {}, bossDmg: number[] = [];
   const set = (n: PlayerSave, src = 'other') => { const g = Math.max(0, n.currencies.diamonds - s.currencies.diamonds); gemsIn += g; bySource[src] = (bySource[src] ?? 0) + g; s = n; };
   const member = (uid: string, defIds: string[]): SquadMember => {
     const inst = s.heroes.find(h => h.uid === uid)!;
@@ -162,7 +169,14 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
       claimAll();
       const doSummon = (tier: 'standard' | 'premium', n: number) => {
         const sc = getCounter(s, tier === 'premium' ? ITEM.scrollPremium : ITEM.scrollStandard), viaScroll = Math.min(sc, n);
-        const r = performSummon(s, tier, n, allHeroes, rng, now);
+        const gemsBefore = s.currencies.diamonds;
+        const feat = opts.featured && tier === 'premium' && s.summon.totalSummons > 0 && (n === 1 || n === 10) ? featuredOf(now) : null;
+        const r = feat ? featuredSummon(s, feat, String(feat.config.hero !== undefined ? FEATURED_ROTATION[feat.config.hero] : ''), n, allHeroes, now, rng) : performSummon(s, tier, n, allHeroes, rng, now);
+        if (r.ok) {
+          const u = r.results.filter(x => x.rarity === 'ultra_rare');
+          if (tier === 'premium') { pullStats.ultras += u.length; pullStats.gemsOnSummons += gemsBefore - r.save.currencies.diamonds; }
+          if (feat) { pullStats.featuredPulls += n; pullStats.featuredUltras += u.filter(x => x.def.id === FEATURED_ROTATION[feat.config.hero!]).length; }
+        }
         if (r.ok) { s = r.save; summons += n; if (tier === 'premium') ultras += r.results.filter(x => x.rarity === 'ultra_rare').length; bySummon[viaScroll === n ? `${tier} scroll` : tier === 'premium' ? 'gems' : 'gold'] = (bySummon[viaScroll === n ? `${tier} scroll` : tier === 'premium' ? 'gems' : 'gold'] ?? 0) + n; }
         return r.ok;
       };
@@ -267,9 +281,9 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
       }
       s = { ...s, lastSeen: now };
     }
-    ultraByDay.push(ultras); rows.push({ day, energySpent: getCounter(s, 'energy_spent') - before.spent, gemsEarned: gemsIn, gemsHeld: s.currencies.diamonds, goldHeld: s.currencies.gold, summons: summons - before.sum,
+    ultraByDay.push(ultras); ultraByDayAll.push(pullStats.ultras); featuredByDay.push(pullStats.featuredUltras); gemsOnSummonsByDay.push(pullStats.gemsOnSummons); rows.push({ day, energySpent: getCounter(s, 'energy_spent') - before.spent, gemsEarned: gemsIn, gemsHeld: s.currencies.diamonds, goldHeld: s.currencies.gold, summons: summons - before.sum,
       stagesCleared: Object.keys(s.progress.clearedStages).filter(k => !k.includes(':') && !k.startsWith('elite_')).length, chapter: s.progress.chapterUnlocked, accountLevel: accountLevel(s).level, squadPower: power(), battles: battles - before.b, wins: wins - before.w,
       heroes: s.heroes.length, gearPieces: s.gear.length, hardBattles: hardB, dungeonBattles: dgB, gearLevels: s.gear.reduce((a, g) => a + g.level - 1, 0), dust: getCounter(s, ITEM.dust), bossTier: bossTierToday, eliteBattles: eliteB });
   }
-  return { rows, save: s, ultraByDay, ch1Day, firstDayWith: id => firstClearDay.get(id) ?? null, bySource, bySummon, firstClearPower, bossDmg, arena: { log: arenaLog, wins: arenaWins, played: arenaPlayed, rating: arenaRating }, cinders: { earned: cinderBalance(s) + cinders.spent, spent: cinders.spent } };
+  return { rows, save: s, ultraByDay, ch1Day, firstDayWith: id => firstClearDay.get(id) ?? null, bySource, bySummon, firstClearPower, bossDmg, arena: { log: arenaLog, wins: arenaWins, played: arenaPlayed, rating: arenaRating }, cinders: { earned: cinderBalance(s) + cinders.spent, spent: cinders.spent }, pulls: { ...pullStats, ultraByDayAll, featuredByDay, gemsOnSummonsByDay } };
 }

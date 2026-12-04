@@ -21,7 +21,8 @@ export type PushResult = { kind: 'ok' } | { kind: 'remote_won'; save: PlayerSave
 export interface BossStartResult { seed: number; expiresAt: number; day: number; bossId: string; attemptsLeft: number }
 export interface BossSubmitResult { day: number; bossId: string; damage: number; best: number; improved: boolean; rank: number; total: number }
 /** `shopLive`: the server's EVENT_SHOP_REWARDS switch (Cinders paid and the Cinder Shop open). Absent from older servers = off. */
-export interface EventsView { now: number; events: EventInstance[]; upcoming: EventInstance[]; rewardsLive: boolean; shopLive?: boolean }
+/** `bannerLive`: the server's FEATURED_BANNER switch (Featured Ultra banner pulls allowed). Absent from older servers = off. */
+export interface EventsView { now: number; events: EventInstance[]; upcoming: EventInstance[]; rewardsLive: boolean; shopLive?: boolean; bannerLive?: boolean }
 export interface ArenaOpponent { id: string; name: string; rating: number; tier: string; bot: boolean; power: number; heroes: { defId: string; level: number; stars: number }[] }
 export interface ArenaMe {
   unlocked: boolean; unlockStage: string; rewards: boolean;

@@ -15,7 +15,7 @@ import { ITEM, addCounter, addMetric, equip, unequip, dailyReset, getCounter, ad
 import { BOSS_ATTEMPTS_KEY, BOSS_DAMAGE_CAP, BOSS_SETTLED_KEY, BOSS_STAT_REF, BOSS_TIERS, bossOfDay, findAnyStage, runBossTrial, settleBossTrial, startBossTrial } from '../engine/modes';
 import { buildSquadMembers } from '../engine/squad';
 import { skipFtue } from '../engine/ftue';
-import { cinderBuy, claimCalendar, claimLantern, collectWheelTokens, merchantBuy, spinWheel, weekendBonus, weekendCinders, type EventInstance } from '../engine/events';
+import { cinderBuy, featuredSummon, claimCalendar, claimLantern, collectWheelTokens, merchantBuy, spinWheel, weekendBonus, weekendCinders, type EventInstance } from '../engine/events';
 import type { BattleResult } from '../engine/types';
 import { addMail, claimAllMail, claimMail, getMail } from '../engine/mail';
 import { StoreError, cooldownRemaining, findItem, owns, passActive, type FullGrants, type Receipt, type ShopItem } from './catalog';
@@ -293,6 +293,25 @@ export class LocalEconomyService implements EconomyService {
   cinderBuy(save: PlayerSave, event: EventInstance, item: string): TxnResult {
     return this.event(save, 'cinder_buy', { event, item }, (s, rng, now) => cinderBuy(s, event, item, now, rng, { heroRarity: this.heroRarity }), (r) => ({ item: r.item.id, price: r.item.price, grants: r.grants }));
   }
+  /**
+   * Featured Ultra banner: the premium banner's odds and cost, its own pity, and the 50/50 + guarantee rule (engine/events.ts featuredSummon).
+   * `hero` must be the window's featured hero. `payWith` works like summon(): 'scroll' needs enough Premium Scrolls, 'currency' pays gems only.
+   */
+  featuredSummon(save: PlayerSave, event: EventInstance, hero: string, count: 1 | 10, payWith: 'scroll' | 'currency'): TxnResult {
+    return this.commit(save, 'featured_summon', { event, count, payWith, hero }, (s, rng, now) => {
+      if (payWith !== 'scroll' && payWith !== 'currency') throw new EconomyError('invalid_input');
+      const owned = s.quests.counters[ITEM.scrollPremium] ?? 0;
+      if (payWith === 'scroll' && owned < count) throw new EconomyError('not_enough_scrolls');
+      const hidden = payWith === 'currency' ? addCounter(s, ITEM.scrollPremium, -owned) : s;
+      const r = featuredSummon(hidden, event, hero, count, this.deps.content.heroes, now, rng);
+      if (!r.ok) throw new EconomyError(r.reason);
+      const out = payWith === 'currency' ? addCounter(r.save, ITEM.scrollPremium, owned) : r.save;
+      const before = new Set(s.heroes.map((h) => h.uid));
+      return { save: out, result: {
+        pulls: r.results.map((x) => ({ defId: x.def.id, rarity: x.rarity, isNew: x.isNew, shards: x.shards, pity: x.pity })),
+        featured: r.outcomes, newHeroUids: out.heroes.filter((h) => !before.has(h.uid)).map((h) => h.uid), pity: r.pity } };
+    });
+  }
   skipTutorial(save: PlayerSave): TxnResult {
     return this.commit(save, 'ftue_skip', {}, (s) => {
       const out = skipFtue(s);
@@ -396,6 +415,7 @@ function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSa
     case 'merchant_buy': return e.merchantBuy(before, inp.event, inp.slot);
     case 'lantern_claim': return e.claimLantern(before, inp.event);
     case 'cinder_buy': return e.cinderBuy(before, inp.event, inp.item);
+    case 'featured_summon': return e.featuredSummon(before, inp.event, inp.hero, inp.count, inp.payWith);
     case 'sweep': return e.sweepStage(before, stage(inp.stageId), inp.times);
     case 'energy': return e.startStage(before, stage(inp.stageId));
     case 'quest_claim': { const q = content.quests.find((x) => x.id === inp.questId); if (!q) throw new EconomyError('unknown_quest'); return e.claimQuest(before, q); }

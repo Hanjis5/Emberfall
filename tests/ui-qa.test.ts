@@ -42,3 +42,18 @@ describe('Cinder Shop visibility', () => {
     expect(ev.indexOf('if (!cloud) {')).toBeLessThan(ev.indexOf('cinderStock('));
   });
 });
+
+describe('Featured banner visibility', () => {
+  it('the Featured tab exists only with the cloud service (online builds) and an active server banner; pulls are disabled unless the server says the banner is live', () => {
+    const su = RAW['../src/ui/screens/summon.ts']!;
+    expect(su).toMatch(/if \(!cloud\) return null;/);
+    expect(su).toMatch(/\.\.\.\(fb \? \[\['featured', 'Featured'\]/);
+    expect(su).toMatch(/if \(tab === 'featured' && !eventsView\(\)\?\.bannerLive\) b\.setAttribute\('disabled', ''\)/);
+    expect(su).not.toMatch(/new Date|Date\.now/);
+  });
+  it('shows the odds and the 50/50 + guarantee rule on screen', () => {
+    const su = RAW['../src/ui/screens/summon.ts']!;
+    expect(su).toMatch(/Odds are the Premium banner's/);
+    expect(su).toMatch(/your next Ultra Rare on a featured banner is guaranteed to be the featured hero/);
+  });
+});
