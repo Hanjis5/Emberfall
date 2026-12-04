@@ -2,7 +2,7 @@
 // Local implementation runs in-app; the same interface later calls the Worker, which re-runs the pure engine with `txn.seed` and compares `txn.result`.
 import type { MailMsg, PlayerSave, Reward, Stage, Quest } from './types';
 
-export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep' | 'gear_enhance' | 'gear_salvage' | 'boss_trial';
+export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep' | 'gear_enhance' | 'gear_salvage' | 'boss_trial' | 'boss_start' | 'boss_settle';
 export interface EconomyTxn {
   id: string;            // `${accountId}:${nonce}`
   kind: TxnKind; at: number; nonce: number; seed: number;
@@ -30,6 +30,10 @@ export interface EconomyService {
   salvageGear(save: PlayerSave, gearUid: string): TxnResult;
   /** One auto-resolved attempt at today's boss with the saved squad: damage decides the reward tier. Throws EconomyError('trials_locked'|'no_attempts'|'not_enough_energy'|'empty_squad'). */
   bossTrial(save: PlayerSave): TxnResult;
+  /** Spends today's next boss attempt (free first, then energy) before a live fight. Throws like bossTrial. result: { bossId }. */
+  bossStart(save: PlayerSave): TxnResult;
+  /** Pays the damage tier for a fight begun with bossStart; the damage is reported by the client (clamped), so online play must verify it server-side. Throws EconomyError('no_open_attempt'). */
+  bossSettle(save: PlayerSave, damage: number): TxnResult;
   spendOnHero(save: PlayerSave, action: { kind: 'level_up' | 'star_up' | 'ascend'; heroUid: string; levels?: number }): TxnResult;
   adminGrant(save: PlayerSave, reward: Reward, reason: string): TxnResult;
   // --- additions (architecture engineer) ---

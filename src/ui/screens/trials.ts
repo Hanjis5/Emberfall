@@ -5,7 +5,7 @@ import { icon } from '../../art/icons';
 import { accountLevel, dailyReset, getCounter, ITEM, stageXp } from '../../engine/rewards';
 import { SET_BONUS } from '../../engine/stats';
 import {
-  BOSS_ROTATION, BOSS_TIERS, BOSS_TRIAL, BOSS_PAID_KEY, bossAttemptCost, bossAttemptsLeft, bossOfDay, DUNGEON_TIERS, dungeonStage, dungeonUnlocked, GEAR_DUNGEONS, trialsUnlocked,
+  BOSS_ROTATION, BOSS_TIERS, bossStageId, BOSS_TRIAL, BOSS_PAID_KEY, bossAttemptCost, bossAttemptsLeft, bossOfDay, DUNGEON_TIERS, dungeonStage, dungeonUnlocked, GEAR_DUNGEONS, trialsUnlocked,
 } from '../../engine/modes';
 import type { AppContext, Screen, ScreenFactory } from '../context';
 import { buildSquad, enemyGetter, mergeItems, powerTone, squadPower, stageCleared } from './shared/game';
@@ -31,6 +31,8 @@ const CSS = `
 .eftr-tier.is-locked { opacity: .5; }
 .eftr-boss { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 12px; align-items: start; }
 .eftr-bosscard { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.eftr-bossinfo { display: flex; flex-direction: column; gap: 4px; }
+@media (max-height: 520px) { .eftr-bosscard { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; text-align: left; gap: 6px 10px; } .eftr-bossimg { width: 76px; height: 88px; } .eftr-go { grid-column: 1 / -1; } }
 .eftr-bossimg { width: 110px; height: 128px; border-radius: 12px; overflow: hidden; border: 2px solid var(--ef-danger); background: #0b0710; box-shadow: 0 0 14px rgba(226,72,59,.4); }
 .eftr-bossimg img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
 .eftr-ladder { display: flex; flex-direction: column; gap: 4px; }
@@ -191,12 +193,11 @@ export const trialsScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const left = bossAttemptsLeft(s), cost = bossAttemptCost(s), paid = getCounter(s, BOSS_PAID_KEY);
     const wrap = h('div', 'eftr-boss');
     const card = h('div', 'ef-panel eftr-bosscard');
-    card.innerHTML = `<div class="ef-caption">TODAY'S BOSS</div><div class="eftr-bossimg">${boss ? thumb('enemy', boss.id) : ''}</div><h3 class="ef-h3">${esc(boss?.name ?? 'The Dusk')}</h3>
-      <div class="ef-small ef-dim">${left} of ${BOSS_TRIAL.maxAttempts} attempts left today. The first is free, then ${BOSS_TRIAL.extraAttemptEnergy} energy each.</div>`;
-    const go = btn(left <= 0 ? 'Come back tomorrow' : cost === 0 ? 'Challenge (free)' : `Challenge (${cost} energy)`, 'ef-btn--primary ef-btn--block', () => attempt());
+    const go = btn(left <= 0 ? 'Come back tomorrow' : cost === 0 ? 'Challenge (free)' : `Challenge (${cost} energy)`, 'ef-btn--primary ef-btn--block eftr-go', () => attempt());
     if (left <= 0) go.setAttribute('disabled', '');
+    card.innerHTML = `<div class="eftr-bossimg">${boss ? thumb('enemy', boss.id) : ''}</div><div class="eftr-bossinfo"><div class="ef-caption">TODAY'S BOSS</div><h3 class="ef-h3">${esc(boss?.name ?? 'The Dusk')}</h3>
+      <div class="ef-small ef-dim">${left} of ${BOSS_TRIAL.maxAttempts} attempts left. The first is free, then ${BOSS_TRIAL.extraAttemptEnergy} energy each. A live battle: play it or use Auto.</div></div>`;
     card.appendChild(go);
-    card.appendChild(h('div', 'ef-caption', `Rotates daily through ${BOSS_ROTATION.length} bosses`));
     const ladder = h('div', 'ef-panel eftr-ladder');
     ladder.appendChild(h('div', 'ef-label', 'Reward tiers (damage dealt in one attempt)'));
     BOSS_TIERS.forEach((t, i) => {
@@ -212,20 +213,12 @@ export const trialsScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const s = save();
     if (!buildSquad(s, content).members.length) { ctx.toast('Your squad is empty. Pick heroes first.', 'bad'); return; }
     if (!ctx.adminState.infiniteEnergy && bossAttemptCost(dailyReset(s, ctx.now())) > energyNow()) { openEnergyRefill(ctx, { reason: 'Not enough energy for another attempt.' }); return; }
-    let res: { damage: number; tier: number; tierName: string | null; paidTiers: number[]; grants: { item: RewardItem }[]; bossId: string };
+    let bossId: string;
     try {
-      const t = ctx.economy.bossTrial(s); ctx.update(() => t.save);
-      res = t.txn.result as typeof res;
+      const t = ctx.economy.bossStart(s); ctx.update(() => t.save);
+      bossId = (t.txn.result as { bossId: string }).bossId;
     } catch (e) { ctx.toast(e instanceof Error ? e.message : 'The boss is not here.', 'bad'); return; }
-    paint();
-    const items = mergeItems(res.grants.map((g) => g.item));
-    const body = h('div', 'ef-col ef-gap-3');
-    body.innerHTML = `<div class="ef-caption" style="text-align:center">Total damage</div><div class="eftr-dmg">${fmt(res.damage)}</div>
-      <div class="ef-body" style="text-align:center">${res.tier ? `Reached <b class="ef-gold-text">${esc(res.tierName ?? '')}</b>${res.paidTiers.length ? '' : ' (already collected today)'}` : `Below Bronze (${fmt(BOSS_TIERS[0]!.damage)}). Level up, gear up and try again.`}</div>
-      ${items.length ? `<div><div class="ef-label" style="margin-bottom:6px;text-align:center">Rewards</div>${tilesHTML(items)}</div>` : ''}`;
-    body.appendChild(btn('Done', 'ef-btn--primary ef-btn--block', () => { m.close(); paint(); }));
-    const m = ctx.modal(body, { title: res.tier ? 'Boss Trial' : 'Boss Trial: no tier', dismissable: true });
-    sheet = m; sfx(res.tier ? 'victory' : 'defeat');
+    ctx.navigate('battle', { stageId: bossStageId(bossId), paid: '1' });
   }
 
   paint();

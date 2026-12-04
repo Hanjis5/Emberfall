@@ -53,4 +53,23 @@ describe('economy: gear and trials', () => {
     expect(getCounter(c.save, 'daily:boss_attempts')).toBe(1);
     expect((c.txn.result as { bossId: string }).bossId).not.toBe(res.bossId);
   });
+
+  it('live boss trial: start spends the attempt, settle pays the tier once, replays, and cannot be forged', () => {
+    const s = base();
+    expect(() => mk().bossSettle(s, 50_000)).toThrow(EconomyError); // no open attempt
+    const st = mk().bossStart(s);
+    expect(getCounter(st.save, 'daily:boss_attempts')).toBe(1);
+    expect(replayTxn(s, st.txn, content)).toBe(true);
+    const fin = mk().bossSettle(st.save, 12_000);
+    const res = fin.txn.result as { tier: number; tierName: string };
+    expect(res.tier).toBe(3); expect(res.tierName).toBe('Gold');
+    expect(fin.save.currencies.diamonds).toBeGreaterThan(0);
+    expect(replayTxn(st.save, fin.txn, content)).toBe(true);
+    expect(() => mk().bossSettle(fin.save, 50_000)).toThrow(EconomyError); // attempt already settled
+    const st2 = mk().bossStart(fin.save);
+    const again = mk().bossSettle(st2.save, 12_000);
+    expect((again.txn.result as { paidTiers: number[] }).paidTiers).toEqual([]);
+    const huge = mk().bossSettle(mk().bossStart(s).save, 1e12);
+    expect((huge.txn.result as { damage: number }).damage).toBe(200_000);
+  });
 });

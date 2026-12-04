@@ -112,17 +112,29 @@ export const BOSS_TIERS: BossTier[] = [
 ];
 export const bossOfDay = (now: number): string => BOSS_ROTATION[Math.floor(now / DAY_MS) % BOSS_ROTATION.length]!;
 export const bossTierFor = (damage: number): number => BOSS_TIERS.filter(t => damage >= t.damage).length; // 0 = none
-export const BOSS_ATTEMPTS_KEY = 'daily:boss_attempts', BOSS_PAID_KEY = 'daily:boss_tier';
+export const BOSS_ATTEMPTS_KEY = 'daily:boss_attempts', BOSS_PAID_KEY = 'daily:boss_tier', BOSS_SETTLED_KEY = 'daily:boss_settled';
+/** Largest damage a single attempt can report; anything above is clamped when settling. */
+export const BOSS_DAMAGE_CAP = 200_000;
+export const bossStageId = (bossId: string): string => `boss:${bossId}`;
+export const parseBossId = (id: string): string | null => { const m = /^boss:(.+)$/.exec(id); return m && BOSS_ROTATION.includes(m[1]!) ? m[1]! : null; };
+/** The boss keeps its skills, element and look but fights on a common stat profile (`ref`), so tiers mean the same thing every day of the week. */
+export const bossTrialDef = (boss: EnemyDef, ref: EnemyDef): EnemyDef => ({ ...boss, base: { ...ref.base, hp: ref.base.hp * BOSS_TRIAL.hpMult, atk: ref.base.atk * BOSS_TRIAL.atkMult } });
+/** Total damage dealt to the boss so far, from the battle event log. */
+export const bossDamage = (events: { type: string; targetId?: string; amount?: number }[]): number => events.reduce((tot, e) => (e.type === 'damage' && e.targetId?.startsWith('w') ? tot + (e.amount ?? 0) : tot), 0);
+export function bossStage(bossId: string, bossName: string): Stage {
+  const ch = Math.min(6, BOSS_ROTATION.indexOf(bossId) + 1 || 1);
+  return { id: bossStageId(bossId), chapter: ch, index: 30, name: `Boss Trial: ${bossName}`, energy: 0, waves: [[bossId]], firstClear: { items: [] }, repeat: { items: [] },
+    recommendedPower: 0, enemyLevel: BOSS_TRIAL.level, story: [] };
+}
 export const bossAttemptsLeft = (save: PlayerSave): number => Math.max(0, BOSS_TRIAL.maxAttempts - getCounter(save, BOSS_ATTEMPTS_KEY));
 export const bossAttemptCost = (save: PlayerSave): number => (getCounter(save, BOSS_ATTEMPTS_KEY) < BOSS_TRIAL.freeAttempts ? 0 : BOSS_TRIAL.extraAttemptEnergy);
 
 /** Auto-resolves one attempt and returns the total damage dealt to the boss (deterministic for a given squad + seed). */
 export function runBossTrial(squad: SquadMember[], boss: EnemyDef, ref: EnemyDef, rng: () => number): number {
-  // The boss keeps its skills, element and look but fights on a common stat profile (`ref`), so tiers mean the same thing every day of the week.
-  const def: EnemyDef = { ...boss, base: { ...ref.base, hp: ref.base.hp * BOSS_TRIAL.hpMult, atk: ref.base.atk * BOSS_TRIAL.atkMult } };
+  const def = bossTrialDef(boss, ref);
   const b = createBattle(squad, [[{ def, level: BOSS_TRIAL.level }]], { rng, auto: true, maxTurns: BOSS_TRIAL.maxTurns });
   runToEnd(b);
-  return b.events.reduce((t, e) => (e.type === 'damage' && e.targetId.startsWith('w') ? t + e.amount : t), 0);
+  return bossDamage(b.events);
 }
 
 export type TrialFail = { ok: false; reason: string; save: PlayerSave };
@@ -148,7 +160,7 @@ export function settleBossTrial(save: PlayerSave, damage: number, rng: () => num
   let s = save;
   let grants: ReturnType<typeof applyReward>['grants'] = [];
   if (items.length) { const r = applyReward(s, { items }, rng, opts); s = r.save; grants = r.grants; s = addCounter(s, BOSS_PAID_KEY, tier - paid); }
-  return { save: addMetric(s, 'boss_trials', 1), tier, paidTiers, grants };
+  return { save: addCounter(addMetric(s, 'boss_trials', 1), BOSS_SETTLED_KEY, 1), tier, paidTiers, grants };
 }
 
 /** Helper for tests/sim: recommended power sanity from enemy stats. */
@@ -156,6 +168,8 @@ export { stageEnemyPower };
 
 /** Resolves any synthesised or chapter stage id (normal, Hard/Nightmare variant, gear dungeon). Elite stages are built by the UI layer. */
 export function findAnyStage(id: string, chapters: { stages: Stage[] }[]): Stage | undefined {
+  const bs = parseBossId(id);
+  if (bs) return bossStage(bs, bs.split('_').map(w => w[0]!.toUpperCase() + w.slice(1)).join(' '));
   const dg = parseDungeonId(id);
   if (dg) return dungeonStage(dg.set, dg.tier);
   const { baseId, difficulty } = parseStageId(id);
@@ -165,6 +179,7 @@ export function findAnyStage(id: string, chapters: { stages: Stage[] }[]): Stage
 }
 /** Whether the player may start this stage (variants and dungeons have their own unlock rules). */
 export function modeStageOpen(save: PlayerSave, stage: Stage): boolean | null {
+  if (parseBossId(stage.id)) return trialsUnlocked(save);
   const dg = parseDungeonId(stage.id);
   if (dg) return dungeonUnlocked(save, dg.set, dg.tier);
   const { baseId, difficulty } = parseStageId(stage.id);

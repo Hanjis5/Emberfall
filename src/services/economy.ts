@@ -11,8 +11,8 @@ import type { ContentPack } from '../core/content';
 import { CONFIG } from '../core/config';
 import { FakeClock, type Clock } from '../core/clock';
 import { mulberry32, txnSeed, type Rng } from '../core/rng';
-import { ITEM, addCounter, addEnergy, buyEnergyRefill, claimFreeEnergy, ascendHero, applyReward, claimQuest, completeStage, enhanceGear, levelUpHero, performSummon, salvageGear, startStage, starUpHero } from '../engine/rewards';
-import { BOSS_STAT_REF, BOSS_TIERS, bossOfDay, findAnyStage, runBossTrial, settleBossTrial, startBossTrial } from '../engine/modes';
+import { ITEM, addCounter, dailyReset, getCounter, addEnergy, buyEnergyRefill, claimFreeEnergy, ascendHero, applyReward, claimQuest, completeStage, enhanceGear, levelUpHero, performSummon, salvageGear, startStage, starUpHero } from '../engine/rewards';
+import { BOSS_ATTEMPTS_KEY, BOSS_DAMAGE_CAP, BOSS_SETTLED_KEY, BOSS_STAT_REF, BOSS_TIERS, bossOfDay, findAnyStage, runBossTrial, settleBossTrial, startBossTrial } from '../engine/modes';
 import { buildSquadMembers } from '../engine/squad';
 import type { BattleResult } from '../engine/types';
 import { addMail, claimAllMail, claimMail, getMail } from '../engine/mail';
@@ -151,6 +151,23 @@ export class LocalEconomyService implements EconomyService {
       const damage = runBossTrial(members, boss, ref, rng);
       const r = settleBossTrial(st.save, damage, rng, { now, heroRarity: this.heroRarity });
       return { save: r.save, result: { bossId, damage, tier: r.tier, tierName: r.tier ? BOSS_TIERS[r.tier - 1]!.name : null, paidTiers: r.paidTiers, grants: r.grants } };
+    });
+  }
+
+  bossStart(save: PlayerSave): TxnResult {
+    return this.commit(save, 'boss_start', {}, (s0, _rng, now) => {
+      const st = startBossTrial(s0, now);
+      if (!st.ok) throw new EconomyError(st.reason);
+      return { save: st.save, result: { bossId: bossOfDay(now) } };
+    });
+  }
+  bossSettle(save: PlayerSave, damage: number): TxnResult {
+    const dmg = Math.max(0, Math.min(BOSS_DAMAGE_CAP, Math.floor(Number.isFinite(damage) ? damage : 0)));
+    return this.commit(save, 'boss_settle', { damage: dmg }, (s0, rng, now) => {
+      const s = dailyReset(s0, now);
+      if (getCounter(s, BOSS_ATTEMPTS_KEY) <= getCounter(s, BOSS_SETTLED_KEY)) throw new EconomyError('no_open_attempt');
+      const r = settleBossTrial(s, dmg, rng, { now, heroRarity: this.heroRarity });
+      return { save: r.save, result: { bossId: bossOfDay(now), damage: dmg, tier: r.tier, tierName: r.tier ? BOSS_TIERS[r.tier - 1]!.name : null, paidTiers: r.paidTiers, grants: r.grants } };
     });
   }
 
@@ -320,6 +337,8 @@ function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSa
     case 'gear_enhance': return e.enhanceGear(before, inp.gearUid);
     case 'gear_salvage': return e.salvageGear(before, inp.gearUid);
     case 'boss_trial': return e.bossTrial(before);
+    case 'boss_start': return e.bossStart(before);
+    case 'boss_settle': return e.bossSettle(before, inp.damage);
     case 'shop_convert': return e.convertDiamondsToGold(before, inp.packId);
     case 'daily_chest': return inp.sku === 'daily_chest' ? e.claimDailyChest(before) : e.claimPassDaily(before, inp.sku);
     case 'energy_refill': return e.buyEnergy(before, inp.pack);

@@ -7,7 +7,7 @@ import { icon, ELEMENT_COLORS } from '../../art/icons';
 import { arenaUrl, BOSS_SCALE, mountSprite, SPRITE_SCALE, spriteUrl } from '../../art/sprites';
 import { createBattle, getActiveUnit, getLegalSkills, getResult, getUnit, performAction, stepTurn } from '../../engine/battle';
 import { stageWaves } from '../../engine/stage';
-import { parseDungeonId, parseStageId, variantStage } from '../../engine/modes';
+import { BOSS_STAT_REF, BOSS_TIERS, BOSS_TRIAL, bossDamage, bossTierFor, bossTrialDef, parseBossId, parseDungeonId, parseStageId, variantStage } from '../../engine/modes';
 import type { Battle, BattleEvent, BattleUnit, LegalSkill } from '../../engine/types';
 import { chapterOutros } from '../../data/story/dialogue';
 import type { AppContext, Screen, ScreenFactory } from '../context';
@@ -219,16 +219,22 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     root.querySelector('.ef-panel')!.appendChild(btn('To the Map', 'ef-btn--primary', () => ctx.navigate('campaign')));
     return { el: root };
   }
-  const st: Stage = stage;
+  const bossId = parseBossId(stage.id), isBoss = bossId !== null;
+  const st: Stage = isBoss ? { ...stage, name: `Boss Trial: ${ctx.content.enemies.find((e) => e.id === bossId)?.name ?? 'The Dusk'}` } : stage;
   const elite = isEliteStage(st);
   const chapter = content.chapters.find((c) => c.id === st.chapter);
   const { members, bonds } = buildSquad(save0, content);
-  const enemyDef = (id: string) => content.enemies.find((e) => e.id === id);
+  const bossRef = content.enemies.find((e) => e.id === BOSS_STAT_REF);
+  const enemyDef = (id: string) => {
+    const d = content.enemies.find((e) => e.id === id);
+    return isBoss && d && bossRef ? bossTrialDef(d, bossRef) : d;
+  };
 
   // energy: campaign normally pays before navigating (paid=1); otherwise pay here
   let blocked = '';
   if (!members.length) blocked = 'Your squad is empty. Choose heroes first.';
   else if (!stageOpen(save0, st, content.chapters)) blocked = 'This stage is still locked.';
+  else if (isBoss && ctx.params.paid !== '1') blocked = 'Start the boss trial from the Trials screen.';
   else if (ctx.params.paid !== '1' && !ctx.adminState.infiniteEnergy) {
     let ok = true;
     try { const t = ctx.economy.startStage(ctx.getSave(), st); ctx.update(() => t.save); } catch { ok = false; }
@@ -248,7 +254,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   let auto = ftueStep(save0) === 'fight' ? false : ls(PREF_AUTO) !== '0';
   let uiSpeed = Number(ls(PREF_SPEED)) || 1;
   let usedManual = false;
-  const b: Battle = createBattle(members, waves, { rng: mulberry32(seed), auto, godMode: ctx.adminState.godMode });
+  const b: Battle = createBattle(members, waves, { rng: mulberry32(seed), auto, godMode: ctx.adminState.godMode, ...(isBoss ? { maxTurns: BOSS_TRIAL.maxTurns } : {}) });
   const canSkip = () => ctx.adminState.skipBattles || stageCleared(save0, st.id) > 0;
   let skipping = false, finished = false;
   let evPtr = 0;
@@ -257,7 +263,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   const nav = (route: 'campaign' | 'battle' | 'trials', p?: Record<string, string>) => { resModal?.close(); resModal = null; ctx.navigate(route, p); };
   const mode = parseStageId(st.id), isDungeon = !!parseDungeonId(st.id), isVariant = mode.difficulty !== 'normal';
   /** Where Back / Map / Retreat go: the dungeon list, the chapter at the same difficulty, or the Dusk Map. */
-  const home = () => (isDungeon ? nav('trials') : nav('campaign', { chapter: String(st.chapter), ...(isVariant ? { diff: mode.difficulty } : {}) }));
+  const home = () => (isBoss ? nav('trials', { tab: 'boss' }) : isDungeon ? nav('trials') : nav('campaign', { chapter: String(st.chapter), ...(isVariant ? { diff: mode.difficulty } : {}) }));
   let targetMode: { index: number; ids: string[] } | null = null;
 
   // ---------- DOM ----------
@@ -268,7 +274,12 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   root.classList.add(`gfx-${getGraphics()}`);
   const top = h('div', 'efb-top');
   const retreat = btn(icon('close', 14) + ' Retreat', 'ef-btn--sm ef-btn--ghost efb-ctl', () => confirmRetreat());
-  const title = h('div', 'efb-title', `<b>${esc(st.name)}</b><small data-w>Wave 1 / ${waves.length} &middot; Turn 0</small>`);
+  const statusLine = (turn: number): string => {
+    if (!isBoss) return `Wave ${b.waveIndex + 1} / ${waves.length} &middot; Turn ${turn}`;
+    const dmg = bossDamage(b.events), tier = bossTierFor(dmg), next = BOSS_TIERS[tier];
+    return `Damage ${fmt(dmg)}${tier ? ` &middot; ${BOSS_TIERS[tier - 1]!.name}` : ''}${next ? ` &middot; next ${fmt(next.damage)}` : ' &middot; max tier'} &middot; Turn ${turn}/${BOSS_TRIAL.maxTurns}`;
+  };
+  const title = h('div', 'efb-title', `<b>${esc(st.name)}</b><small data-w>${isBoss ? 'Damage 0' : `Wave 1 / ${waves.length} &middot; Turn 0`}</small>`);
   const speedBtn = btn('x1', 'ef-btn--sm ef-btn--secondary efb-ctl', () => { uiSpeed = nextSpeed(uiSpeed); lsSet(PREF_SPEED, String(uiSpeed)); refreshControls(); });
   const autoBtn = btn('AUTO', 'ef-btn--sm ef-btn--secondary efb-ctl', () => setAuto(!auto));
   autoBtn.dataset.coach = 'auto';
@@ -565,7 +576,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
           const boss = e.enemyIds.some((id) => getUnit(b, id)?.boss);
           bg.classList.toggle('is-boss', boss);
           music(boss ? 'boss' : 'battle');
-          (title.querySelector('[data-w]') as HTMLElement).innerHTML = `Wave ${e.wave + 1} / ${e.totalWaves} &middot; Turn ${b.turn}`;
+          (title.querySelector('[data-w]') as HTMLElement).innerHTML = statusLine(b.turn);
           waveSplash(boss ? 'BOSS' : `Wave ${e.wave + 1}`, boss ? `Wave ${e.wave + 1} of ${e.totalWaves}` : e.wave === 0 ? st.name : `${e.wave + 1} of ${e.totalWaves}`, boss);
           renderQueue();
           await wait(e.wave === 0 ? 1100 : 900);
@@ -573,7 +584,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
         }
         case 'turn_start': {
           setActive(e.unitId);
-          (title.querySelector('[data-w]') as HTMLElement).innerHTML = `Wave ${b.waveIndex + 1} / ${waves.length} &middot; Turn ${e.turn}`;
+          (title.querySelector('[data-w]') as HTMLElement).innerHTML = statusLine(e.turn);
           await wait(160); break;
         }
         case 'turn_skipped': float(views.get(e.unitId), e.reason === 'stun' ? 'Stunned!' : 'Frozen!', 'is-txt'); pushLog(`${views.get(e.unitId)?.name} cannot act (${e.reason}).`); await wait(450); break;
@@ -720,7 +731,29 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     finished = true; refreshControls();
     const r = getResult(b);
     const stars = r.victory ? (r.deaths === 0 ? 3 : r.deaths === 1 ? 2 : 1) : 0;
-    if (r.victory) await playVictory(stars); else showDefeat(r.reason);
+    if (isBoss) await showBossResult(); else if (r.victory) await playVictory(stars); else showDefeat(r.reason);
+  }
+
+  async function showBossResult(): Promise<void> {
+    music(null);
+    const dmg = bossDamage(b.events);
+    type BossRes = { damage: number; tier: number; tierName: string | null; paidTiers: number[]; grants: { item: RewardItem }[] };
+    let res = null as BossRes | null;
+    try {
+      const t = ctx.economy.bossSettle(ctx.getSave(), dmg); ctx.update(() => t.save);
+      res = t.txn.result as BossRes;
+    } catch (err) { ctx.toast(err instanceof Error ? err.message : 'Could not record the trial.', 'bad'); }
+    const tier = res?.tier ?? bossTierFor(dmg);
+    sfx(tier ? 'victory' : 'defeat');
+    const items = mergeItems((res?.grants ?? []).map((g) => g.item));
+    const body = h('div', 'efb-res');
+    body.innerHTML = `<div class="ef-caption" style="text-align:center">Total damage</div><div class="ef-num ef-gold-text" style="font-size:32px;text-align:center">${fmt(res?.damage ?? dmg)}</div>
+      <div class="ef-body" style="text-align:center">${tier ? `Reached <b class="ef-gold-text">${esc(BOSS_TIERS[tier - 1]!.name)}</b>${res && !res.paidTiers.length ? ' (already collected today)' : ''}` : `Below Bronze (${fmt(BOSS_TIERS[0]!.damage)}). Level up, gear up and try again.`}</div>
+      ${items.length ? `<div><div class="ef-label" style="margin-bottom:6px;text-align:center">Rewards</div>${tilesHTML(items)}</div>` : ''}`;
+    const acts = h('div', 'ef-modal__actions');
+    acts.append(btn('Back to Trials', 'ef-btn--primary', () => home()));
+    body.append(acts);
+    resModal = ctx.modal(body, { title: tier ? 'Boss Trial' : 'Boss Trial: no tier', dismissable: false });
   }
 
   function launch(next: Stage): void {
@@ -763,7 +796,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
       if (finalFirst && chapterOutros[st.chapter]) { await showDialogue(chapterOutros[st.chapter], { title: `${chapter?.name ?? ''} complete` }).done; nav('campaign'); }
       else back();
     };
-    const nextBase = !elite && !isDungeon && chapter ? chapter.stages.find((s) => s.index === st.index + 1) : undefined;
+    const nextBase = !elite && !isDungeon && !isBoss && chapter ? chapter.stages.find((s) => s.index === st.index + 1) : undefined;
     const nextSt = nextBase && isVariant && mode.difficulty !== 'normal' ? variantStage(nextBase, mode.difficulty) : nextBase;
     acts.append(btn('Map', 'ef-btn--secondary', () => void goBack()), btn('Replay', 'ef-btn--secondary', () => launch(st)));
     if (nextSt && stageOpen(after, nextSt, content.chapters)) acts.append(btn('Next', 'ef-btn--primary', () => launch(nextSt)));
@@ -791,10 +824,10 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
   function confirmRetreat(): void {
     if (finished) return;
-    const body = h('div', 'ef-col ef-gap-3', `<p class="ef-body">Leave the battle? The energy spent is not refunded.</p>`);
+    const body = h('div', 'ef-col ef-gap-3', `<p class="ef-body">${isBoss ? 'Leave the trial? The attempt is used, and the damage dealt so far counts.' : 'Leave the battle? The energy spent is not refunded.'}</p>`);
     const acts = h('div', 'ef-modal__actions');
     let m: { close(): void } | null = null;
-    acts.append(btn('Keep fighting', 'ef-btn--secondary', () => m?.close()), btn('Retreat', 'ef-btn--danger', () => { m?.close(); home(); }));
+    acts.append(btn('Keep fighting', 'ef-btn--secondary', () => m?.close()), btn('Retreat', 'ef-btn--danger', () => { m?.close(); if (isBoss) { finished = true; timers.clear(); void showBossResult(); } else home(); }));
     body.append(acts);
     m = ctx.modal(body, { title: 'Retreat?', dismissable: true });
   }
