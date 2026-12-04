@@ -4,7 +4,7 @@ import { enemies } from '../enemies';
 import { activeContent, indexed } from '../registry';
 
 export { chapters } from './chapters';
-export { campQuips, chapterIntros, chapterOutros } from './dialogue';
+export { campQuips, chapterIntros, chapterOutros, prologue } from './dialogue';
 
 const stageMap = new Map<string, Stage>(chapters.flatMap((c) => c.stages).map((s) => [s.id, s]));
 const enemyMap = new Map<string, EnemyDef>(enemies.map((e) => [e.id, e]));

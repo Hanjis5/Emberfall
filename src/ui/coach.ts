@@ -2,7 +2,7 @@
 import type { PlayerSave } from '../core/types';
 import { ftueStep } from '../engine/ftue';
 
-interface Rule { sel: string; text: string; block?: boolean; dim?: boolean; gotIt?: string }
+interface Rule { sel: string; text: string; block?: boolean; dim?: boolean; gotIt?: string; ringOnly?: boolean }
 export interface CoachHost { getSave(): PlayerSave; getRoute(): string; skip(): void }
 
 const CSS = `
@@ -60,7 +60,7 @@ export function startCoach(host: CoachHost): () => void {
         }
         return route === 'battle' ? battleRule() : null;
       case 'summon':
-        if (route === 'battle') return $('.efb-res') ? { sel: '.efb-res .ef-modal__actions button', text: 'Victory! Head back to the map.', block: true, dim: true } : null;
+        if (route === 'battle') return $('.efb-res') ? { sel: '.efb-res .ef-modal__actions button', text: '', block: true, dim: true, ringOnly: true } : null;
         if (route === 'summon') {
           if ($('.efs-ov')) return null;
           if (modal) return { sel: '.ef-modal__actions .ef-btn--primary', text: 'Confirm. This one is on the house.', block: true, dim: true };
@@ -78,8 +78,19 @@ export function startCoach(host: CoachHost): () => void {
         if (route === 'quests') return { sel: '.efqu-card.is-ready .ef-btn--primary', text: 'Tap Claim to collect your reward.', block: true, dim: true };
         if (route === 'hearth') return modal ? null : { sel: '[data-coach=quests]', text: 'Daily Quests give free rewards. Open them.', block: true, dim: true };
         return tab('hearth', 'Back to camp.');
-      default:
+      default: {
+        const ft = save.flags.ftue;
+        if (!ft || ft.skipped || Object.keys(save.progress.clearedStages).length >= 2 || modal) return null;
+        if (route === 'battle') return null;
+        if (route === 'campaign') {
+          if ($('.efc-fight')) return { sel: '.efc-fight', text: 'Tap Fight!' };
+          if ($('[data-stage="c1s2"]')) return { sel: '[data-stage="c1s2"]', text: 'Next fight: 1-2 Wick Has Opinions. Tap it!' };
+          return { sel: '.efc-pin.is-current', text: 'Tap the glowing chapter.' };
+        }
+        if (route === 'hearth') return { sel: '[data-coach=continue]', text: 'Next fight: 1-2 Wick Has Opinions. Tap to go!' };
+        if (route === 'quests' || route === 'inbox') return { sel: '[data-coach-tab=hearth]', text: 'Quests claimed! Back to camp for your next fight.' };
         return null;
+      }
     }
   }
 
@@ -103,6 +114,7 @@ export function startCoach(host: CoachHost): () => void {
       place(blk[2]!, 0, y, Math.max(0, x), hh); place(blk[3]!, x + w, y, Math.max(0, vw - x - w), hh);
       blk.forEach((b) => { b.style.display = ''; });
     } else blk.forEach((b) => { b.style.display = 'none'; });
+    bub.hidden = !!r.ringOnly;
     bub.replaceChildren(document.createTextNode(r.text));
     if (r.gotIt) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Got it';

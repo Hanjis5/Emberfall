@@ -119,7 +119,7 @@ const SPECS: ChapterSpec[] = [
     blurb: 'The sun has been out for longer than anyone alive can say. You wake with a lantern that whispers, and a moth that will not stop talking.',
     boss: 'old_marrow', pool: ['dimmer_wisp', 'lampless_brigand', 'soot_hound', 'tollgate_bogle', 'ash_crow', 'hedge_mender'],
     stages: [
-      ['A Lantern Wakes', ['The lantern in your hands is warm. Nothing has been warm in your village since before your grandmother.', '"Hello!" says the moth on its rim. "I am Wick. I am your guide, your conscience, and, regrettably, your snack-finder."', 'Something in the dark has noticed the glow. Time for your first fight.']],
+      ['A Lantern Wakes', ['Your lantern is glowing, and something in the dark has noticed.', 'Nothing has glowed in your village since before your grandmother. The light spills over your fingers like spilled tea.', '"Hello!" says the moth on its rim. "I am Wick. I am your guide, your conscience, and, regrettably, your snack-finder."', 'The dark shuffles closer. Time for your first fight.']],
       ['Wick Has Opinions', ['Wick insists the road east is "basically safe, in a poetic sense".', 'It is not safe. It is, however, extremely poetic.']],
       ['The First Echo', ['A fallen champion\'s echo rises from a cairn and clings to your lantern like a shy cat.', '"That is an echo," Wick whispers. "Bind it, and it fights beside you. Also, it judges your cooking."']],
       ['Hounds of the Hearth', ['The soot hounds are not evil, only hungry and badly paid.', 'Wick suggests bribing them with biscuits. You have no biscuits. You have a sword.']],

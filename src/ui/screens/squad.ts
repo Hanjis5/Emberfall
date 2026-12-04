@@ -1,5 +1,5 @@
 // Full-screen squad editor: arena with full-body art on top, windowed horizontal roster below.
-import { markSquadDone } from '../../engine/ftue';
+import { inTutorial, markSquadDone } from '../../engine/ftue';
 import type { Element, HeroDef, HeroInstance, Rarity, Role } from '../../core/types';
 import type { Screen, ScreenFactory } from '../context';
 import type { ShellContext } from '../app';
@@ -264,6 +264,7 @@ export const squadScreen: ScreenFactory = (c): Screen => {
     pick(0, []);
     slots = best.sort((a, b) => ROLE_ORDER[a.def.role] - ROLE_ORDER[b.def.role] || b.power - a.power).map((r) => r.inst.uid);
     commit();
+    if (inTutorial(ctx.getSave())) { presets[activePreset] = [...slots]; dirty = false; savePresets(); paintPresets(); }
   }
   function paintPresets(): void {
     el.querySelectorAll<HTMLElement>('[data-pre]').forEach((b) => {

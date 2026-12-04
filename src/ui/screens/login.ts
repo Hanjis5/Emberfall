@@ -3,7 +3,8 @@ import type { PlayerSave } from '../../core/types';
 import { AuthError, type Session } from '../../services/auth';
 import { newSave } from '../../engine/rewards';
 import { hashSeed, mulberry32 } from '../../core/rng';
-import { chapterIntros } from '../../data/story';
+import { prologue } from '../../data/story';
+import { sfx } from '../audio';
 import { heroCardHTML } from '../../art/frames';
 import type { Services } from '../app';
 import { button, esc, h, pickStarterSquad, validateCredentials } from '../util';
@@ -138,28 +139,29 @@ export function mountLogin(opts: LoginOptions): void {
     const ids = pickStarterSquad(services.content.heroes, mulberry32(hashSeed(session.accountId, 'starter')));
     let save = newSave(session.accountId, session.username, services.clock.now(), ids);
     await services.saves.save(session.accountId, save);
-    const lines = chapterIntros[1] ?? [];
+    const lines = prologue;
     let i = 0;
     const stage = h('div', 'ef-intro ef-fade-in');
     ui.innerHTML = '';
     ui.append(stage);
     const renderLine = () => {
-      if (i >= lines.length) return renderName();
+      if (i >= lines.length) return renderSquad();
       stage.innerHTML = `<div class="ef-intro__moth ef-bob">${mothSVG()}</div><div class="ef-panel ef-panel--glow ef-intro__bubble ef-pop-in"><div class="ef-label ef-gold-text">${i === 0 ? 'Prologue' : 'Wick the lantern-moth'}</div><p class="ef-intro__text">${esc(lines[i])}</p><div class="ef-caption">Tap to continue</div></div>`;
-      stage.onclick = () => { i++; renderLine(); };
+      const t0 = performance.now();
+      stage.onclick = () => { if (performance.now() - t0 < 350) return; i++; renderLine(); };
       const skip = button('Skip', 'ef-btn--ghost ef-btn--sm ef-intro__skip', () => { i = lines.length; renderLine(); });
       skip.addEventListener('click', (e) => e.stopPropagation());
       stage.append(skip);
     };
     const renderName = () => {
       stage.onclick = null;
-      stage.innerHTML = `<div class="ef-intro__moth ef-bob">${mothSVG()}</div><div class="ef-panel ef-panel--glow ef-intro__bubble ef-pop-in"><div class="ef-label ef-gold-text">Wick the lantern-moth</div><p class="ef-intro__text">What shall the lanterns call you, Lantern-Bearer?</p><input class="ef-input" data-name maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Your name" value="${session.guest ? "" : esc(session.username.slice(0, 16))}" style="width:100%;min-height:44px;margin-top:6px;border-radius:10px;background:#0d1628;color:#fff;border:1px solid var(--ef-line);padding:0 12px;font-size:16px"/><div class="ef-caption" data-nerr style="min-height:16px;color:var(--ef-warn)"></div></div>`;
+      stage.innerHTML = `<div class="ef-intro__moth ef-bob">${mothSVG()}</div><div class="ef-panel ef-panel--glow ef-intro__bubble ef-pop-in"><div class="ef-label ef-gold-text">Wick the lantern-moth</div><p class="ef-intro__text">What shall the lanterns call you, Lantern-Bearer?</p><input class="ef-input" data-name maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Your name" value="${session.guest ? 'Mira' : esc(session.username.slice(0, 16))}" style="width:100%;min-height:44px;margin-top:6px;border-radius:10px;background:#0d1628;color:#fff;border:1px solid var(--ef-line);padding:0 12px;font-size:16px"/><div class="ef-caption" data-nerr style="min-height:16px;color:var(--ef-warn)"></div></div>`;
       const input = stage.querySelector<HTMLInputElement>('[data-name]')!;
       const go = () => {
         const name = input.value.trim().replace(/\s+/g, ' ');
         if (name.length < 2 || !/^[\p{L}\p{N} '_-]+$/u.test(name)) { stage.querySelector('[data-nerr]')!.textContent = 'Use 2 to 16 letters or numbers.'; return; }
         save = { ...save, displayName: name };
-        void services.saves.save(session.accountId, save).then(renderSquad);
+        void services.saves.save(session.accountId, save).then(() => { i = 0; renderLine(); });
       };
       stage.append(button('Continue', 'ef-btn--primary ef-btn--block', go));
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
@@ -170,11 +172,21 @@ export function mountLogin(opts: LoginOptions): void {
       const cards = save.squad.map((uid) => save.heroes.find((x) => x.uid === uid)!).map((inst) => {
         const d = services.content.heroes.find((x) => x.id === inst.defId)!;
         return `<div class="ef-intro__hero ef-pop-in">${heroCardHTML(d, { width: 82, level: inst.level, stars: inst.stars })}<div class="ef-caption">${d.role}</div></div>`;
-      }).join('');
-      stage.innerHTML = `<h2 class="ef-h1 ef-center" style="text-align:center">Your first echoes answer</h2><p class="ef-small ef-dim" style="text-align:center">Four champions hear your lantern. You can change the squad any time in Heroes.</p><div class="ef-intro__squad">${cards}</div>`;
-      stage.append(button('Light the lantern', 'ef-btn--primary ef-btn--lg ef-btn--block', () => opts.onDone(session, save)));
+      });
+      stage.innerHTML = `<h2 class="ef-h1 ef-center" style="text-align:center">Your first echoes answer</h2><p class="ef-small ef-dim" style="text-align:center">Four champions hear your lantern. You can change the squad any time in Heroes.</p><div class="ef-intro__squad"></div>`;
+      const row = stage.querySelector<HTMLElement>('.ef-intro__squad')!;
+      const go = button('Light the lantern', 'ef-btn--primary ef-btn--lg ef-btn--block', () => opts.onDone(session, save));
+      go.style.visibility = 'hidden';
+      stage.append(go);
+      let n = 0;
+      const deal = () => {
+        if (!row.isConnected) return;
+        if (n < cards.length) { row.insertAdjacentHTML('beforeend', cards[n]!); n++; sfx('claim'); window.setTimeout(deal, 650); }
+        else go.style.visibility = '';
+      };
+      deal();
     };
-    renderLine();
+    renderName();
   }
 
   showMenu();

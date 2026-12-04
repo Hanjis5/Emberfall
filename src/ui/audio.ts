@@ -24,15 +24,49 @@ function ensure(): AudioContext | null {
   try {
     ctx = new AC();
   } catch { return null; }
-  musicBus = ctx.createGain(); sfxBus = ctx.createGain();
-  const comp = ctx.createDynamicsCompressor();
-  musicBus.connect(comp); sfxBus.connect(comp); comp.connect(ctx.destination);
-  noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  buildGraph(ctx);
+  return ctx;
+}
+
+function buildGraph(c: BaseAudioContext): void {
+  musicBus = c.createGain(); sfxBus = c.createGain();
+  const comp = c.createDynamicsCompressor();
+  musicBus.connect(comp); sfxBus.connect(comp); comp.connect(c.destination);
+  noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
   const d = noiseBuf.getChannelData(0);
   let seed = 12345;
   for (let i = 0; i < d.length; i++) { seed = (seed * 1664525 + 1013904223) >>> 0; d[i] = (seed / 4294967296) * 2 - 1; }
   applyVolumes();
-  return ctx;
+}
+
+/** QA trace of every sound request (epoch seconds), capped; lets a silent screen recording be scored afterwards. */
+export interface AudioCue { t: number; kind: 'sfx' | 'music'; name: string | null }
+export const audioLog: AudioCue[] = [];
+const logCue = (kind: AudioCue['kind'], name: string | null): void => { if (audioLog.length < 2000) audioLog.push({ t: (performance.timeOrigin + performance.now()) / 1000, kind, name }); };
+
+/** Renders cues (t in seconds from 0) with the real synth into a buffer using an OfflineAudioContext. Used to add sound to headless recordings. */
+export async function renderOffline(cues: AudioCue[], seconds: number, rate = 32000): Promise<AudioBuffer> {
+  const saved = { ctx, musicBus, sfxBus, noiseBuf };
+  const oc = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
+  ctx = oc as unknown as AudioContext; buildGraph(oc);
+  const sorted = [...cues].sort((x, y) => x.t - y.t);
+  let cur: Theme | null = null, curT = 0;
+  const flush = (end: number): void => {
+    if (!cur) return;
+    const s = SONGS[cur], beat = 60 / s.bpm / 4;
+    let st = 0;
+    for (let tt = curT; tt < end; tt += beat) { scheduleStep(s, st, tt); st = (st + 1) % 64; }
+  };
+  for (const c of sorted) {
+    if (c.kind === 'music') {
+      const th = c.name as Theme | null;
+      if (th === cur) continue;
+      flush(c.t); cur = th; curT = c.t;
+    } else playSfx(c.name as Sfx, c.t);
+  }
+  flush(seconds);
+  try { return await oc.startRendering(); }
+  finally { ctx = saved.ctx; musicBus = saved.musicBus; sfxBus = saved.sfxBus; noiseBuf = saved.noiseBuf; }
 }
 
 export function applyVolumes(): void {
@@ -61,9 +95,14 @@ function noise(bus: GainNode, t: number, dur: number, vol: number, filt: { type:
 }
 
 export function sfx(name: Sfx): void {
+  logCue('sfx', name);
   const c = ensure(); if (!c || !sfxBus || hidden) return;
   if (c.state === 'suspended') void c.resume();
-  const b = sfxBus; const t = c.currentTime;
+  playSfx(name, c.currentTime);
+}
+
+function playSfx(name: Sfx, t: number): void {
+  const b = sfxBus!;
   switch (name) {
     case 'hit': tone(b, t, 180, 0.12, 'triangle', 0.5, { slideTo: 60 }); noise(b, t, 0.1, 0.35, { type: 'bandpass', f: 1800, to: 500 }); break;
     case 'crit': tone(b, t, 240, 0.22, 'sawtooth', 0.45, { slideTo: 50 }); noise(b, t, 0.2, 0.6, { type: 'bandpass', f: 2600, to: 400 }); tone(b, t + 0.02, 1200, 0.12, 'square', 0.15, { slideTo: 600 }); break;
@@ -146,6 +185,7 @@ function stopTheme(): void {
 }
 
 export function music(t: Theme | null): void {
+  logCue('music', t);
   wanted = t;
   if (!t) { stopTheme(); return; }
   if (t === theme || hidden) return;

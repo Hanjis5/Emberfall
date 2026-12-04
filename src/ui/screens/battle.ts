@@ -7,6 +7,7 @@ import { icon, ELEMENT_COLORS } from '../../art/icons';
 import { arenaUrl, BOSS_SCALE, mountSprite, SPRITE_SCALE, spriteUrl } from '../../art/sprites';
 import { createBattle, getActiveUnit, getLegalSkills, getResult, getUnit, performAction, stepTurn } from '../../engine/battle';
 import { stageWaves } from '../../engine/stage';
+import { parseDungeonId, parseStageId, variantStage } from '../../engine/modes';
 import type { Battle, BattleEvent, BattleUnit, LegalSkill } from '../../engine/types';
 import { chapterOutros } from '../../data/story/dialogue';
 import type { AppContext, Screen, ScreenFactory } from '../context';
@@ -15,7 +16,7 @@ import { describeTarget, effectiveSpeed, nextSpeed, predictQueue, starCriteria, 
 import { showDialogue } from './shared/dialogue';
 import { getGraphics, GFX } from '../graphics';
 import { music, sfx } from '../audio';
-import { ftueStep } from '../../engine/ftue';
+import { ftueStep, inTutorial } from '../../engine/ftue';
 import { bindContent, tilesHTML } from './shared/rewardView';
 import { btn, esc, fmt, h, injectStyles, Timers } from './shared/ui';
 
@@ -153,6 +154,7 @@ const CSS = `
 .efb-res__stars { display: flex; justify-content: center; gap: 6px; } .efb-res__stars .ef-star { width: 46px; height: 46px; display: inline-grid; opacity: .25; filter: grayscale(1); }
 .efb-res__stars .ef-star.is-on { opacity: 1; filter: none; animation: ef-pop .6s var(--ef-ease-bounce) both; }
 .efb-res__stars .ef-star:nth-child(2) { margin-top: -10px; animation-delay: .25s !important; } .efb-res__stars .ef-star:nth-child(3) { animation-delay: .5s !important; }
+.efb-tip { align-self: center; justify-self: center; padding: 4px 14px; border-radius: 999px; background: linear-gradient(180deg, #223558, #111c33); border: 2px solid #ffd25a; color: #fff3d6; font-weight: 800; font-size: 12px; grid-column: 1 / -1; }
 .efb-res ul { list-style: none; margin: 0; padding: 0; font-size: 12px; text-align: left; display: inline-block; align-self: center; }
 @media (orientation: landscape) {
   .ef-modal:has(.efb-res) { max-width: min(720px, 94vw); padding: 12px 18px 12px; }
@@ -235,7 +237,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   if (blocked) {
     root.className = 'ef-screen ef-center';
     root.innerHTML = `<div class="ef-panel ef-col ef-gap-3 ef-center" style="padding:24px;text-align:center"><h2 class="ef-h2">Cannot start</h2><p class="ef-small ef-dim">${esc(blocked)}</p></div>`;
-    root.querySelector('.ef-panel')!.appendChild(btn('Back', 'ef-btn--primary', () => nav('campaign', { chapter: String(st.chapter) })));
+    root.querySelector('.ef-panel')!.appendChild(btn('Back', 'ef-btn--primary', () => home()));
     return { el: root };
   }
 
@@ -252,7 +254,10 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   let evPtr = 0;
   let manualWaiter: ((a: 'auto' | { index: number; target?: string }) => void) | null = null;
   let resModal: { close(): void } | null = null;
-  const nav = (route: 'campaign' | 'battle', p?: Record<string, string>) => { resModal?.close(); resModal = null; ctx.navigate(route, p); };
+  const nav = (route: 'campaign' | 'battle' | 'trials', p?: Record<string, string>) => { resModal?.close(); resModal = null; ctx.navigate(route, p); };
+  const mode = parseStageId(st.id), isDungeon = !!parseDungeonId(st.id), isVariant = mode.difficulty !== 'normal';
+  /** Where Back / Map / Retreat go: the dungeon list, the chapter at the same difficulty, or the Dusk Map. */
+  const home = () => (isDungeon ? nav('trials') : nav('campaign', { chapter: String(st.chapter), ...(isVariant ? { diff: mode.difficulty } : {}) }));
   let targetMode: { index: number; ids: string[] } | null = null;
 
   // ---------- DOM ----------
@@ -752,15 +757,17 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
       <div><div class="ef-label" style="margin-bottom:6px">Rewards</div>${tilesHTML(mergeItems(items))}</div>
       ${levelUps.length ? `<div class="ef-small ef-gold-text">${levelUps.map((l) => `${esc(members.find((m) => m.inst.uid === l.uid)?.def.name ?? 'Hero')} reached Lv ${l.to}`).join(' &middot; ')}</div>` : ''}`;
     const acts = h('div', 'ef-modal__actions');
-    const finalFirst = !elite && first && chapter && st.index === Math.max(...chapter.stages.map((s) => s.index));
-    const back = () => nav('campaign', { chapter: String(st.chapter) });
+    const finalFirst = !elite && !isDungeon && !isVariant && first && chapter && st.index === Math.max(...chapter.stages.map((s) => s.index));
+    const back = () => home();
     const goBack = async () => {
       if (finalFirst && chapterOutros[st.chapter]) { await showDialogue(chapterOutros[st.chapter], { title: `${chapter?.name ?? ''} complete` }).done; nav('campaign'); }
       else back();
     };
-    const nextSt = !elite && chapter ? chapter.stages.find((s) => s.index === st.index + 1) : undefined;
+    const nextBase = !elite && !isDungeon && chapter ? chapter.stages.find((s) => s.index === st.index + 1) : undefined;
+    const nextSt = nextBase && isVariant && mode.difficulty !== 'normal' ? variantStage(nextBase, mode.difficulty) : nextBase;
     acts.append(btn('Map', 'ef-btn--secondary', () => void goBack()), btn('Replay', 'ef-btn--secondary', () => launch(st)));
     if (nextSt && stageOpen(after, nextSt, content.chapters)) acts.append(btn('Next', 'ef-btn--primary', () => launch(nextSt)));
+    if (inTutorial(after)) body.append(h('div', 'efb-tip', 'Great fight! Tap Map to head back.'));
     body.append(acts);
     resModal = ctx.modal(body, { title: 'Victory!', dismissable: false });
   }
@@ -775,7 +782,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
       <div class="ef-panel ef-panel--inset"><div class="ef-caption">YOUR SQUAD POWER</div><b class="ef-num efc-pw--${tone}" style="font-size:20px;color:${tone === 'ok' ? 'var(--ef-ok)' : tone === 'warn' ? 'var(--ef-warn)' : '#ff7a6a'}">${fmt(power)}</b> <span class="ef-dim ef-small">/ recommended ${fmt(st.recommendedPower)}</span></div>
       <div class="ef-small ef-dim">Tip: level up heroes, equip gear, or build Echo Bonds, then try again.</div>`;
     const acts = h('div', 'ef-modal__actions');
-    acts.append(btn('Back', 'ef-btn--secondary', () => nav('campaign', { chapter: String(st.chapter) })), btn('Retry', 'ef-btn--primary', () => launch(st)));
+    acts.append(btn('Back', 'ef-btn--secondary', () => home()), btn('Retry', 'ef-btn--primary', () => launch(st)));
     body.append(acts);
     resModal = ctx.modal(body, { title: 'Defeat', dismissable: false });
     void wins;
@@ -786,7 +793,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const body = h('div', 'ef-col ef-gap-3', `<p class="ef-body">Leave the battle? The energy spent is not refunded.</p>`);
     const acts = h('div', 'ef-modal__actions');
     let m: { close(): void } | null = null;
-    acts.append(btn('Keep fighting', 'ef-btn--secondary', () => m?.close()), btn('Retreat', 'ef-btn--danger', () => { m?.close(); nav('campaign', { chapter: String(st.chapter) }); }));
+    acts.append(btn('Keep fighting', 'ef-btn--secondary', () => m?.close()), btn('Retreat', 'ef-btn--danger', () => { m?.close(); home(); }));
     body.append(acts);
     m = ctx.modal(body, { title: 'Retreat?', dismissable: true });
   }

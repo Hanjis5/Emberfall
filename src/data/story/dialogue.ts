@@ -31,8 +31,11 @@ export const campQuips: string[] = [
   'Wick: "Whatever the sun costs, we will pay it together. Also, I am not paying for anything, I am a moth."',
 ];
 
+/** Shown once before the first fight (new-account intro). Chapter 1's own intro below must not repeat these lines. */
+export const prologue: string[] = ['The Dusk has lasted longer than any grandmother\'s memory.', 'Your lantern wakes. Wick the lantern-moth wakes with it, and will not stop talking.', 'The road east begins at your feet.'];
+
 export const chapterIntros: Record<number, string[]> = {
-  1: ['The Dusk has lasted longer than any grandmother\'s memory.', 'Your lantern wakes. Wick the lantern-moth wakes with it, and will not stop talking.', 'The road east begins at your feet.'],
+  1: ['The last lit window of your village shrinks behind you, then goes out.', 'Ahead, Old Marrow keeps a tollgate on the Dusk Road. He does not accept coins.'],
   2: ['Salt on the wind, lamps beneath the waves.', 'The first Cinder lies in Veshmere, guarded by sailors who smile like locked doors.'],
   3: ['Thornwake does not want visitors. It is polite about it, in a hostile sort of way.', 'The second Cinder sleeps where the trees keep their secrets.'],
   4: ['A ball is held every night for guests who do not exist.', 'The Hollow Court wears masks. Something underneath is far more fragile.'],

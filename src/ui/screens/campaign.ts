@@ -242,6 +242,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const boss = !elite && st.index === 10;
     const tone = powerTone(power, st.recommendedPower);
     const li = h('li', `ef-row efc-row${boss ? ' efc-row--boss' : ''}${elite ? ' efc-row--elite' : ''}${stars ? ' is-done' : ''}${open ? '' : ' is-locked'}`);
+    li.dataset.stage = st.id;
     const eid = st.waves[st.waves.length - 1]?.[0];
     const en = eid ? getEnemy(eid) : undefined;
     const iconHTML = elite && en ? thumbImg('enemy', en.id) : open ? (boss ? icon('ember', 26) : String(st.index)) : icon('lock', 22);
@@ -310,7 +311,7 @@ export const campaignScreen: ScreenFactory = (ctx: AppContext): Screen => {
     if (!ctx.adminState.infiniteEnergy && energyNow() < st.energy) { openEnergyRefill(ctx, { reason: `This stage needs ${st.energy} energy.` }); return; }
     closeSheet();
     if (st.story?.length && !stageCleared(s, st.id)) {
-      dlg = showDialogue(st.story, { title: st.name });
+      dlg = showDialogue(st.story.length > 1 ? st.story.slice(1) : st.story, { title: st.name });
       await dlg.done; dlg = null;
       if (timers.dead) return;
     }
