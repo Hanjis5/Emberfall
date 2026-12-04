@@ -19,7 +19,6 @@ export const campQuips: string[] = [
   'Pip Hollowbell (from somewhere very far off): "A fire is only a very slow bell."',
   'Wick: "I am great at navigating. Except left. And right. And darkness."',
   '"Tell me again about the sun. Was it really that bright?"',
-  'Hesper Quill: "Every map is a promise. Every promise is, regrettably, a map."',
   'Wick: "Heroes are just people who forgot to be sensible at exactly the right time."',
   '"I made soup. It is mostly hope. Please add salt."',
   'Hesper Quill: "That squirrel has been watching me draw for an hour. I think it wants royalties."',
@@ -45,9 +44,9 @@ export const chapterIntros: Record<number, string[]> = {
 
 export const chapterOutros: Record<number, string[]> = {
   1: ['Old Marrow dissolves, and the toll is paid in full. The road east is open.', 'Wick: "That went well. Nobody died. Mostly us."'],
-  2: ['The first Cinder is yours, and the Admiral\'s lamps finally rest.', 'Captain Tarn: "The harbour will remember you. Please do not visit. It is awkward."'],
+  2: ['The first Cinder is yours. Freed at last, the Admiral\'s lamps drift up from the wreck and light the harbour on their own.', 'Captain Tarn: "The harbour will remember you. Please do not visit. It is awkward."'],
   3: ['Grandmother Bramblethorn lets you take the second Cinder. "Ask kindly next time," she says, and the forest blinks twice.', 'Wick sneezes spores for a week.'],
   4: ['The Duchess\'s mask falls away, and the Court exhales. The third Cinder warms your lantern.', 'Behind the throne, a music box finishes its tune for the first time in a hundred years.'],
   5: ['The painted dawn peels away, and Sister Candelle holds the fourth Cinder out to you with shaking hands.', 'Aurelian: "Let them see the Dusk. Let them hope anyway. It is braver."'],
-  6: ['The Regent has a name again. He says it once, quietly, and the Ember answers.', 'The sun rises, small and real, and every lantern in the world flickers out because it no longer needs to burn.', 'Wick lands on your shoulder. "Well," he says. "That was nice. Shall we find breakfast?"'],
+  6: ['The Regent has a name again. He says it once, quietly, and the Ember answers.', 'The sun rises, small and real, and every lantern in the world flickers out because it no longer needs to burn.', 'Yours goes out last. That was the price: the light that woke you, gone for good.', 'Wick lands on your shoulder. "Worth it," he says. "Mostly. Shall we find breakfast?"'],
 };
