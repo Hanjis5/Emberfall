@@ -166,7 +166,7 @@ Online builds only: with `VITE_ONLINE=0` there is no Events button, no screen an
 - **Switch:** each event instance carries `cinders` (the server's `EVENT_SHOP_REWARDS`, only ever true together with `EVENT_REWARDS`). `verifyEvent` requires the claim's flag to equal the server's: a claim that pretends Cinders are on is `rewards_off`, and one that drops the flag while on is `event_mismatch`. While off, no Cinders are paid, every shop buy is refused (`shop_rewards_off` in the app, `rewards_off` on the server), and the Events screen shows the shop with the buy buttons disabled. `GET /v1/events` also returns `shopLive`.
 - Amounts are PROPOSED in `docs/ECONOMY-7DAY.md`.
 
-## Live events, batch 2 part 2: Featured Ultra banner (local only, PROPOSED, `FEATURED_BANNER = "0"`)
+## Live events, batch 2 part 2: Featured Ultra banner (local only, APPROVED 2026-12-04, `FEATURED_BANNER = "1"`)
 
 - **Schedule:** `featured_banner` rows in the `events` table (`fban:<window>`, 14 days from a Monday 00:00 UTC, config `{ window, hero }`, `hero` indexes `FEATURED_ROTATION` in `src/engine/events.ts`, the 10 Ultras). `GET /v1/events` lists the active window and the next one (for the countdown) and returns `bannerLive`. A `featured_banner` instance's `live` is the banner switch, not `EVENT_REWARDS`.
 - **Summon screen (online builds only):** a Featured tab appears only when `services.cloud` exists and the server lists an active window. It shows the hero, the countdown, the odds, the 50/50 + guarantee rule and the featured pity. With `VITE_ONLINE=0` there is no tab and no fetch. While the switch is off the pull buttons are disabled.
