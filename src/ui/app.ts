@@ -344,7 +344,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   function exit(): void { destroy(); opts.onExit(); }
 
   saveUiSettings(loadUiSettings());
-  const stopCoach = save.flags.ftue && !save.flags.ftue.skipped && (save.flags.ftue.step !== 'done' || !save.progress.clearedStages['c1s2']) ? startCoach({ getSave: () => save, getRoute: () => route, skip: () => { ctx.update((s) => skipFtue(s)); toast('Tutorial skipped. Everything is unlocked.'); } }) : null;
+  const stopCoach = (save.flags.ftue ? !save.flags.ftue.skipped && (save.flags.ftue.step !== 'done' || !save.progress.clearedStages['c1s2']) : !!save.progress.clearedStages['c1s1'] && !save.progress.clearedStages['c1s2']) ? startCoach({ getSave: () => save, getRoute: () => route, skip: () => { ctx.update((s) => skipFtue(s)); toast('Tutorial skipped. Everything is unlocked.'); } }) : null;
   navigate('hearth');
   return { destroy };
 }
