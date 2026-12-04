@@ -83,7 +83,7 @@ export async function createGameServices(opts: BootOptions = {}): Promise<GameSe
     economy: createLocalEconomy({ clock, content }),
     purchaseProvider: online ? new GooglePlayBillingProvider() : CONFIG.testBuild ? new LocalMockPurchaseProvider() : new UnavailablePurchaseProvider(),
     verifier: api ? new RemoteReceiptVerifier(api) : new LocalPlaceholderVerifier(clock),
-    mail: api ? new RemoteMailProvider(api) : new LocalFileMailProvider(`${baseUrl}mail/mail.json`, opts.fetch),
+    mail: api ? new RemoteMailProvider(api, () => !!cloud?.session) : new LocalFileMailProvider(`${baseUrl}mail/mail.json`, opts.fetch),
     promos: api ? new RemotePromoProvider(api) : new LocalHashedPromoProvider({ store, url: `${baseUrl}promo/codes.json`, fetchFn: opts.fetch, adminCodes: typeof __ADMIN_BUILD__ !== 'undefined' && __ADMIN_BUILD__ }),
     newSeed: seed,
     bindSave: (g) => { getSave = g; },

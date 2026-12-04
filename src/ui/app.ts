@@ -265,6 +265,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     const feat = routeFeature(r);
     if (feat && !isUnlocked(save, feat)) { toast(LOCK_HINT[feat]); return; }
     route = r; params = p;
+    if (r === 'inbox') void syncMail();
     mountRoute();
     if (r !== 'battle' && pendingToasts.length) { const q = pendingToasts.splice(0); window.setTimeout(() => q.forEach((m) => toast(m, 'good')), 500); }
   }

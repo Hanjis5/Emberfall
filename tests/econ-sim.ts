@@ -13,6 +13,8 @@ import { computeStats, heroPower, statsPower } from '../src/engine/stats';
 import type { SquadMember, StatBonus } from '../src/engine/types';
 import { SUMMON_COST } from '../src/engine/summon';
 import { fight, stages, starterIds } from './engine-balance-sim';
+import { lbMail } from '../src/engine/leaderboard';
+import { addMail, claimMail } from '../src/engine/mail';
 
 // A prudent free player keeps a few hundred gems back for an energy refill and spends the rest on single pulls.
 const GEM_RESERVE = 500;
@@ -32,7 +34,8 @@ const bondBonus = (defIds: string[]): StatBonus => {
   return out;
 };
 
-export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: boolean; noWeek2?: boolean; noElite?: boolean }
+/** `leaderboard`: the player's finishing percentile (0 = best) among a notional field of 1,000 daily boss players; default 0.5; false = leaderboard off. */
+export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: boolean; noWeek2?: boolean; noElite?: boolean; leaderboard?: number | false }
 
 
 export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; ultraByDay: number[]; firstClearPower: Map<string, number>; bossDmg: number[] } {
@@ -59,6 +62,8 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
   const power = () => squadOf().reduce((t, m) => t + statsPower(computeStats(m.def, m.inst, m.gear ?? [], m.bonds)), 0);
   const heroRarity = (id: string) => byId.get(id)?.rarity;
   const lossCount = new Map<string, number>();
+  let lbOwed: number | null = null;
+  const lbField = 1000, lbPct = opts.leaderboard === undefined ? 0.5 : opts.leaderboard;
   let summons = 0, battles = 0, wins = 0, hardB = 0, dgB = 0, eliteB = 0, bossTierToday = 0, farmTurn = 0;
   const hours = opts.sessions ?? SESSION_HOURS;
 
@@ -117,6 +122,11 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
       s = dailyReset(s, now);
       if (getCounter(s, 'stat:last_login_day') < startOfUtcDay(now)) { s = addMetric(s, 'login_days', 1); s = { ...s, quests: { ...s.quests, counters: { ...s.quests.counters, 'stat:last_login_day': startOfUtcDay(now) } } }; }
       s = { ...s, energy: regenEnergy(s.energy, now, energyCap(s)) };
+      // yesterday's boss ranking arrives as mail and is claimed through the engine mail path (EconomyService.claimMail wraps it)
+      if (lbOwed !== null && lbPct !== false && !dailyClaimed) {
+        const rank = Math.max(1, Math.round(lbPct * lbField)), msg = lbMail(lbOwed, s.accountId, rank, lbField, now);
+        const c = claimMail(addMail(s, msg), msg.id, rng, now, { heroRarity }); if (c.ok) set(c.save, 'leaderboard'); lbOwed = null;
+      }
       if (!dailyClaimed) { dailyClaimed = true; for (const r of [DAILY_CHEST, DAILY_MAIL]) set(applyReward(s, r, rng, { now }).save, 'daily chest'); s = addMetric(s, 'shop_visits', 1); }
       const fr = claimFreeEnergy(s, now); if (fr.ok) s = fr.save;
       const claimAll = () => { s = syncQuests(s, quests); for (const q of quests) { const c = claimQuest(s, q, rng, { now, heroRarity }); if (c.ok) set(c.save, `quest:${q.kind}`); } };
@@ -144,7 +154,7 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
         if (st.ok) {
           s = st.save; const boss = enemies.find(e => e.id === bossOfDay(now))!;
           const dmg = runBossTrial(squadOf(), boss, enemies.find(e => e.id === BOSS_STAT_REF)!, mulberry32(Math.floor(rng() * 1e9)));
-          const r = settleBossTrial(s, dmg, rng, { now, heroRarity }); set(r.save, 'daily boss'); bossTierToday = r.tier; bossDmg.push(dmg);
+          const r = settleBossTrial(s, dmg, rng, { now, heroRarity }); set(r.save, 'daily boss'); bossTierToday = r.tier; bossDmg.push(dmg); lbOwed = Math.floor(now / DAY_MS);
         }
       }
       let losses = 0, guard = 0;

@@ -2,8 +2,8 @@ import { allHeroes } from '../../src/data/heroes';
 import { bonds } from '../../src/data/bonds';
 import { enemies } from '../../src/data/enemies';
 import { mulberry32 } from '../../src/core/rng';
-import { BOSS_DAMAGE_CAP, BOSS_STAT_REF, bossOfDay, runBossTrial } from '../../src/engine/modes';
-import { LB_MAIL_TTL_MS, LB_TIERS, LB_TOP, dayLabel, lbSeeds, tierCutoff, utcDay } from '../../src/engine/leaderboard';
+import { BOSS_DAMAGE_CAP, BOSS_STAT_REF, BOSS_TRIAL, bossOfDay, runBossTrial } from '../../src/engine/modes';
+import { LB_MAIL_TTL_MS, LB_SEED_TTL_MS, LB_TIERS, LB_TOP, dayLabel, tierCutoff, utcDay } from '../../src/engine/leaderboard';
 import { buildSquadMembers } from '../../src/engine/squad';
 import type { PlayerSave } from '../../src/core/types';
 import { authenticate } from './auth';
@@ -13,7 +13,6 @@ import { DAY_MS, err, json, now, readJson } from './util';
 const HEROES = new Map(allHeroes.map((h) => [h.id, h]));
 const ENEMIES = new Map(enemies.map((e) => [e.id, e]));
 const KEEP_DAYS = 7;
-const SUBMIT_MAX_PER_HOUR = 30;   // each submission costs a full battle replay
 
 /** Server-side replay: the damage the engine computes for this saved squad and seed. Nothing client-reported is used. */
 export function replayBoss(save: PlayerSave, squadUids: string[], bossId: string, seed: number): number {
@@ -30,6 +29,24 @@ async function rankOf(env: Env, day: number, damage: number, submittedAt: number
 }
 const totalOf = async (env: Env, day: number): Promise<number> => (await env.DB.prepare('SELECT COUNT(*) AS n FROM leaderboard_boss WHERE day = ?').bind(day).first<{ n: number }>())?.n ?? 0;
 
+/** Issues this player's battle seed for one boss attempt. At most BOSS_TRIAL.maxAttempts per UTC day, so seeds cannot be farmed. */
+export async function startBoss(req: Request, env: Env): Promise<Response> {
+  const u = await authenticate(req, env);
+  if (!u) return err('unauthorized', 401);
+  const t = now(env), day = utcDay(t), bossId = bossOfDay(t);
+  await env.DB.prepare('DELETE FROM battle_seeds WHERE issued_at < ?').bind(t - 3 * DAY_MS).run();
+  const used = (await env.DB.prepare("SELECT COUNT(*) AS n FROM battle_seeds WHERE account_id = ? AND kind = 'boss' AND day = ?").bind(u.accountId, day).first<{ n: number }>())?.n ?? 0;
+  if (used >= BOSS_TRIAL.maxAttempts) return err('no_attempts_left', 409);
+  for (let i = 0; i < 3; i++) {
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
+    try {
+      await env.DB.prepare("INSERT INTO battle_seeds (account_id, seed, kind, day, boss_id, issued_at, expires_at) VALUES (?, ?, 'boss', ?, ?, ?, ?)").bind(u.accountId, seed, day, bossId, t, t + LB_SEED_TTL_MS).run();
+      return json({ seed, day, bossId, expiresAt: t + LB_SEED_TTL_MS, attemptsLeft: BOSS_TRIAL.maxAttempts - used - 1 });
+    } catch { /* seed collision for this account: draw again */ }
+  }
+  return err('try_again', 503);
+}
+
 export async function submitBoss(req: Request, env: Env): Promise<Response> {
   const u = await authenticate(req, env);
   if (!u) return err('unauthorized', 401);
@@ -39,12 +56,13 @@ export async function submitBoss(req: Request, env: Env): Promise<Response> {
 
   const acc = await env.DB.prepare('SELECT display_name FROM accounts WHERE account_id = ?').bind(u.accountId).first<{ display_name: string | null }>();
   if (!acc?.display_name) return err('display_name_required', 400);
-  const t = now(env), day = utcDay(t), bossId = bossOfDay(t);
-  const rk = `lb:${u.accountId}`;
-  const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM login_failures WHERE key = ? AND at > ?').bind(rk, t - 3_600_000).first<{ n: number }>();
-  if ((recent?.n ?? 0) >= SUBMIT_MAX_PER_HOUR) return err('rate_limited', 429);
-  await env.DB.prepare('INSERT INTO login_failures (key, at) VALUES (?, ?)').bind(rk, t).run();
-  if (!lbSeeds(u.accountId, day).includes(seed)) return err('invalid_seed', 400);
+  const t = now(env), day = utcDay(t);
+
+  // The seed must have been issued to this player by /v1/boss/start, today, within 30 minutes, and never used.
+  const issued = await env.DB.prepare("SELECT boss_id, day, expires_at, used_at FROM battle_seeds WHERE account_id = ? AND seed = ? AND kind = 'boss'").bind(u.accountId, seed).first<{ boss_id: string; day: number; expires_at: number; used_at: number | null }>();
+  if (!issued) return err('invalid_seed', 400);
+  if (issued.used_at !== null) return err('seed_used', 409);
+  if (issued.expires_at <= t || issued.day !== day) return err('seed_expired', 410);
 
   const row = await env.DB.prepare('SELECT json FROM saves WHERE account_id = ?').bind(u.accountId).first<{ json: string }>();
   if (!row) return err('no_cloud_save', 409);
@@ -52,15 +70,19 @@ export async function submitBoss(req: Request, env: Env): Promise<Response> {
   const owned = new Set(save.heroes.map((h) => h.uid));
   if (squad.some((id) => !owned.has(id as string))) return err('invalid_squad', 400);
 
+  // Claim the seed atomically; of two racing submissions only one gets changes = 1.
+  const claim = await env.DB.prepare('UPDATE battle_seeds SET used_at = ? WHERE account_id = ? AND seed = ? AND used_at IS NULL').bind(t, u.accountId, seed).run() as { meta?: { changes?: number } };
+  if (claim.meta?.changes === 0) return err('seed_used', 409);
+
+  const bossId = issued.boss_id;
   const damage = replayBoss(save, squad as string[], bossId, seed);
-  const prev = await env.DB.prepare('SELECT damage FROM leaderboard_boss WHERE day = ? AND account_id = ?').bind(day, u.accountId).first<{ damage: number }>();
+  const prev = await env.DB.prepare('SELECT damage, submitted_at AS at FROM leaderboard_boss WHERE day = ? AND account_id = ?').bind(day, u.accountId).first<{ damage: number; at: number }>();
   const improved = !prev || damage > prev.damage;
   if (improved) {
     await env.DB.prepare('INSERT INTO leaderboard_boss (day, account_id, boss_id, damage, seed, squad, submitted_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(day, account_id) DO UPDATE SET boss_id = excluded.boss_id, damage = excluded.damage, seed = excluded.seed, squad = excluded.squad, submitted_at = excluded.submitted_at')
       .bind(day, u.accountId, bossId, damage, seed, JSON.stringify(squad), t).run();
   }
-  const best = improved ? damage : prev!.damage;
-  const at = improved ? t : (await env.DB.prepare('SELECT submitted_at AS s FROM leaderboard_boss WHERE day = ? AND account_id = ?').bind(day, u.accountId).first<{ s: number }>())!.s;
+  const best = improved ? damage : prev!.damage, at = improved ? t : prev!.at;
   return json({ day, bossId, damage, best, improved, rank: await rankOf(env, day, best, at), total: await totalOf(env, day) });
 }
 

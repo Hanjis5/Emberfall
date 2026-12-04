@@ -13,6 +13,9 @@ export type CloudStatus = 'signed_out' | 'idle' | 'saving' | 'saved' | 'offline'
 export interface CloudSession { token: string; accountId: string; email: string; displayName: string | null; expiresAt: number }
 export interface CloudBackup { slot: number; savedAt: number; reason: string }
 export type PushResult = { kind: 'ok'; conflict?: 'local_won' } | { kind: 'remote_won'; save: PlayerSave } | { kind: 'offline' } | { kind: 'error'; code: string };
+export interface BossStartResult { seed: number; expiresAt: number; day: number; bossId: string; attemptsLeft: number }
+export interface BossSubmitResult { day: number; bossId: string; damage: number; best: number; improved: boolean; rank: number; total: number }
+export interface BossBoard { day: number; bossId: string; resetsAt: number; total: number; top: { rank: number; name: string; damage: number; you: boolean }[]; me: { rank: number; damage: number; name: string | null } | null }
 export type LoginOutcome = { kind: 'adopted_cloud'; save: PlayerSave } | { kind: 'kept_local' | 'created' };
 
 const SESSION_KEY = 'cloud:session';
@@ -131,4 +134,16 @@ export class CloudService {
     if (this.sess) await this.store.set(revKey(this.sess.accountId), r.revision);
     return this.fromCloud(r.save, localId);
   }
+
+  /** Asks the server for this attempt's battle seed (random, single use, 30 minutes). Throws when offline or out of attempts. */
+  bossStart(): Promise<BossStartResult> { return this.api.post<BossStartResult>('/v1/boss/start', undefined, { idempotent: false }); }
+
+  /** Sends the saved squad and the seed the server issued. The server replays the fight itself and answers with the damage it computed. */
+  async submitBoss(local: PlayerSave, seed: number, squad: string[]): Promise<BossSubmitResult> {
+    if (this.inFlight) await this.inFlight;
+    const pushed = await this.push(local);                       // the server replays from its copy of the save, so it must be current
+    if (pushed.kind === 'offline') throw new ApiError(0, 'network', 'offline');
+    return this.api.post<BossSubmitResult>('/v1/leaderboard/boss', { seed, squad }, { idempotent: false });
+  }
+  bossBoard(day?: number): Promise<BossBoard> { return this.api.get<BossBoard>(`/v1/leaderboard/boss${day !== undefined ? `?day=${day}` : ''}`); }
 }

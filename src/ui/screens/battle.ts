@@ -11,6 +11,7 @@ import { BOSS_STAT_REF, BOSS_TIERS, BOSS_TRIAL, bossDamage, bossTierFor, bossTri
 import type { Battle, BattleEvent, BattleUnit, LegalSkill } from '../../engine/types';
 import { chapterOutros } from '../../data/story/dialogue';
 import type { AppContext, Screen, ScreenFactory } from '../context';
+import type { ShellContext } from '../app';
 import { bondLabel, buildSquad, findStageById, isEliteStage, mergeItems, powerTone, squadPower, stageCleared, stageOpen } from './shared/game';
 import { describeTarget, effectiveSpeed, nextSpeed, predictQueue, starCriteria, statusIconHTML, STATUS_UI } from './shared/battleView';
 import { showDialogue } from './shared/dialogue';
@@ -248,7 +249,11 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   }
 
   // ---------- engine ----------
-  const seed = ctx.newSeed('battle');
+  // Boss + signed in + online: the seed was issued by the server (POST /v1/boss/start), so the fight can be replayed and ranked.
+  // Anything else (offline, signed out, refused) uses a normal local seed and never goes on the leaderboard.
+  const cloud = isBoss ? (ctx as ShellContext).services.cloud ?? null : null;
+  const issuedSeed = isBoss && cloud?.session && /^\d+$/.test(ctx.params.lbSeed ?? '') ? Number(ctx.params.lbSeed) : null;
+  const seed = issuedSeed ?? ctx.newSeed('battle');
   const waves = stageWaves(st, (id) => enemyDef(id));
   // Tutorial fight: start in manual so the coach can teach turns and skills before Auto.
   let auto = ftueStep(save0) === 'fight' ? false : ls(PREF_AUTO) !== '0';
@@ -750,10 +755,24 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     body.innerHTML = `<div class="ef-caption" style="text-align:center">Total damage</div><div class="ef-num ef-gold-text" style="font-size:32px;text-align:center">${fmt(res?.damage ?? dmg)}</div>
       <div class="ef-body" style="text-align:center">${tier ? `Reached <b class="ef-gold-text">${esc(BOSS_TIERS[tier - 1]!.name)}</b>${res && !res.paidTiers.length ? ' (already collected today)' : ''}` : `Below Bronze (${fmt(BOSS_TIERS[0]!.damage)}). Level up, gear up and try again.`}</div>
       ${items.length ? `<div><div class="ef-label" style="margin-bottom:6px;text-align:center">Rewards</div>${tilesHTML(items)}</div>` : ''}`;
+    const lbLine = h('div', 'ef-small ef-dim');
+    lbLine.style.textAlign = 'center';
+    if (issuedSeed !== null) { lbLine.textContent = 'Posting to the leaderboard...'; body.append(lbLine); }
     const acts = h('div', 'ef-modal__actions');
     acts.append(btn('Back to Trials', 'ef-btn--primary', () => home()));
     body.append(acts);
     resModal = ctx.modal(body, { title: tier ? 'Boss Trial' : 'Boss Trial: no tier', dismissable: false });
+    if (issuedSeed !== null) void postToBoard(lbLine);
+  }
+
+  async function postToBoard(line: HTMLElement): Promise<void> {
+    try {
+      const r = await cloud!.submitBoss(ctx.getSave(), issuedSeed!, members.map((m) => m.inst.uid));
+      line.innerHTML = `Leaderboard: <b class="ef-gold-text">#${r.rank}</b> of ${r.total} today. Server-verified damage ${fmt(r.damage)}${r.improved ? '' : ` (your best today is ${fmt(r.best)})`}.`;
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      line.textContent = code === 'display_name_required' ? 'Set a leaderboard name in Settings to appear on the board.' : code === 'network' ? 'Offline: this score was not posted.' : code === 'seed_expired' ? 'This run took too long to post (seeds last 30 minutes), so it is not ranked.' : 'Could not post to the leaderboard.';
+    }
   }
 
   function launch(next: Stage): void {

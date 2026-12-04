@@ -1,10 +1,10 @@
 // Daily boss leaderboard rules shared by the app and the Worker (pure). The server computes every score by replaying
 // the fight; rank rewards arrive as inbox mail and are claimed through EconomyService.claimMail like any other mail.
 import type { MailMsg, Reward, RewardItem } from '../core/types';
-import { hashSeed, txnSeed } from '../core/rng';
 import { DAY_MS } from './rewards';
 
-export const LB_ATTEMPT_SEEDS = 3;
+/** A server-issued boss seed must be used within this long, and only on the UTC day it was issued. */
+export const LB_SEED_TTL_MS = 30 * 60_000;
 export const LB_TOP = 100;
 export const LB_MAIL_PREFIX = 'lb:';
 export const LB_MAIL_TTL_MS = 30 * DAY_MS;
@@ -25,9 +25,6 @@ export function lbTierFor(rank: number, total: number): LbTier {
   return LB_TIERS.find((t) => rank <= tierCutoff(t, total)) ?? LB_TIERS[LB_TIERS.length - 1]!;
 }
 
-/** The 3 seeds a player may submit each UTC day (one per attempt). Fixed per (account, day) so seeds cannot be shopped for. */
-export const lbSeed = (accountId: string, day: number, attempt: number): number => hashSeed(txnSeed(accountId, `boss_lb:${day}`, 0), attempt);
-export const lbSeeds = (accountId: string, day: number): number[] => Array.from({ length: LB_ATTEMPT_SEEDS }, (_, i) => lbSeed(accountId, day, i));
 export const utcDay = (ms: number): number => Math.floor(ms / DAY_MS);
 export const dayLabel = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
 

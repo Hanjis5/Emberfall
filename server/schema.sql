@@ -96,10 +96,18 @@ CREATE TABLE txns (                           -- economy ledger (mirror of save.
 );
 CREATE INDEX idx_txns_account ON txns(account_id, at);
 
-CREATE TABLE battle_seeds (                   -- single-use battle claim seeds (replay protection)
-  account_id TEXT NOT NULL, seed INTEGER NOT NULL, used_at INTEGER NOT NULL,
+CREATE TABLE battle_seeds (                   -- server-issued, single-use battle seeds (daily boss leaderboard + future claim replay protection)
+  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
+  seed       INTEGER NOT NULL,               -- random uint32 chosen by the server
+  kind       TEXT NOT NULL,                  -- 'boss'
+  day        INTEGER NOT NULL,               -- UTC day it was issued (a seed only counts on that day)
+  boss_id    TEXT NOT NULL,
+  issued_at  INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,               -- issued_at + 30 minutes
+  used_at    INTEGER,                        -- set exactly once, atomically, when a score is submitted with it
   PRIMARY KEY (account_id, seed)
 );
+CREATE INDEX idx_battle_seeds_day ON battle_seeds(account_id, kind, day);
 
 CREATE TABLE purchases (
   receipt_id     TEXT PRIMARY KEY,           -- Play orderId; UNIQUE => a receipt can be granted once

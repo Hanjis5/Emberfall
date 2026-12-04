@@ -71,3 +71,26 @@ Free income is unchanged (the sim spends the same gems on the same number of pul
 | Starter Pack $4.99 (300 gems + 5 premium scrolls + Rare hero + 50k gold + 120 energy + 10 gold scrolls) | n/a | about 6 | about 0.15 |
 
 Findings: per-gem value is unchanged, but an Ultra now costs about 2.3x more, roughly $78 at the best pack rate and about $154 to reach hard pity from zero. The Starter Pack still holds up because its value is mostly the guaranteed Rare, 5 scrolls, gold and energy, not Ultra odds. Gem packs are now clearly a top-up for the free player's pity progress, not a shortcut to an Ultra. No price or content change was made; revisit if pack sales matter and Ultra cost reads as too steep.
+
+## Daily boss leaderboard rank rewards (Phase 1)
+
+Paid the next UTC day, by percent rank among everyone who posted a score that day, as inbox mail claimed through `EconomyService.claimMail` (the client refuses any `lb:` mail whose reward is not one of these six).
+
+| Rank | Gems | Gold | Gear Dust |
+|---|---|---|---|
+| Top 1% | 60 | 12,000 | 20 |
+| Top 5% | 40 | 9,000 | 14 |
+| Top 10% | 30 | 7,000 | 10 |
+| Top 25% | 20 | 5,000 | 6 |
+| Top 50% | 12 | 3,500 | 4 |
+| Everyone else who posted | 5 | 2,000 | 2 |
+
+Week-1 effect (`npx vite-node tests/econ-lb.ts 5`; the boss opens about day 4, so 3 to 4 payouts land in week 1):
+
+| Profile | Off | Median (50%) | Top 10% | Top 1% | Bottom |
+|---|---|---|---|---|---|
+| casual | 1,597 gems | +2.2% (+19) | +5.4% | +8.1% | +0.5% |
+| regular | 1,797 | +2.3% (+38) | +8.5% | +14.1% | +2.4% |
+| dedicated | 1,986 | +3.7% (+55) | +8.6% | +15.6% | +2.6% |
+
+A median player gains about 0.2 summons in week 1, so the week-1 summon targets do not move. Only a top-1% finisher gains meaningfully (about +1 summon), and the field is ranked, so only a few players can hold that spot each day. The 7-day economy test still passes with the leaderboard on in the sim (default: median).

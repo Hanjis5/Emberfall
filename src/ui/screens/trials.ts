@@ -8,6 +8,8 @@ import {
   BOSS_ROTATION, BOSS_TIERS, bossStageId, BOSS_TRIAL, BOSS_PAID_KEY, bossAttemptCost, bossAttemptsLeft, bossOfDay, DUNGEON_TIERS, dungeonStage, dungeonUnlocked, GEAR_DUNGEONS, trialsUnlocked,
 } from '../../engine/modes';
 import type { AppContext, Screen, ScreenFactory } from '../context';
+import type { ShellContext } from '../app';
+import { paintBossBoard } from './bossBoard';
 import { buildSquad, enemyGetter, mergeItems, powerTone, squadPower, stageCleared } from './shared/game';
 import { openEnergyRefill } from './shared/energyRefill';
 import { bindContent, chipsHTML, tilesHTML } from './shared/rewardView';
@@ -72,7 +74,8 @@ export const trialsScreen: ScreenFactory = (ctx: AppContext): Screen => {
   const content = ctx.content;
   const getEnemy = enemyGetter(content);
   const save = (): PlayerSave => ctx.getSave();
-  let tab: 'dungeons' | 'boss' = ctx.params.tab === 'boss' ? 'boss' : 'dungeons';
+  const hasBoard = !!(ctx as ShellContext).services.cloud;
+  let tab: 'dungeons' | 'boss' | 'leaderboard' = ctx.params.tab === 'boss' ? 'boss' : ctx.params.tab === 'leaderboard' && hasBoard ? 'leaderboard' : 'dungeons';
   let sheet: { close(): void } | null = null;
   const closeSheet = () => { sheet?.close(); sheet = null; };
   const energyNow = () => save().energy.value;
@@ -91,13 +94,13 @@ export const trialsScreen: ScreenFactory = (ctx: AppContext): Screen => {
       return;
     }
     const tabs = h('div', 'ef-tabs');
-    for (const [k, label] of [['dungeons', 'Gear Dungeons'], ['boss', 'Daily Boss']] as const) {
+    for (const [k, label] of [['dungeons', 'Gear Dungeons'], ['boss', 'Daily Boss'], ...(hasBoard ? [['leaderboard', 'Leaderboard'] as const] : [])] as const) {
       const b = h('button', `ef-tabs__item${tab === k ? ' is-active' : ''}`, label); b.type = 'button';
       b.addEventListener('click', () => { tab = k; paint(); });
       tabs.appendChild(b);
     }
     root.appendChild(tabs);
-    if (tab === 'dungeons') paintDungeons(s); else paintBoss(s);
+    if (tab === 'dungeons') paintDungeons(s); else if (tab === 'boss') paintBoss(s); else paintBossBoard(ctx, root);
   }
 
   // ---------------------------------------------------------------- dungeons
@@ -193,7 +196,7 @@ export const trialsScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const left = bossAttemptsLeft(s), cost = bossAttemptCost(s), paid = getCounter(s, BOSS_PAID_KEY);
     const wrap = h('div', 'eftr-boss');
     const card = h('div', 'ef-panel eftr-bosscard');
-    const go = btn(left <= 0 ? 'Come back tomorrow' : cost === 0 ? 'Challenge (free)' : `Challenge (${cost} energy)`, 'ef-btn--primary ef-btn--block eftr-go', () => attempt());
+    const go = btn(left <= 0 ? 'Come back tomorrow' : cost === 0 ? 'Challenge (free)' : `Challenge (${cost} energy)`, 'ef-btn--primary ef-btn--block eftr-go', () => void attempt());
     if (left <= 0) go.setAttribute('disabled', '');
     card.innerHTML = `<div class="eftr-bossimg">${boss ? thumb('enemy', boss.id) : ''}</div><div class="eftr-bossinfo"><div class="ef-caption">TODAY'S BOSS</div><h3 class="ef-h3">${esc(boss?.name ?? 'The Dusk')}</h3>
       <div class="ef-small ef-dim">${left} of ${BOSS_TRIAL.maxAttempts} attempts left today &middot; first free, then ${BOSS_TRIAL.extraAttemptEnergy} energy &middot; play it live or use Auto</div></div>`;
@@ -209,7 +212,13 @@ export const trialsScreen: ScreenFactory = (ctx: AppContext): Screen => {
     root.appendChild(wrap);
   }
 
-  function attempt(): void {
+  let starting = false;
+  async function attempt(): Promise<void> {
+    if (starting) return;
+    starting = true;
+    try { await attemptInner(); } finally { starting = false; }
+  }
+  async function attemptInner(): Promise<void> {
     const s = save();
     if (!buildSquad(s, content).members.length) { ctx.toast('Your squad is empty. Pick heroes first.', 'bad'); return; }
     if (!ctx.adminState.infiniteEnergy && bossAttemptCost(dailyReset(s, ctx.now())) > energyNow()) { openEnergyRefill(ctx, { reason: 'Not enough energy for another attempt.' }); return; }
@@ -218,7 +227,15 @@ export const trialsScreen: ScreenFactory = (ctx: AppContext): Screen => {
       const t = ctx.economy.bossStart(s); ctx.update(() => t.save);
       bossId = (t.txn.result as { bossId: string }).bossId;
     } catch (e) { ctx.toast(e instanceof Error ? e.message : 'The boss is not here.', 'bad'); return; }
-    ctx.navigate('battle', { stageId: bossStageId(bossId), paid: '1' });
+    // Signed in: the server issues this attempt's seed so the score can be replayed and verified. Offline or refused: a normal
+    // local run with a local seed, which never goes on the leaderboard.
+    const params: Record<string, string> = { stageId: bossStageId(bossId), paid: '1' };
+    const cloud = (ctx as ShellContext).services.cloud;
+    if (cloud?.session) {
+      try { params.lbSeed = String((await cloud.bossStart()).seed); }
+      catch (e) { ctx.toast((e as { code?: string }).code === 'no_attempts_left' ? 'No leaderboard attempts left today. This run will not be ranked.' : 'Offline: this run will not be ranked.', 'info'); }
+    }
+    ctx.navigate('battle', params);
   }
 
   paint();

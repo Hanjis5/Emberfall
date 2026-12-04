@@ -117,6 +117,15 @@ Everything below changes gold, gems, energy or items only through `EconomyServic
 - Summon: standard gold summons (80,000 gold) have no pity and no Ultra Rare; premium is 300 gems per pull with the 10-pull Rare guarantee. The FTUE free Rare is a flag-based premium guarantee (`flags.ftue.rareGiven`), also granted on the Skip Tutorial path.
 - Cloudflare Worker, D1 and R2 remain local code only. Nothing deployed.
 
+## Phase 1 backend (local only: accounts, cloud save, daily boss leaderboard)
+
+Worker code in `server/` (Cloudflare Worker + D1), run with `wrangler dev --local` only; nothing is deployed. `VITE_ONLINE=0` builds never touch it.
+- **Accounts**: email + password, PBKDF2-SHA256 (100,000 iterations, the Workers maximum), random 16-byte salt per user, hash never returned or logged. Sessions are stored as SHA-256 hashes and expire after 30 days. Login is limited to 5 failures per 15 minutes per email and per IP (`login_failures`). Guest upgrade: `register` takes the device save and stores it as revision 1 under the same accountId.
+- **Cloud save**: `GET/PUT /v1/save` with `If-Match`. A stale write never overwrites silently: the save with more progress (`engine/progress.ts`) stays, the other becomes a backup, and the response says which won. The last 3 replaced saves are kept (`save_backups`), restore swaps one in and backs the current save up first. Client: `services/remote/cloud.ts` mirrors the local save on stage clear, summon, boss result and app close, loads on login, and shows Saved or Offline. The local save stays the working copy, so play never waits on the network. The cloud account has its own id; the save accountId is rewritten at the boundary.
+- **Daily boss leaderboard**: `POST /v1/boss/start` issues a random single-use seed (30 minutes, today only, at most 3 per day, stored in `battle_seeds`). `POST /v1/leaderboard/boss` takes that seed and the squad (hero ids), replays the fight with the shared engine (`runBossTrial`) from the server's copy of the save, and stores the damage it computed. One best score per player per day, UTC reset. Offline or signed-out runs use a local seed and are never ranked. Rank rewards are mail rows generated lazily for each finished day and claimed through the economy module.
+- **Shared with the app** (pure, no DOM): `engine/*`, `core/*`, `data/*`, `core/displayName.ts`, `engine/leaderboard.ts`, `engine/progress.ts`.
+- **Known gaps**: the server trusts the uploaded save's stats (the full ledger replay in `/v1/economy/claim` is still 501), so a modified client could upload a stronger save and rank higher. Google sign-in, purchases verify and content manifest are still 501.
+
 ## Unfinished items
 
 - Boss trial: leaving the app mid-fight uses the attempt and pays nothing; online needs server-side damage verification.

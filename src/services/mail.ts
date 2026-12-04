@@ -82,8 +82,9 @@ export class LocalFileMailProvider implements MailProvider {
 /** Placeholder for the server inbox. Contract: GET /v1/mail -> { messages: MailMsg[] } already filtered to this player. */
 export class RemoteMailProvider implements MailProvider {
   readonly name = 'remote (server inbox)';
-  constructor(private readonly api: { get<T>(path: string): Promise<T> }) {}
+  constructor(private readonly api: { get<T>(path: string): Promise<T> }, private readonly signedIn: () => boolean = () => true) {}
   async fetch(): Promise<MailMsg[]> {
+    if (!this.signedIn()) return [];
     const r = await this.api.get<{ messages: MailMsg[] }>('/v1/mail');
     return r.messages.map((m) => ({ ...m, source: 'server' as const }));
   }
