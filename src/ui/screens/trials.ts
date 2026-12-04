@@ -29,12 +29,6 @@ const CSS = `
 .eftr-tier small { font-size: 9.5px; color: var(--ef-text-dim); font-weight: 700; }
 .eftr-tier.is-done { border-color: var(--ef-gold-hi); color: var(--ef-gold-hi); }
 .eftr-tier.is-locked { opacity: .5; }
-.eftr-boss { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 12px; align-items: start; }
-.eftr-bosscard { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
-.eftr-bossinfo { display: flex; flex-direction: column; gap: 4px; }
-@media (max-height: 520px) { .eftr-bosscard { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; text-align: left; gap: 6px 10px; } .eftr-bossimg { width: 76px; height: 88px; } .eftr-go { grid-column: 1 / -1; } }
-.eftr-bossimg { width: 110px; height: 128px; border-radius: 12px; overflow: hidden; border: 2px solid var(--ef-danger); background: #0b0710; box-shadow: 0 0 14px rgba(226,72,59,.4); }
-.eftr-bossimg img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
 .eftr-ladder { display: flex; flex-direction: column; gap: 4px; }
 .eftr-rung { display: grid; grid-template-columns: 74px 70px minmax(0, 1fr) 22px; gap: 6px; align-items: center; padding: 4px 8px; border-radius: 10px; background: rgba(0,0,0,.35); border: 1px solid var(--ef-line-soft); font-size: 12px; }
 .eftr-rung.is-paid { border-color: var(--ef-ok); background: rgba(40,110,60,.25); }
@@ -43,6 +37,12 @@ const CSS = `
 .eftr-sheet { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px 16px; text-align: left; align-items: start; max-height: 88dvh; overflow-y: auto; }
 .eftr-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .eftr-en { width: 44px; height: 50px; border-radius: 10px; overflow: hidden; background: #0b0710; border: 1.5px solid var(--ef-line-soft); }
+.eftr-boss { display: flex; flex-direction: column; gap: 8px; }
+.eftr-bosscard { display: grid; grid-template-columns: 56px minmax(0, 1fr) minmax(170px, 230px); align-items: center; gap: 10px; padding: 8px 12px; }
+.eftr-bossimg { width: 56px; height: 64px; border-radius: 10px; overflow: hidden; border: 2px solid var(--ef-danger); background: #0b0710; box-shadow: 0 0 14px rgba(226,72,59,.4); }
+.eftr-bossimg img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+.eftr-bossinfo { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; }
+.eftr-bossinfo .ef-h3 { margin: 0; }
 .eftr-en--boss { border-color: var(--ef-danger); }
 .eftr-en img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
 .eftr-waves { display: flex; flex-wrap: wrap; gap: 8px 14px; } .eftr-wave { display: flex; align-items: center; gap: 4px; }
@@ -52,7 +52,7 @@ const CSS = `
 .eftr-pw--ok { color: var(--ef-ok); } .eftr-pw--warn { color: var(--ef-warn); } .eftr-pw--bad { color: #ff7a6a; }
 .eftr-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .eftr-acts .ef-btn--primary { grid-column: 1 / -1; }
 .eftr-dmg { font-size: 30px; font-weight: 800; color: var(--ef-gold-hi); font-variant-numeric: tabular-nums; text-align: center; }
-@media (max-width: 700px) { .eftr-boss, .eftr-sheet { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .eftr-sheet { grid-template-columns: 1fr; } .eftr-bosscard { grid-template-columns: 56px minmax(0, 1fr); } .eftr-go { grid-column: 1 / -1; } }
 `;
 
 const thumb = (side: 'player' | 'enemy', id: string) => `<img src="${thumbUrl(side, id)}" alt="" draggable="false" decoding="async">`;
@@ -196,7 +196,7 @@ export const trialsScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const go = btn(left <= 0 ? 'Come back tomorrow' : cost === 0 ? 'Challenge (free)' : `Challenge (${cost} energy)`, 'ef-btn--primary ef-btn--block eftr-go', () => attempt());
     if (left <= 0) go.setAttribute('disabled', '');
     card.innerHTML = `<div class="eftr-bossimg">${boss ? thumb('enemy', boss.id) : ''}</div><div class="eftr-bossinfo"><div class="ef-caption">TODAY'S BOSS</div><h3 class="ef-h3">${esc(boss?.name ?? 'The Dusk')}</h3>
-      <div class="ef-small ef-dim">${left} of ${BOSS_TRIAL.maxAttempts} attempts left. The first is free, then ${BOSS_TRIAL.extraAttemptEnergy} energy each. A live battle: play it or use Auto.</div></div>`;
+      <div class="ef-small ef-dim">${left} of ${BOSS_TRIAL.maxAttempts} attempts left today &middot; first free, then ${BOSS_TRIAL.extraAttemptEnergy} energy &middot; play it live or use Auto</div></div>`;
     card.appendChild(go);
     const ladder = h('div', 'ef-panel eftr-ladder');
     ladder.appendChild(h('div', 'ef-label', 'Reward tiers (damage dealt in one attempt)'));
