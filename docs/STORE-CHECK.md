@@ -1,6 +1,6 @@
 # Store pack check (2026-12-04)
 
-**Update 2026-12-04, approved by owner:** gold packs raised (prices unchanged, SKU ids unchanged for Play Console): Purse 20,000 -> 50,000; Strongbox 120,000 -> 350,000; Vault 700,000 -> 2,000,000. Each now gives about 7-10% more gold per dollar than buying the nearest gem pack and converting, so buying gold directly is never the worse deal. No change to gem packs, passes or free income.
+**Update 2026-12-04, approved by owner:** gold packs raised (prices unchanged, SKU ids unchanged for Play Console): Purse 20,000 -> 50,000; Strongbox 120,000 -> 350,000; Vault 700,000 -> 2,000,000. Strongbox and Vault now give about 8% and 7% more gold per dollar than converting from the same-priced gem pack; the Purse beats converting from the $0.99 gem pack by about 29% (and is about 3% under the $4.99 gem pack). No change to gem packs, passes or free income.
 
 Reproduce: `node scripts/run-ts.mjs scripts/store-check.ts` (reads `src/services/catalog.ts` and `src/engine/summon.ts` live).
 
