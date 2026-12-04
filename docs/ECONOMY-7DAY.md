@@ -1,27 +1,29 @@
 # Economy sim: after rebalance (regular free player, 14 days)
 
-Reproduce: `npx vite-node tests/econ-cli.ts 14 6`. Mock billing only. The sim now includes gear, bonds, Hard/Nightmare, gear dungeons and the daily boss.
+Reproduce: `npx vite-node tests/econ-cli.ts 14 6`. Mock billing only. The sim now includes gear, bonds, Hard/Nightmare, gear dungeons, Elite stages and the daily boss.
 
-| Day | Gems earned | Gems held | Summons | Stages | Ch | Squad power | Heroes | Hard battles | Dungeon battles | Boss tier |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 693 | 693 | 18 | 15 | 2 | 3701 | 20 | 16 | 0 | 0 |
-| 2 | 160 | 603 | 5 | 18 | 2 | 4114 | 24 | 55 | 1 | 0 |
-| 3 | 143 | 695 | 2 | 19 | 2 | 4990 | 26 | 87 | 7 | 0 |
-| 4 | 134 | 729 | 1 | 21 | 2 | 5295 | 26 | 118 | 12 | 1 |
-| 5 | 230 | 709 | 4 | 24 | 3 | 6061 | 29 | 144 | 21 | 1 |
-| 6 | 172 | 681 | 2 | 27 | 3 | 6694 | 31 | 167 | 30 | 2 |
-| 7 | 231 | 713 | 3 | 32 | 4 | 7224 | 33 | 187 | 42 | 2 |
-| 14 | 182 | 744 | 2 | 43 | 5 | 11254 | 43 | 284 | 137 | 5 |
+| Day | Gems earned | Gems held | Summons | Stages | Ch | Squad power | Heroes | Hard battles | Dungeon battles | Elite battles | Boss tier |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 721 | 721 | 18 | 16 | 2 | 3806 | 21 | 11 | 1 | 10 | 0 |
+| 2 | 146 | 667 | 5 | 17 | 2 | 4244 | 24 | 36 | 3 | 22 | 0 |
+| 3 | 142 | 709 | 2 | 20 | 2 | 4906 | 25 | 58 | 6 | 32 | 0 |
+| 4 | 189 | 698 | 2 | 24 | 3 | 5544 | 27 | 76 | 11 | 41 | 0 |
+| 5 | 173 | 771 | 2 | 27 | 3 | 6095 | 28 | 91 | 18 | 48 | 2 |
+| 6 | 212 | 683 | 3 | 30 | 3 | 6844 | 30 | 106 | 26 | 56 | 3 |
+| 7 | 230 | 663 | 6 | 33 | 4 | 7501 | 33 | 122 | 34 | 64 | 2 |
+| 14 | 155 | 666 | 3 | 42 | 5 | 10726 | 43 | 224 | 83 | 115 | 5 |
+
+(Battle counts are cumulative. Stages counts normal stages only.)
 
 ## Targets vs result (week 1, 4-6 seeds)
 
 | Profile | Gems earned | Summons | Gems held d7 | Ch2 cleared | Ch4 reached |
 |---|---|---|---|---|---|
-| Casual | 1,681 | 34 | 781 | day 4.7 | after d14 |
-| **Regular** | **1,763** | **35** | **713** | day 4.8 | day 12.2 |
-| Dedicated | 2,008 | 44 | 607 | day 3 | day 6.8 |
+| Casual | 1,589 | 31 | 688 | day 4.7 | after d14 |
+| **Regular** | **1,813** | **38** | **663** | day 3.3 | day 12.8 |
+| Dedicated | 2,001 | 43 | 701 | day 2.2 | day 7.5 |
 
-Targets were 1,500-2,000 gems, 25-35 summons, 300-800 held, Ch2 in week 1, about Ch4 by day 14. All met for the regular player. Before the rebalance: about 6,000 gems and 150 summons a week.
+Targets were 1,500-2,000 gems, 25-35 summons, 300-800 held, Ch2 in week 1, about Ch4 by day 14. Gems and gems held are in range; summons run about 3 over target (38). Chapter 4 timing moves 10 to 13 days between runs, so treat it as noisy. Before the rebalance: about 6,000 gems and 150 summons a week.
 
 ## Findings
 
@@ -36,5 +38,6 @@ Targets were 1,500-2,000 gems, 25-35 summons, 300-800 held, Ch2 in week 1, about
 
 ## Caveats
 
-- Elite stages are not in the sim. Players are modelled on fixed time slots.
-- The daily boss is auto-resolved in the sim and in the game (no live battle).
+- Players are modelled on fixed time slots.
+- Elite stages added: each pays about 3,000-12,000 gold, a few gems and a gear piece on first clear. Adding them lifted regular summons from 35 to about 38 and pulled Chapter 2 about a day earlier, so I cut Elite repeat gold to 25%, set the Chapter 1-2 Elite drops to 10 gems, no scroll and Uncommon gear, and raised Elite recommended power to 1.3x the boss.
+- The sim still auto-resolves the daily boss (the game now has a live fight). Sim damage matches the auto-resolver.
