@@ -321,4 +321,4 @@ export const lastWriteWins: SyncStrategy = {
   },
 };
 
-/** REST contract + RemoteSaveService live in ./remote/saveService.ts (used only when CONFIG.onlineEnabled). */
+/** The online cloud mirror lives in ./remote/cloud.ts (used only when CONFIG.onlineEnabled). */

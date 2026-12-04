@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OffsetClock, FakeClock } from '../src/core/clock';
 import { ApiClient, ApiError, KeyValueOfflineQueue } from '../src/services/remote/api';
-import { RemoteSaveService } from '../src/services/remote/saveService';
-import { LocalSaveService } from '../src/services/save';
 import { MemoryStore } from '../src/services/storage';
-import { makeSave } from './services-fixtures';
 
 const json = (b: unknown, status = 200, h: Record<string, string> = {}) => new Response(JSON.stringify(b), { status, headers: h });
 const noSleep = async () => undefined;
@@ -46,61 +43,5 @@ describe('ApiClient', () => {
     online = true;
     expect(await api.flushQueue()).toBe(1);
     expect(got).toHaveLength(1); expect(await q.size()).toBe(0);
-  });
-});
-
-/** Tiny in-memory Worker for /v1/save with If-Match revisions. */
-function fakeServer() {
-  let row: { save: unknown; rev: number } | null = null;
-  const log: string[] = [];
-  const f = (async (url: string, init: RequestInit) => {
-    const m = init.method ?? 'GET'; log.push(m);
-    const ifm = (init.headers as Record<string, string>)['If-Match'];
-    if (m === 'GET') return row ? json({ save: row.save, revision: String(row.rev) }) : json({ error: 'not_found' }, 404);
-    if (m === 'PUT') {
-      const cur = row ? String(row.rev) : '*';
-      if (ifm !== cur && !(ifm === '*' && !row)) return json({ save: row!.save, revision: String(row!.rev) }, 409);
-      row = { save: JSON.parse(init.body as string).save, rev: (row?.rev ?? 0) + 1 };
-      return json({ revision: String(row.rev) });
-    }
-    if (m === 'DELETE') { row = null; return new Response(null, { status: 204 }); }
-    return json({}, 404);
-  }) as never as typeof fetch;
-  return { f, log, set: (save: unknown) => { row = { save, rev: (row?.rev ?? 0) + 1 }; }, get row() { return row; } };
-}
-
-describe('RemoteSaveService', () => {
-  it('creates, loads, updates with If-Match', async () => {
-    const srv = fakeServer();
-    const svc = new RemoteSaveService(new ApiClient({ fetch: srv.f, sleep: noSleep }));
-    expect(await svc.load('a')).toBeNull();
-    await svc.save('a', makeSave('a', { lastSeen: 5 }));
-    await svc.save('a', makeSave('a', { lastSeen: 6 }));
-    expect(srv.row!.rev).toBe(2);
-    expect((await svc.load('a'))!.accountId).toBe('a');
-  });
-  it('conflict: newer remote wins (lastWriteWins) and is mirrored; newer local re-PUTs', async () => {
-    const srv = fakeServer();
-    const events: string[] = [];
-    const clock = new FakeClock(10);
-    const mirror = new LocalSaveService({ store: new MemoryStore(), clock, backupMinIntervalMs: 0 });
-    const svc = new RemoteSaveService(new ApiClient({ fetch: srv.f, sleep: noSleep }), { mirror, now: () => clock.now(), onResolved: (_w, who) => events.push(who) });
-    await svc.save('a', makeSave('a'));       // rev 1
-    srv.set(makeSave('a', { lastSeen: 500, displayName: 'FromOtherDevice' }));                   // another device wrote rev 2
-    clock.t = 20;
-    await svc.save('a', makeSave('a'));       // stale revision -> 409 -> remote wins
-    expect(events).toEqual(['remote']);
-    expect((await mirror.load('a'))!.displayName).toBe('FromOtherDevice');
-    srv.set(makeSave('a', { lastSeen: 30 }));                    // rev 3, older than the next local
-    clock.t = 99999;
-    await svc.save('a', makeSave('a', { displayName: 'LocalWins' }));
-    expect(events).toEqual(['remote', 'local']);
-    expect((srv.row!.save as { displayName: string }).displayName).toBe('LocalWins');
-  });
-  it('offline: save lands in the mirror, load falls back to it', async () => {
-    const mirror = new LocalSaveService({ store: new MemoryStore(), clock: new FakeClock(7), backupMinIntervalMs: 0 });
-    const svc = new RemoteSaveService(new ApiClient({ retries: 0, fetch: (async () => { throw new TypeError('offline'); }) as never, sleep: noSleep }), { mirror });
-    await svc.save('a', makeSave('a', { displayName: 'Offline' }));
-    expect((await svc.load('a'))!.displayName).toBe('Offline');
   });
 });

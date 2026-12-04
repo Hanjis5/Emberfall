@@ -15,7 +15,7 @@ export interface CloudBackup { slot: number; savedAt: number; reason: string }
 export type PushResult = { kind: 'ok'; conflict?: 'local_won' } | { kind: 'remote_won'; save: PlayerSave } | { kind: 'offline' } | { kind: 'error'; code: string };
 export interface BossStartResult { seed: number; expiresAt: number; day: number; bossId: string; attemptsLeft: number }
 export interface BossSubmitResult { day: number; bossId: string; damage: number; best: number; improved: boolean; rank: number; total: number }
-export interface BossBoard { day: number; bossId: string; resetsAt: number; total: number; top: { rank: number; name: string; damage: number; you: boolean }[]; me: { rank: number; damage: number; name: string | null } | null }
+export interface BossBoard { day: number; bossId: string; resetsAt: number; total: number; rewards: boolean; top: { rank: number; name: string; damage: number; you: boolean }[]; me: { rank: number; damage: number; name: string | null } | null }
 export type LoginOutcome = { kind: 'adopted_cloud'; save: PlayerSave } | { kind: 'kept_local' | 'created' };
 
 const SESSION_KEY = 'cloud:session';

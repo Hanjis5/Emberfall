@@ -31,7 +31,7 @@ The Worker/D1/R2 are **local skeleton code only** (`server/`); nothing is deploy
 | Purchases + odds | `services/purchases.ts`: `PurchaseProvider` -> `ReceiptVerifier` (Local placeholder / Remote) -> `economy.grantPurchase` (`buyDiamonds`), `SUMMON_ODDS_DISCLOSURE` (derived from `engine/summon.ts`). |
 | Admin gating | `src/admin/index.ts` is the only entry, loaded via `if (__ADMIN_BUILD__) await import('../admin')`; `vite.config.ts` defines the flag (false in production); `scripts/verify-release.mjs` (`npm run verify:release`) builds and greps `dist/`. `guard.ts` role check stays in the service layer; cheats go through `economy.adminGrant/adminSetCurrencies/adminPatch` (logged as `admin` txns). |
 | Content packs | `services/content.ts` (`validateContentPack`, `RemoteContentProvider`), `data/version.ts` (`CONTENT_VERSION`), `npm run content:build` -> `dist-content/` for R2. |
-| Remote | `services/remote/api.ts` (`ApiClient`, offline queue), `services/remote/saveService.ts` (`RemoteSaveService`), `server/` skeleton (501s). |
+| Remote | `services/remote/api.ts` (`ApiClient`, offline queue), `services/remote/cloud.ts` (`CloudService`: online account + cloud save), `server/` Worker (local only). |
 | Android | Capacitor wraps `dist/`; `capacitor.config.ts`; billing + Play Games via plugins behind `PurchaseProvider` / `ExternalAuthProvider`; localStorage store can swap to Capacitor Preferences behind `KeyValueStore`. |
 
 ## Future API contract (Bearer token; every JSON reply carries `serverTime`)
