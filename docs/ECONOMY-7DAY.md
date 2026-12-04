@@ -41,3 +41,33 @@ Targets were 1,500-2,000 gems, 25-35 summons, 300-800 held, Ch2 in week 1, about
 - Players are modelled on fixed time slots.
 - Elite stages added: each pays about 3,000-12,000 gold, a few gems and a gear piece on first clear. Adding them lifted regular summons from 35 to about 38 and pulled Chapter 2 about a day earlier, so I cut Elite repeat gold to 25%, set the Chapter 1-2 Elite drops to 10 gems, no scroll and Uncommon gear, and raised Elite recommended power to 1.3x the boss.
 - The sim still auto-resolves the daily boss (the game now has a live fight). Sim damage matches the auto-resolver.
+
+## Ultra Rare rate change (premium 5% -> 2%, soft pity 35 -> 60, hard pity 50 -> 80)
+
+Constants live in `src/engine/summon.ts` (SUMMON_RATES, PITY). The 3% removed from Ultra went to Common (40% -> 43%), so Rare stays 20% and the one-Rare-per-10 guarantee is unchanged. The summon screen and the Drop rates modal read these constants, so the shown rates update automatically (Premium: 43 / 35 / 20 / 2, Rare+ within 10, Ultra guaranteed within 80, rising from pull 60).
+
+Reproduce: `npx vite-node tests/econ-ultras.ts 16` (week-one premium ultras by profile) and `npx vite-node tests/econ-cli.ts 7 8`.
+
+| Measure | Before | After |
+|---|---|---|
+| Ultras per 120 premium pulls (4,000 runs) | 6.74 | 2.95 |
+| Week-one ultras, casual / regular / dedicated (16 seeds) | 0.75 / 0.92 / 0.92 (12 seeds) | 0.19 / 0.50 / 0.44 |
+| Average pulls per Ultra | about 17.8 | about 40.7 |
+| Gems per Ultra (300 gems per pull) | about 5,300 | about 12,200 |
+| Week-1 gems earned / summons (regular) | 1,832 / 38 | 1,833 / 38 |
+| Gems held day 7 (regular) | 670 | 670 |
+
+Free income is unchanged (the sim spends the same gems on the same number of pulls), so only the Ultra yield moved. A regular free player makes about 36 premium pulls a week, so hard pity (80) arrives around day 15.
+
+### Shop check (prices unchanged)
+
+| Pack | Gems per $ | Pulls | Ultras (expected) |
+|---|---|---|---|
+| Handful $0.99 (80, first buy x2 base) | 81 (162 first) | 0.5 | 0.01 |
+| Pouch $4.99 (500 + 40) | 108 | 1.8 | 0.04 |
+| Satchel $9.99 (1,200 + 150) | 135 | 4.5 | 0.11 |
+| Chest $19.99 (2,500 + 400) | 145 | 9.7 | 0.24 |
+| Hoard $49.99 (6,500 + 1,300) | 156 | 26 | 0.64 |
+| Starter Pack $4.99 (300 gems + 5 premium scrolls + Rare hero + 50k gold + 120 energy + 10 gold scrolls) | n/a | about 6 | about 0.15 |
+
+Findings: per-gem value is unchanged, but an Ultra now costs about 2.3x more, roughly $78 at the best pack rate and about $154 to reach hard pity from zero. The Starter Pack still holds up because its value is mostly the guaranteed Rare, 5 scrolls, gold and energy, not Ultra odds. Gem packs are now clearly a top-up for the free player's pity progress, not a shortcut to an Ultra. No price or content change was made; revisit if pack sales matter and Ultra cost reads as too steep.
