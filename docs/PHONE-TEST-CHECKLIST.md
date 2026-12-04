@@ -44,3 +44,9 @@ Install: copy `emberfall-debug.apk` to the phone, open it, allow "Install unknow
 - Mail icon (top right) shows an unread badge. Claim one, then Claim all; claimed mail turns grey.
 - Settings > Redeem code. Test codes (test builds only): `EMBERFALL` (100 gems + 30 energy), `LANTERN50` (50 energy + a premium scroll), `OLDEMBER` (expired), `NOTYET` (not started), `ONEUSE` (global limit of 1). Using the same code twice says already used; five wrong tries lock redeeming for a minute. The reward arrives in the inbox, not the account.
 - FPS meter bottom-left (test builds): scroll the squad roster quickly; green means 55+ fps.
+
+## Battle performance (FPS meter on)
+- Settings > Graphics: High / Medium / Low (default Medium on phones with <= 6 cores or <= 4 GB RAM).
+- Re-run Brackish Veil, Gull Harrier: Snack Raid at x1 and x3. Target: 55+ fps, worst frame <= 33 ms.
+- Check: one skill banner at a time, not over unit names; damage numbers above all units; no overlap between our heroes.
+- If still janky, switch to Low and report the meter readout.

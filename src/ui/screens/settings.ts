@@ -4,6 +4,7 @@ import type { ShellContext } from '../app';
 import { AuthError } from '../../services/auth';
 import { PROMO_MESSAGES, PromoError } from '../../services/promo';
 import { button, esc, h, loadUiSettings, saveUiSettings, validateCredentials } from '../util';
+import { getGraphics, setGraphics, type Gfx } from '../graphics';
 
 const errText = (e: unknown): string => (e instanceof AuthError ? e.message : (e as Error)?.message ?? String(e));
 
@@ -105,7 +106,11 @@ export const settingsScreen: ScreenFactory = (c): Screen => {
   const tog = h('label', 'ef-toggle');
   tog.innerHTML = `<span><b>Reduce motion</b><br/><span class="ef-caption">Turns off looping animations and transitions.</span></span><input type="checkbox" ${ui.reducedMotion ? 'checked' : ''}/><i></i>`;
   tog.querySelector('input')!.addEventListener('change', (e) => { ui.reducedMotion = (e.target as HTMLInputElement).checked; saveUiSettings(ui); });
-  disp.append(vol, tog);
+  const gfx = h('label', 'ef-field');
+  const gcur = getGraphics();
+  gfx.innerHTML = `<span class="ef-label">Graphics <span class="ef-caption">(battle effects; Low is fastest)</span></span><select style="width:100%;min-height:40px;border-radius:10px;background:#0d1628;color:#fff;border:1px solid var(--ef-line);padding:0 10px">${(['high', 'medium', 'low'] as const).map((g) => `<option value="${g}"${g === gcur ? ' selected' : ''}>${g[0]!.toUpperCase()}${g.slice(1)}</option>`).join('')}</select>`;
+  gfx.querySelector('select')!.addEventListener('change', (e) => setGraphics((e.target as HTMLSelectElement).value as Gfx));
+  disp.append(vol, gfx, tog);
 
   // save data
   const data = panel('Save data');

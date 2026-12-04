@@ -12,11 +12,12 @@ import type { AppContext, Screen, ScreenFactory } from '../context';
 import { bondLabel, buildSquad, findStageById, isEliteStage, mergeItems, powerTone, squadPower, stageCleared, stageOpen } from './shared/game';
 import { describeTarget, effectiveSpeed, nextSpeed, predictQueue, starCriteria, statusIconHTML, STATUS_UI } from './shared/battleView';
 import { showDialogue } from './shared/dialogue';
+import { getGraphics, GFX } from '../graphics';
 import { bindContent, tilesHTML } from './shared/rewardView';
 import { btn, esc, fmt, h, injectStyles, Timers } from './shared/ui';
 
 const CSS = `
-.efb { --rim: drop-shadow(0 0 1px rgba(255,244,220,1)) drop-shadow(0 0 2px rgba(255,225,180,.55)) drop-shadow(0 0 6px rgba(255,205,150,.38)) drop-shadow(0 3px 3px rgba(0,0,0,.5)); position: relative; height: 100%; overflow: hidden !important; padding: 0 !important; background: #0a0710; }
+.efb { position: relative; height: 100%; overflow: hidden !important; padding: 0 !important; background: #0a0710; }
 .efb-bg { position: absolute; inset: 0; z-index: 0; background: radial-gradient(120% 60% at 50% 0%, #3a2a5a 0%, #1a1226 55%, #08060c 100%); background-size: cover; background-position: 50% 60%; }
 .efb-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(4,3,10,.6) 0%, rgba(4,3,10,0) 18%, rgba(4,3,10,0) 78%, rgba(4,3,10,.5) 100%), radial-gradient(100% 90% at 50% 55%, transparent 60%, rgba(0,0,0,.4) 100%); }
 .efb-bg.is-boss::after { background: linear-gradient(180deg, rgba(40,4,8,.6) 0%, rgba(40,4,8,0) 18%, rgba(4,3,10,0) 70%, rgba(4,3,10,.6) 100%), radial-gradient(100% 90% at 50% 55%, transparent 55%, rgba(60,0,10,.5) 100%); }
@@ -37,10 +38,10 @@ const CSS = `
 .efb-q.is-enemy { border-color: #e2483b; } .efb-q.is-now { transform: scale(1.22); box-shadow: 0 0 10px var(--ef-gold); border-color: var(--ef-gold); margin-right: 4px; }
 .efb-queue__lbl { font-size: 9.5px; color: var(--ef-text-faint); font-weight: 800; letter-spacing: .1em; margin-right: 2px; }
 .efb-stage { position: absolute; z-index: 2; inset: 0; container-type: size; pointer-events: none; }
-.efb-mid { position: absolute; z-index: 1; left: 0; right: 0; top: calc(var(--ef-safe-top) + 68px); height: 34px; pointer-events: none; }
-.efb-banner { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; padding: 6px 16px; border-radius: 999px; background: linear-gradient(180deg, rgba(30,46,80,.96), rgba(8,12,24,.96)); border: 1.5px solid var(--ef-line); font-weight: 800; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.6); animation: efb-banner 1s var(--ef-ease) both; display: flex; align-items: center; gap: 6px; pointer-events: none; }
-.efb-banner.is-ult { border-color: var(--ef-gold); color: var(--ef-gold-hi); font-size: 15px; box-shadow: 0 0 22px rgba(255,200,87,.6); }
-.efb-banner.is-pas { opacity: .85; font-size: 11px; }
+.efb-mid { position: absolute; z-index: 300; left: 0; right: 0; top: calc(var(--ef-safe-top) + 69px); height: 22px; pointer-events: none; }
+.efb-banner { position: absolute; left: 50%; top: 0; transform: translate(-50%, 0); white-space: nowrap; padding: 2px 14px; border-radius: 999px; background: linear-gradient(180deg, rgba(30,46,80,.96), rgba(8,12,24,.96)); border: 1.5px solid var(--ef-line); font-weight: 800; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.6); animation: efb-banner 1s var(--ef-ease) both; will-change: transform, opacity; display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.efb-banner.is-ult { border-color: var(--ef-gold); color: var(--ef-gold-hi); font-size: 13px; }
+.efb-banner.is-pas { font-size: 11px; }
 .efb-wave { position: absolute; z-index: 20; left: 0; right: 0; top: 38%; text-align: center; pointer-events: none; font-family: var(--ef-font-display); font-size: 44px; font-weight: 800; color: var(--ef-gold-hi); text-shadow: 0 3px 0 #000, 0 0 30px rgba(255,138,61,.9); animation: efb-wave 1s var(--ef-ease) both; }
 .efb-wave small { display: block; width: max-content; margin: 0 auto 4px; padding: 2px 12px; border-radius: 10px; background: rgba(4,6,14,.7); font-size: 12px; letter-spacing: .1em; line-height: 1.3; color: var(--ef-text); text-shadow: none; }
 .efb-wave.is-boss { color: #ff8a7a; text-shadow: 0 3px 0 #000, 0 0 34px rgba(226,72,59,.95); }
@@ -49,12 +50,11 @@ const CSS = `
 .efb-u__lbl { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 74px; width: max-content; margin-bottom: 3px; pointer-events: none; }
 .efb-u--boss .efb-u__lbl { min-width: 124px; }
 .efb-u__nm { display: flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 800; line-height: 1.1; color: #fff; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 2px #000; }
-.efb-u__nm svg { flex: none; width: 12px; height: 12px; filter: drop-shadow(0 1px 1px #000); }
-.efb-u--enemy .efb-u__img { filter: drop-shadow(0 0 1px rgba(255,205,190,.95)) drop-shadow(0 0 5px rgba(255,120,100,.3)) drop-shadow(0 3px 3px rgba(0,0,0,.5)); }
+.efb-u__nm svg { flex: none; width: 12px; height: 12px; }
 .efb-u--enemy .efb-u__nm { color: #ffd9d2; } .efb-u--boss .efb-u__nm { color: #ffb4a4; letter-spacing: .02em; }
 .efb-hp { position: relative; width: 100%; min-width: 66px; height: 7px; border-radius: 4px; background: rgba(0,0,0,.7); border: 1px solid #000; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.7); }
 .efb-u--boss .efb-hp { height: 9px; }
-.efb-hp i { display: block; height: 100%; width: 100%; background: linear-gradient(180deg, #a4f0a0, #3fb352 55%, #1d6a2f); transition: width .35s var(--ef-ease); }
+.efb-hp i { display: block; height: 100%; width: 100%; transform-origin: 0 50%; will-change: transform; background: linear-gradient(180deg, #a4f0a0, #3fb352 55%, #1d6a2f); transition: transform .35s var(--ef-ease); }
 .efb-hp.is-low i { background: linear-gradient(180deg, #ffd27a, #ff8a3d 55%, #c4361f); }
 .efb-u--enemy .efb-hp i { background: linear-gradient(180deg, #ff9a8a, #e2483b 55%, #7a1010); }
 .efb-status { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px; min-height: 0; max-width: 90px; }
@@ -65,48 +65,52 @@ const CSS = `
 .efb-u--boss .efb-u__shadow { width: calc(var(--h) * .8); }
 .efb-u__ring { position: absolute; left: 50%; bottom: -8px; width: calc(var(--h) * .86); height: calc(var(--h) * .22); translate: -50% 0; border-radius: 50%; border: 2px solid transparent; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .efb-u__mv { position: relative; display: flex; justify-content: center; will-change: transform; }
-.efb-u__spr { position: relative; height: var(--h); display: flex; align-items: flex-end; justify-content: center; transform-origin: 50% 100%; animation: efb-breath 3.4s ease-in-out infinite; animation-delay: var(--d, 0s); }
-.efb-u__img { display: block; height: var(--h); width: auto; max-width: calc(var(--h) * 1.5); object-fit: contain; filter: var(--rim); user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.efb-u__spr { position: relative; height: var(--h); display: flex; align-items: flex-end; justify-content: center; transform-origin: 50% 100%; animation: efb-breath 3.4s ease-in-out infinite; animation-delay: var(--d, 0s); will-change: transform; }
+.efb-u__img { display: block; height: var(--h); width: auto; max-width: calc(var(--h) * 1.5); object-fit: contain; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.efb-u__img--baked { height: calc(var(--h) * 1.2); width: auto; max-width: none; margin: calc(var(--h) * -.1); }
+.efb-u__fl { position: absolute; inset: 0; opacity: 0; pointer-events: none; -webkit-mask: var(--m) center / 100% 100% no-repeat; mask: var(--m) center / 100% 100% no-repeat; }
+.efb-u__fl--hit { background: #ffd0c4; } .efb-u__fl--heal { background: #5dff8a; }
+.efb-u.is-hit .efb-u__fl--hit { animation: efb-fl .4s ease-out; } .efb-u.is-healed .efb-u__fl--heal { animation: efb-fl .55s ease-out; }
+.efb-u.is-hit .efb-u__mv { animation: efb-shake .4s ease-out; }
+.gfx-low .efb-u__fl { display: none; } .gfx-low .efb-u__spr { animation: none; }
 .efb-u__fallback { width: calc(var(--h) * .83); max-width: none; -webkit-mask-image: radial-gradient(ellipse 48% 50% at 50% 46%, #000 52%, transparent 74%); mask-image: radial-gradient(ellipse 48% 50% at 50% 46%, #000 52%, transparent 74%); }
 .efb-u__fallback svg { display: block; width: 100%; height: 100%; }
-.efb-u.is-active .efb-u__ring { opacity: 1; border-color: #ffd25a; box-shadow: 0 0 14px #ffc857, inset 0 0 12px rgba(255,200,87,.6); animation: efb-pulse .8s ease-in-out infinite alternate; }
+.efb-u.is-active .efb-u__ring { opacity: 1; border-color: #ffd25a; box-shadow: 0 0 8px #ffc857, inset 0 0 8px rgba(255,200,87,.6); animation: efb-pulse .8s ease-in-out infinite alternate; }
 .efb-u.is-active .efb-u__nm { color: #ffe49a; }
-.efb-u.is-target { cursor: pointer; } .efb-u.is-target .efb-u__ring { opacity: 1; border-color: #ff5f6d; box-shadow: 0 0 16px #ff5f6d, inset 0 0 12px rgba(255,95,109,.6); animation: efb-pulse .6s ease-in-out infinite alternate; }
-.efb-u.is-target.is-ally .efb-u__ring { border-color: #6fcf7f; box-shadow: 0 0 16px #6fcf7f, inset 0 0 12px rgba(111,207,127,.6); }
-.efb-u.is-hit .efb-u__img { animation: efb-hit .4s ease-out; }
-.efb-u.is-healed .efb-u__img { animation: efb-healed .55s ease-out; }
+.efb-u.is-target { cursor: pointer; } .efb-u.is-target .efb-u__ring { opacity: 1; border-color: #ff5f6d; box-shadow: 0 0 8px #ff5f6d, inset 0 0 8px rgba(255,95,109,.6); animation: efb-pulse .6s ease-in-out infinite alternate; }
+.efb-u.is-target.is-ally .efb-u__ring { border-color: #6fcf7f; box-shadow: 0 0 8px #6fcf7f, inset 0 0 8px rgba(111,207,127,.6); }
 .efb-u.is-dead { opacity: 0; translate: -50% calc(-100% + 8px); pointer-events: none; }
-.efb-u.is-dead .efb-u__img, .efb-u.is-dead .efb-u__fallback { filter: brightness(.35) grayscale(1); transition: filter .35s; }
 .efb-ghost { --uh: 37cqh; --h: calc(var(--uh) * var(--sc, 1)); position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -100%; z-index: 1; display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: ef-fade .8s .3s both; }
-.efb-ghost__sil { display: block; height: var(--h); width: auto; max-width: none; opacity: .5; filter: brightness(0) invert(1) drop-shadow(0 0 4px #8fd8ff) drop-shadow(0 0 10px #3a7fe0); }
-.efb-ghost__fire { position: absolute; left: 50%; top: 30%; width: 26px; height: 38px; filter: drop-shadow(0 0 10px #7fd8ff); translate: -50% 0; border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%; background: radial-gradient(ellipse at 50% 80%, #eaffff 0%, #7fd8ff 40%, #3a7fe0 72%, transparent 78%); opacity: .95; animation: efb-flick 1.1s ease-in-out infinite alternate; }
+.efb-ghost__sil { display: block; height: var(--h); aspect-ratio: var(--ar, .66); opacity: .55; background: linear-gradient(180deg, #e6f7ff, #3a7fe0); -webkit-mask: var(--m) center / 100% 100% no-repeat; mask: var(--m) center / 100% 100% no-repeat; }
+.efb-ghost__fire { position: absolute; left: 50%; top: 30%; width: 26px; height: 38px; translate: -50% 0; will-change: transform; border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%; background: radial-gradient(ellipse at 50% 80%, #eaffff 0%, #7fd8ff 40%, #3a7fe0 72%, transparent 78%); opacity: .95; animation: efb-flick 1.1s ease-in-out infinite alternate; }
 .efb-ghost__nm { margin-top: 3px; padding: 1px 7px; border-radius: 9px; background: rgba(6,14,30,.6); font-size: 11px; font-weight: 800; color: #e4f6ff; opacity: .9; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
 @keyframes efb-flick { from { transform: scale(.9, 1) translateY(0); } to { transform: scale(1.08, 1.12) translateY(-3px); } }
 .efb-u.is-leaving { opacity: 0; transition: opacity .4s; }
 .efb-u.is-entering { animation: efb-enter .55s var(--ef-ease) both; animation-delay: var(--ed, 0s); }
 .efb-u--player.is-entering { --from: -46px; } .efb-u--enemy.is-entering { --from: 46px; }
-.efb-fxl { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: visible; }
-.efb-fx { position: absolute; width: 0; height: 0; --c: #ffb347; }
-.efb-fx i { position: absolute; display: block; }
-.fx-slash i { left: -62px; top: -3px; width: 124px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, transparent, #fff 38%, var(--c) 72%, transparent); box-shadow: 0 0 12px var(--c); transform-origin: 0 50%; animation: fx-slash .36s ease-out both; }
+.efb-fxl { position: absolute; inset: 0; z-index: 300; pointer-events: none; overflow: visible; }
+.efb-fxl.is-warm { opacity: .01; }
+.efb-fx { position: absolute; left: 0; top: 0; width: 0; height: 0; --c: #ffb347; }
+.efb-fx i { position: absolute; display: block; will-change: transform, opacity; }
+.fx-slash i { left: -62px; top: -3px; width: 124px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, transparent, #fff 38%, var(--c) 72%, transparent); transform-origin: 0 50%; animation: fx-slash .36s ease-out both; }
 .fx-slash i:nth-child(1) { rotate: -38deg; } .fx-slash i:nth-child(2) { rotate: 26deg; top: 10px; animation-delay: .07s; } .fx-slash i:nth-child(3) { rotate: -6deg; top: -10px; animation-delay: .13s; }
 .efb-fx .g { left: -70px; top: -70px; width: 140px; height: 140px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.95) 0%, var(--c) 30%, transparent 68%); animation: fx-pop .6s ease-out both; }
 .fx-fire .p { left: -10px; top: -14px; width: 20px; height: 28px; border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%; background: radial-gradient(ellipse at 50% 80%, #fff6b0 0%, #ffb02e 35%, #e5391a 70%, transparent 76%); translate: calc(var(--dx) * 1px) 0; animation: fx-rise .8s ease-out both; animation-delay: calc(var(--n) * .04s); }
-.fx-water .g { left: -44px; top: -22px; width: 88px; height: 44px; background: none; border: 3px solid rgba(200,245,255,.95); box-shadow: 0 0 12px #5fd0ff; animation: fx-ring .6s ease-out both; }
+.fx-water .g { left: -44px; top: -22px; width: 88px; height: 44px; background: none; border: 3px solid rgba(200,245,255,.95); animation: fx-ring .6s ease-out both; }
 .fx-water .p { left: -4px; top: -6px; width: 8px; height: 12px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: radial-gradient(circle at 35% 30%, #fff, #7fe3ff 42%, #1e7fa8); animation: fx-splash .75s ease-out both; animation-delay: calc(var(--n) * .03s); }
 .fx-leaf .p { left: -5px; top: -8px; width: 10px; height: 16px; border-radius: 0 100% 0 100%; background: linear-gradient(135deg, #c9f57a, #3f9a4a); animation: fx-spiral .95s ease-out both; animation-delay: calc(var(--n) * .04s); }
 .fx-leaf .g { --c: #8ee86a; }
 .fx-wind .p { left: -28px; top: -2px; width: 56px; height: 4px; border-radius: 3px; background: linear-gradient(90deg, transparent, #eaffee, transparent); rotate: var(--r); animation: fx-swirl .6s ease-out both; animation-delay: calc(var(--n) * .05s); }
 .fx-dark .g { width: 170px; height: 170px; left: -85px; top: -85px; background: radial-gradient(circle, rgba(20,6,40,.95) 0%, var(--c) 36%, transparent 70%); }
 .fx-dark .p { left: -12px; top: -12px; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle, #e0b0ff 0%, #7a3cc0 45%, transparent 72%); animation: fx-implode .7s ease-in both; animation-delay: calc(var(--n) * .04s); }
-.fx-holy .b { left: -22px; top: -210px; width: 44px; height: 210px; background: linear-gradient(180deg, transparent, rgba(255,246,190,.95) 80%, #fff); filter: blur(1px); transform-origin: 50% 100%; animation: fx-beam .7s ease-out both; }
+.fx-holy .b { left: -22px; top: -210px; width: 44px; height: 210px; background: linear-gradient(180deg, transparent, rgba(255,246,190,.95) 80%, #fff); transform-origin: 50% 100%; animation: fx-beam .7s ease-out both; }
 .fx-holy .p, .fx-heal .p { left: -5px; top: -5px; width: 10px; height: 10px; background: #fff6c0; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); translate: calc(var(--dx) * 1px) 0; animation: fx-sparkle .85s ease-out both; animation-delay: calc(var(--n) * .05s); }
 .fx-heal .p { background: linear-gradient(#8dff9f, #8dff9f) center / 3px 100% no-repeat, linear-gradient(#8dff9f, #8dff9f) center / 100% 3px no-repeat; clip-path: none; }
-.efb-proj { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(circle, #fff 0%, var(--c) 45%, transparent 72%); box-shadow: 0 0 16px var(--c); }
+.efb-proj { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(circle, #fff 0%, var(--c) 45%, transparent 72%); will-change: transform; }
 @keyframes efb-breath { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.014, 1.032); } }
 @keyframes efb-enter { from { opacity: 0; transform: translateX(var(--from)); } to { opacity: 1; transform: none; } }
-@keyframes efb-hit { 0% { filter: brightness(2.2) saturate(.4) var(--rim); transform: translateX(0); } 14% { transform: translateX(-8px); } 30% { filter: brightness(1.15) var(--rim) drop-shadow(0 0 5px #ff3b30) drop-shadow(0 0 12px rgba(255,59,48,.8)); transform: translateX(7px); } 50% { transform: translateX(-5px); } 75% { transform: translateX(2px); } 100% { filter: var(--rim); transform: none; } }
-@keyframes efb-healed { 0% { filter: brightness(1.12) var(--rim) drop-shadow(0 0 4px #5dff8a) drop-shadow(0 0 12px rgba(93,255,138,.85)); } 100% { filter: var(--rim); } }
+@keyframes efb-fl { from { opacity: .8; } to { opacity: 0; } }
+@keyframes efb-shake { 0% { translate: 0; } 14% { translate: -8px; } 50% { translate: -5px; } 30% { translate: 7px; } 75% { translate: 2px; } 100% { translate: 0; } }
 @keyframes fx-slash { 0% { transform: scaleX(0); opacity: 1; } 40% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1.12); opacity: 0; } }
 @keyframes fx-pop { 0% { transform: scale(.2); opacity: 0; } 30% { opacity: .95; } 100% { transform: scale(1.35); opacity: 0; } }
 @keyframes fx-ring { 0% { transform: scale(.2); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
@@ -119,7 +123,7 @@ const CSS = `
 @keyframes fx-sparkle { 0% { transform: translateY(10px) scale(.4); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-72px) scale(1); opacity: 0; } }
 .efb-q__img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 6%; }
 .efb-q .efb-u__fallback { width: 100%; height: 100%; -webkit-mask-image: none; mask-image: none; }
-.efb-float { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font-weight: 900; font-size: 19px; color: #fff; -webkit-text-stroke: 3px #1a0a0a; paint-order: stroke fill; text-shadow: 0 2px 0 rgba(0,0,0,.6); animation: efb-float 1s var(--ef-ease) forwards; }
+.efb-float { position: absolute; left: 0; top: 0; will-change: transform, opacity; white-space: nowrap; font-weight: 900; font-size: 19px; color: #fff; -webkit-text-stroke: 3px #1a0a0a; paint-order: stroke fill; text-shadow: 0 2px 0 rgba(0,0,0,.6); animation: efb-float 1s var(--ef-ease) forwards; }
 .efb-float.is-crit { font-size: 28px; color: #ffe066; -webkit-text-stroke: 4px #5a1a00; animation-name: efb-crit; }
 .efb-float.is-heal { color: #8dff9f; -webkit-text-stroke-color: #0a3a14; } .efb-float.is-txt { font-size: 12px; -webkit-text-stroke-width: 2.5px; letter-spacing: .04em; }
 .efb-float small { font-size: 12px; margin-left: 2px; }
@@ -156,11 +160,11 @@ const CSS = `
   .efb-res > div:nth-of-type(4) { grid-column: 1 / -1; } .efb-res > .ef-modal__actions { grid-column: 1 / -1; grid-row: auto; margin-top: 4px; }
 }
 .efb-res li.is-met { color: var(--ef-ok); } .efb-res li.is-miss { color: var(--ef-text-faint); }
-@keyframes efb-banner { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.7); } 15%, 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -80%) scale(1); } }
+@keyframes efb-banner { 0% { opacity: 0; transform: translate(-50%, 6px) scale(.85); } 15%, 80% { opacity: 1; transform: translate(-50%, 0) scale(1); } 100% { opacity: 0; transform: translate(-50%, -6px) scale(1); } }
 @keyframes efb-wave { 0% { opacity: 0; transform: scale(1.4); } 18%, 60% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.97); } }
 @keyframes efb-float { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.6); } 15% { opacity: 1; transform: translate(-50%, -6px) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -52px) scale(1); } }
 @keyframes efb-crit { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.4) rotate(-6deg); } 20% { opacity: 1; transform: translate(-50%, -10px) scale(1.5) rotate(3deg); } 100% { opacity: 0; transform: translate(-50%, -64px) scale(1.1); } }
-@keyframes efb-pulse { to { filter: brightness(1.3); } }
+@keyframes efb-pulse { from { opacity: .6; } to { opacity: 1; } }
 `;
 
 const PREF_AUTO = 'emberfall:b:auto';
@@ -172,7 +176,26 @@ interface UV {
   id: string; side: 'player' | 'enemy'; name: string; maxHp: number; hp: number; alive: boolean;
   el: HTMLElement; mv: HTMLElement; spr: HTMLElement; hpFill: HTMLElement; hpBar: HTMLElement; st: HTMLElement;
   boss: boolean; weapon: string; element: string; floatN: number;
+  url: string; px: number; py: number; psc: number; stHtml: string;
   statuses: { id: import('../../core/types').StatusId; turns: number }[];
+}
+
+interface SprInfo { baked: HTMLCanvasElement | null; ar: number }
+const RIM_PAD = 0.1;
+const RIM_FILTER = {
+  player: (k: number) => `drop-shadow(0 0 ${k}px rgba(255,244,220,1)) drop-shadow(0 0 ${2 * k}px rgba(255,225,180,.55)) drop-shadow(0 0 ${6 * k}px rgba(255,205,150,.38)) drop-shadow(0 ${3 * k}px ${3 * k}px rgba(0,0,0,.5))`,
+  enemy: (k: number) => `drop-shadow(0 0 ${k}px rgba(255,205,190,.95)) drop-shadow(0 0 ${5 * k}px rgba(255,120,100,.3)) drop-shadow(0 ${3 * k}px ${3 * k}px rgba(0,0,0,.5))`,
+};
+// Rim glow + contact shadow are painted once into a canvas instead of a live CSS filter on a moving sprite.
+function bakeRim(img: HTMLImageElement, side: 'player' | 'enemy'): HTMLCanvasElement | null {
+  try {
+    const w = img.naturalWidth, hh = img.naturalHeight, p = Math.round(hh * RIM_PAD);
+    const c = document.createElement('canvas'); c.width = w + 2 * p; c.height = hh + 2 * p;
+    const g = c.getContext('2d'); if (!g || typeof g.filter !== 'string') return null;
+    g.filter = RIM_FILTER[side](hh / 150);
+    g.drawImage(img, p, p);
+    return c;
+  } catch { return null; }
 }
 
 export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
@@ -231,6 +254,9 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   // ---------- DOM ----------
   const views = new Map<string, UV>();
   const queueArt = new Map<string, { url: string; svg: string }>();
+  const sprites = new Map<string, SprInfo>();
+  const G = GFX[getGraphics()];
+  root.classList.add(`gfx-${getGraphics()}`);
   const top = h('div', 'efb-top');
   const retreat = btn(icon('close', 14) + ' Retreat', 'ef-btn--sm ef-btn--ghost efb-ctl', () => confirmRetreat());
   const title = h('div', 'efb-title', `<b>${esc(st.name)}</b><small data-w>Wave 1 / ${waves.length} &middot; Turn 0</small>`);
@@ -238,6 +264,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   const autoBtn = btn('AUTO', 'ef-btn--sm ef-btn--secondary efb-ctl', () => setAuto(!auto));
   const skipBtn = btn('Skip', 'ef-btn--sm ef-btn--gold efb-ctl', () => doSkip());
   const queue = h('div', 'efb-queue');
+  const queueLbl = h('span', 'efb-queue__lbl', 'TURNS');
+  const queueTpl = new Map<string, HTMLElement>();
   const left = h('div', 'efb-corner'), center = h('div', 'efb-center'), right = h('div', 'efb-corner efb-corner--r');
   left.append(retreat);
   center.append(queue, title);
@@ -255,6 +283,9 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   const arena = h('div', 'efb-stage');
   const mid = h('div', 'efb-mid');
   const fxl = h('div', 'efb-fxl');
+  const bannerEl = h('div', 'efb-banner'); bannerEl.style.display = 'none';
+  bannerEl.addEventListener('animationend', () => { bannerEl.style.display = 'none'; });
+  mid.append(bannerEl);
   arena.append(mid, fxl);
   const panel = h('div', 'efb-panel');
   const logBox = h('div', 'efb-logbox');
@@ -278,12 +309,13 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
   // Formations in stage percent (feet position). Players on the left, enemies mirrored on the right; front column nearer the centre.
   const SLOTS: Record<number, [number, number][]> = {
-    1: [[36, 78]], 2: [[40, 70], [30, 84]], 3: [[41, 68], [31, 83], [20, 73]],
-    4: [[42, 68], [32, 83], [20, 66], [11, 77]], 5: [[43, 67], [34, 82], [23, 66], [14, 75], [8, 86]],
+    1: [[36, 78]], 2: [[40, 70], [27, 83]], 3: [[42, 80], [30, 66], [17, 80]],
+    4: [[45, 80], [33, 66], [21, 80], [9, 66]], 5: [[46, 84], [35.5, 67], [25, 84], [14.5, 67], [6, 84]],
   };
   const slotFor = (i: number, n: number): [number, number] => (SLOTS[Math.min(5, Math.max(1, n))] ?? SLOTS[5]!)[i % 5]!;
   function placeUnit(v: UV, x: number, y: number, sc: number, delay: number): void {
     const depth = 0.9 + 0.1 * (y / 100);
+    v.px = x; v.py = y; v.psc = +(sc * depth).toFixed(3);
     v.el.style.setProperty('--x', String(x)); v.el.style.setProperty('--y', String(y));
     v.el.style.setProperty('--sc', String(+(sc * depth).toFixed(3)));
     v.el.style.setProperty('--d', `${-delay}s`); v.el.style.setProperty('--ed', `${delay * 0.12}s`);
@@ -309,10 +341,18 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     el.innerHTML = `<div class="efb-u__lbl"><div class="efb-u__nm" style="font-size:${nameSize(battleName(u.name), u.boss).toFixed(1)}px">${icon(u.element, 12)}<span>${esc(battleName(u.name))}</span></div><div class="efb-hp"><i></i></div><div class="efb-status"></div></div>
       <div class="efb-u__shadow"></div><div class="efb-u__ring"></div><div class="efb-u__mv"><div class="efb-u__spr"></div></div>`;
     const spr = el.querySelector<HTMLElement>('.efb-u__spr')!;
-    mountSprite(spr, spriteUrl(u.side, u.defId), fb(200), 'efb-u__img');
+    const url = spriteUrl(u.side, u.defId);
+    const info = sprites.get(url);
+    if (info?.baked) {
+      const c = document.createElement('canvas'); c.width = info.baked.width; c.height = info.baked.height;
+      c.getContext('2d')!.drawImage(info.baked, 0, 0); c.className = 'efb-u__img efb-u__img--baked';
+      spr.replaceChildren(c);
+    } else mountSprite(spr, url, fb(200), 'efb-u__img');
+    el.style.setProperty('--m', `url("${url}")`);
+    spr.insertAdjacentHTML('beforeend', '<i class="efb-u__fl efb-u__fl--hit"></i><i class="efb-u__fl efb-u__fl--heal"></i>');
     const v: UV = { id: u.id, side: u.side, name: u.name, maxHp: u.maxHp, hp: u.maxHp, alive: true, el, mv: el.querySelector('.efb-u__mv')!, spr,
       hpBar: el.querySelector('.efb-hp')!, hpFill: el.querySelector('.efb-hp i')!, st: el.querySelector('.efb-status')!, statuses: [],
-      boss: u.boss, weapon: def?.art.weapon ?? 'sword', element: u.element, floatN: 0 };
+      boss: u.boss, weapon: def?.art.weapon ?? 'sword', element: u.element, floatN: 0, url, px: x, py: y, psc: 1, stHtml: '' };
     placeUnit(v, x, y, (u.boss ? BOSS_SCALE : 1) * (SPRITE_SCALE[u.defId] ?? 1), idx * 0.7 + (u.side === 'enemy' ? 0.35 : 0));
     el.addEventListener('click', () => onUnitTap(v));
     views.set(u.id, v);
@@ -333,18 +373,18 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   }
   function paintHp(v: UV): void {
     const r = Math.max(0, Math.min(1, v.hp / v.maxHp));
-    v.hpFill.style.width = `${r * 100}%`;
+    v.hpFill.style.transform = `scaleX(${r})`;
     v.hpBar.classList.toggle('is-low', r < 0.3);
   }
-  function paintStatuses(v: UV): void { v.st.innerHTML = v.statuses.map((s) => statusIconHTML(s.id, s.turns)).join(''); }
+  function paintStatuses(v: UV): void { const html = v.statuses.map((s) => statusIconHTML(s.id, s.turns)).join(''); if (html !== v.stHtml) { v.stHtml = html; v.st.innerHTML = html; } }
   function setAlive(v: UV, alive: boolean): void {
     v.alive = alive; v.el.classList.toggle('is-dead', !alive);
     ghosts.get(v.id)?.remove(); ghosts.delete(v.id);
     if (!alive && v.side === 'player') {
       const g = h('div', 'efb-ghost');
       for (const k of ['--x', '--y', '--sc']) g.style.setProperty(k, v.el.style.getPropertyValue(k));
-      const img = v.spr.querySelector('img');
-      if (img) { const c = img.cloneNode(true) as HTMLImageElement; c.className = 'efb-ghost__sil'; g.appendChild(c); }
+      g.style.setProperty('--m', `url("${v.url}")`); g.style.setProperty('--ar', String(sprites.get(v.url)?.ar ?? 0.66));
+      g.appendChild(h('div', 'efb-ghost__sil'));
       g.append(h('div', 'efb-ghost__fire'), h('div', 'efb-ghost__nm', esc(battleName(v.name))));
       arena.appendChild(g); ghosts.set(v.id, g);
     }
@@ -361,52 +401,76 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   }
 
   function renderQueue(): void {
-    queue.innerHTML = '<span class="efb-queue__lbl">TURNS</span>';
-    if (b.state !== 'running') return;
-    let shown = 0;
-    for (const id of predictQueue(b, 10)) {
-      const u = getUnit(b, id);
-      if (!u || !u.alive) continue;
-      const qa = queueArt.get(id) ?? ensureQueueArt(u);
-      if (!qa) continue;
-      const q = h('div', `efb-q ${u.side === 'enemy' ? 'is-enemy' : ''}${shown === 0 ? ' is-now' : ''}`);
-      mountSprite(q, qa.url, qa.svg, 'efb-q__img');
-      queue.appendChild(q);
-      if (++shown === 8) break;
+    const items: Node[] = [queueLbl.cloneNode(true)];
+    if (b.state === 'running') {
+      let shown = 0;
+      for (const id of predictQueue(b, 10)) {
+        const u = getUnit(b, id);
+        if (!u || !u.alive) continue;
+        let tpl = queueTpl.get(id);
+        if (!tpl) {
+          const qa = queueArt.get(id) ?? ensureQueueArt(u);
+          if (!qa) continue;
+          tpl = h('div', 'efb-q'); mountSprite(tpl, qa.url, qa.svg, 'efb-q__img'); queueTpl.set(id, tpl);
+        }
+        const q = tpl.cloneNode(true) as HTMLElement;
+        q.className = `efb-q ${u.side === 'enemy' ? 'is-enemy' : ''}${shown === 0 ? ' is-now' : ''}`;
+        items.push(q);
+        if (++shown === 8) break;
+      }
     }
+    queue.replaceChildren(...items);
   }
 
-  // Position of a unit's sprite relative to the stage (used by floating numbers and skill FX).
+  // Anchors are computed from the formation numbers and a cached stage size: no layout reads while fighting.
+  let AW = 0, AH = 0;
+  const measure = (): void => { const r = arena.getBoundingClientRect(); AW = r.width; AH = r.height; };
   function anchor(v: UV, where: 'body' | 'head' | 'feet' = 'body'): { x: number; y: number } {
-    const sr = arena.getBoundingClientRect(); const r = v.spr.getBoundingClientRect();
-    return { x: r.left + r.width / 2 - sr.left, y: r.top + r.height * (where === 'body' ? 0.5 : where === 'head' ? 0.05 : 0.95) - sr.top };
+    if (!AW) measure();
+    const hpx = 0.37 * AH * v.psc, feetY = (v.py / 100) * AH;
+    return { x: (v.px / 100) * AW, y: feetY - hpx * (where === 'body' ? 0.5 : where === 'head' ? 0.95 : 0.05) };
   }
+  // Reused effect elements: hidden with display:none, restarted by re-showing and replaying their CSS animations.
+  const restart = (el: HTMLElement): void => { el.style.display = ''; for (const an of el.getAnimations({ subtree: true })) { an.cancel(); an.play(); } };
+  const floatFree: HTMLElement[] = [];
   function float(v: UV | undefined, html: string, cls = ''): void {
     if (!v || skipping) return;
     const a = anchor(v, 'head'); const k = v.floatN++ % 3;
-    const f = h('div', `efb-float ${cls}`, html);
-    f.style.left = `${a.x + (k - 1) * 18}px`; f.style.top = `${a.y - 8 + k * 12}px`;
-    fxl.appendChild(f);
-    timers.timeout(() => f.remove(), 1100);
+    let f = floatFree.pop();
+    if (!f) { f = h('div', 'efb-float'); fxl.appendChild(f); }
+    f.className = `efb-float ${cls}`; f.innerHTML = html;
+    f.style.translate = `${a.x + (k - 1) * 18}px ${a.y - 8 + k * 12}px`;
+    restart(f);
+    const el = f;
+    timers.timeout(() => { el.style.display = 'none'; floatFree.push(el); }, 1100);
   }
   const FX_KIND: Record<string, string> = { ember: 'fire', tide: 'water', gale: 'wind', verdant: 'leaf', umbra: 'dark', radiant: 'holy' };
   const FX_COUNT: Record<string, number> = { fire: 9, water: 10, leaf: 9, wind: 5, dark: 8, holy: 6, heal: 6 };
-  function spawnFx(kind: string, color: string, x: number, y: number, scale = 1): void {
-    if (skipping) return;
+  const fxFree = new Map<string, HTMLElement[]>();
+  let fxLive = 0;
+  function buildFx(kind: string): HTMLElement {
     const el = h('div', `efb-fx fx-${kind}`);
-    el.style.left = `${x}px`; el.style.top = `${y}px`; el.style.setProperty('--c', color); el.style.transform = `scale(${scale})`;
     let inner = '';
     if (kind === 'slash') inner = '<i></i><i></i><i></i>';
     else {
       if (kind !== 'wind') inner += '<i class="g"></i>';
       if (kind === 'holy') inner += '<i class="b"></i>';
-      for (let n = 0; n < (FX_COUNT[kind] ?? 0); n++) {
-        const a = (n / (FX_COUNT[kind] ?? 1)) * Math.PI * 2;
-        inner += `<i class="p" style="--n:${n};--dx:${Math.round(Math.cos(a) * 34 + (n % 2 ? 6 : -6))};--dy:${Math.round(Math.sin(a) * 34)};--r:${(n * 37) % 70 - 35}deg"></i>`;
+      const cnt = FX_COUNT[kind] ?? 0, total = cnt ? Math.max(2, Math.round(cnt * G.particles)) : 0;
+      for (let n = 0; n < total; n++) {
+        const an = (n / total) * Math.PI * 2;
+        inner += `<i class="p" style="--n:${n};--dx:${Math.round(Math.cos(an) * 34 + (n % 2 ? 6 : -6))};--dy:${Math.round(Math.sin(an) * 34)};--r:${(n * 37) % 70 - 35}deg"></i>`;
       }
     }
-    el.innerHTML = inner; fxl.appendChild(el);
-    timers.timeout(() => el.remove(), 1300);
+    el.innerHTML = inner; el.style.display = 'none'; fxl.appendChild(el);
+    return el;
+  }
+  function spawnFx(kind: string, color: string, x: number, y: number, scale = 1): void {
+    if (skipping || (fxLive >= G.maxFx && kind !== 'slash')) return;
+    const list = fxFree.get(kind) ?? []; fxFree.set(kind, list);
+    const el = list.pop() ?? buildFx(kind);
+    el.style.translate = `${x}px ${y}px`; el.style.scale = String(scale); el.style.setProperty('--c', color);
+    restart(el); fxLive++;
+    timers.timeout(() => { el.style.display = 'none'; list.push(el); fxLive--; }, 1000);
   }
   function projectile(from: UV, to: UV, color: string, ms: number): void {
     if (skipping) return;
@@ -467,8 +531,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   }
   function banner(html: string, cls = ''): void {
     if (skipping) return;
-    const bn = h('div', `efb-banner ${cls}`, html);
-    mid.appendChild(bn); timers.timeout(() => bn.remove(), 1100);
+    if (cls.includes('is-pas') && bannerEl.style.display !== 'none' && !bannerEl.classList.contains('is-pas')) return;
+    bannerEl.className = `efb-banner ${cls}`; bannerEl.innerHTML = html; restart(bannerEl);
   }
   function waveSplash(text: string, sub: string, boss: boolean): void {
     if (skipping) return;
@@ -509,7 +573,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
           banner(`${icon(u?.element ?? 'ember', 14)} ${esc(u?.name ?? '')}: ${esc(sk?.name ?? '')}`, e.passive ? 'is-pas' : ult ? 'is-ult' : '');
           pushLog(`${u?.name ?? '?'} uses ${sk?.name ?? 'a skill'}${e.passive ? ' (passive)' : ''}.`);
           const lead = v && u ? animateSkill(v, u, e.skillIndex, e.targetIds, e.passive) : 0;
-          if (ult && !skipping) { const fl = h('div', 'efb-flash'); root.appendChild(fl); timers.timeout(() => fl.remove(), 400); }
+          if (ult && !skipping && G.flash) { const fl = h('div', 'efb-flash'); root.appendChild(fl); timers.timeout(() => fl.remove(), 400); }
           await wait(Math.max(e.passive ? 300 : 240, lead + 40)); break;
         }
         case 'damage': {
@@ -521,7 +585,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
             const col = e.dot ? ` style="color:${STATUS_UI[e.dot].color}"` : '';
             float(v, e.amount > 0 ? `<span${col}>${fmt(e.amount)}</span>${e.crit ? '!' : ''}${adv}` : 'Absorbed', e.crit ? 'is-crit' : e.amount > 0 ? '' : 'is-txt');
             pulse(v, 'is-hit');
-            if (e.crit && !skipping) { const fl = h('div', 'efb-flash'); root.appendChild(fl); timers.timeout(() => fl.remove(), 400); }
+            if (e.crit && !skipping && G.flash) { const fl = h('div', 'efb-flash'); root.appendChild(fl); timers.timeout(() => fl.remove(), 400); }
           }
           await wait(e.crit ? 380 : e.dot ? 300 : 240); break;
         }
@@ -718,12 +782,45 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     m = ctx.modal(body, { title: 'Retreat?', dismissable: true });
   }
 
-  b.players.forEach((p, i) => {
-    const [x, y] = slotFor(i, b.players.length);
-    const v = makeView(p, x, y, i); v.el.classList.add('is-entering'); v.el.addEventListener('animationend', (ev) => { if (ev.target === v.el) v.el.classList.remove('is-entering'); }); arena.appendChild(v.el);
-  });
+  // Decode and bake every sprite and build the effect pools before the first turn, so nothing loads mid-fight.
+  function loadSprite(side: 'player' | 'enemy', defId: string): Promise<void> {
+    const url = spriteUrl(side, defId);
+    if (sprites.has(url)) return Promise.resolve();
+    const info: SprInfo = { baked: null, ar: 0.66 }; sprites.set(url, info);
+    return new Promise((res) => {
+      const img = new Image(); img.decoding = 'async';
+      img.onload = () => { void img.decode().catch(() => undefined).then(() => { info.ar = img.naturalWidth / img.naturalHeight; if (G.rim) info.baked = bakeRim(img, side); res(); }); };
+      img.onerror = () => res();
+      img.src = url;
+    });
+  }
+  async function preload(): Promise<void> {
+    const jobs: Promise<void>[] = [];
+    for (const p of b.players) jobs.push(loadSprite('player', p.defId));
+    for (const w of waves) for (const e of w) jobs.push(loadSprite('enemy', e.id));
+    await Promise.race([Promise.all(jobs), new Promise<void>((r) => window.setTimeout(r, 4000))]);
+    const kinds = new Set<string>(['slash', 'glow', 'heal']);
+    for (const u of [...b.players, ...b.enemies, ...waves.flat().map((e) => ({ element: (e as { element?: string }).element }))]) { const k = FX_KIND[u.element ?? '']; if (k) kinds.add(k); }
+    measure();
+    fxl.classList.add('is-warm');
+    for (const k of kinds) { const l: HTMLElement[] = []; fxFree.set(k, l); for (let i = 0; i < 2; i++) { const el = buildFx(k); restart(el); l.push(el); } }
+    for (let i = 0; i < 6; i++) { const f = h('div', 'efb-float is-txt', '.'); fxl.appendChild(f); restart(f); floatFree.push(f); }
+    await new Promise<void>((r) => window.setTimeout(r, 180));
+    for (const l of fxFree.values()) for (const el of l) el.style.display = 'none';
+    for (const f of floatFree) f.style.display = 'none';
+    fxl.classList.remove('is-warm');
+  }
+  async function start(): Promise<void> {
+    await preload();
+    if (timers.dead) return;
+    b.players.forEach((p, i) => {
+      const [x, y] = slotFor(i, b.players.length);
+      const v = makeView(p, x, y, i); v.el.classList.add('is-entering'); v.el.addEventListener('animationend', (ev) => { if (ev.target === v.el) v.el.classList.remove('is-entering'); }); arena.appendChild(v.el);
+    });
+    renderLog();
+    await loop();
+  }
   refreshControls();
-  renderLog();
-  void loop();
+  void start();
   return { el: root, destroy: () => { timers.clear(); manualWaiter = null; resModal?.close(); } };
 };
