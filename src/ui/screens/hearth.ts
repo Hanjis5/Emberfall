@@ -1,6 +1,7 @@
 // The Hearth: living campfire home screen.
 import { inTutorial, isUnlocked } from '../../engine/ftue';
 import { bossAttemptsLeft, trialsUnlocked } from '../../engine/modes';
+import { arenaUnlocked } from '../../engine/arena';
 import type { Screen, ScreenFactory } from '../context';
 import type { ShellContext } from '../app';
 import { mountSprite, spriteUrl, SPRITE_SCALE } from '../../art/sprites';
@@ -123,7 +124,17 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
     paintChest();
   }
   actions.append(row);
-  if (trialsBtn) actions.append(trialsBtn);
+  // Arena exists only in online builds (the server decides every fight); with VITE_ONLINE=0 there is no button and no screen.
+  let arenaBtn: HTMLButtonElement | null = null;
+  if (!inTutorial(save) && (ctx as ShellContext).services.cloud) {
+    const open = arenaUnlocked(save);
+    arenaBtn = button(`${icon('striker', 18)} Arena`, 'ef-btn--secondary ef-btn--block', () => (open ? ctx.navigate('arena') : ctx.toast('Arena opens after you clear stage 3-5.')));
+    arenaBtn.dataset.coach = 'arena';
+    if (!open) arenaBtn.classList.add('is-locked');
+  }
+  if (trialsBtn && arenaBtn) { const r2 = h('div', 'ef-flex ef-gap-2'); trialsBtn.classList.remove('ef-btn--block'); trialsBtn.classList.add('ef-grow'); arenaBtn.classList.remove('ef-btn--block'); arenaBtn.classList.add('ef-grow'); r2.append(trialsBtn, arenaBtn); actions.append(r2); }
+  else if (trialsBtn) actions.append(trialsBtn);
+  else if (arenaBtn) actions.append(arenaBtn);
 
   // login streak progress
   const days = getCounter(save, 'login_days');

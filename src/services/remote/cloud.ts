@@ -7,6 +7,7 @@
 import type { EconomyTxn } from '../../core/economy';
 import type { PlayerSave } from '../../core/types';
 import { localOffsetMin } from '../../core/clock';
+import type { ArenaSnapshot } from '../../engine/arena';
 import type { TxnHistoryData } from '../history';
 import type { KeyValueStore } from '../storage';
 import { ApiClient, ApiError } from './api';
@@ -18,6 +19,17 @@ export interface CloudBackup { slot: number; savedAt: number; reason: string }
 export type PushResult = { kind: 'ok' } | { kind: 'remote_won'; save: PlayerSave } | { kind: 'corrected'; save: PlayerSave; reason: string } | { kind: 'offline' } | { kind: 'error'; code: string };
 export interface BossStartResult { seed: number; expiresAt: number; day: number; bossId: string; attemptsLeft: number }
 export interface BossSubmitResult { day: number; bossId: string; damage: number; best: number; improved: boolean; rank: number; total: number }
+export interface ArenaOpponent { id: string; name: string; rating: number; tier: string; bot: boolean; power: number; heroes: { defId: string; level: number; stars: number }[] }
+export interface ArenaMe {
+  unlocked: boolean; unlockStage: string; rewards: boolean;
+  rating?: number; tier?: string; nextTierAt?: number | null; wins?: number; losses?: number; week?: number; weekEndsAt?: number;
+  attacksLeft?: number; attacksPerDay?: number; refreshAvailable?: boolean;
+  defense?: (ArenaSnapshot & { power: number; setAt: number }) | null;
+  log?: { attacker: string; result: 'lost' | 'defended'; ratingChange: number; at: number; forfeit: boolean }[];
+}
+export interface ArenaStart { seed: number; expiresAt: number; attacksLeft: number; attacker: ArenaSnapshot; defender: ArenaSnapshot; opponent: ArenaOpponent }
+export interface ArenaFinish { result: 'win' | 'loss'; turns: number; ratingBefore: number; rating: number; delta: number; tier: string; bot: boolean; attacksLeft: number }
+export interface ArenaBoard { week: number; weekEndsAt: number; total: number; rewards: boolean; top: { rank: number; name: string; rating: number; tier: string; record: string; you: boolean }[]; me: { rank: number; rating: number; name: string | null } | null }
 export interface BossBoard { day: number; bossId: string; resetsAt: number; total: number; rewards: boolean; top: { rank: number; name: string; damage: number; you: boolean }[]; me: { rank: number; damage: number; name: string | null } | null }
 /** Logging in always takes the cloud save: a device save that was not replayed by the server proves nothing. */
 export type LoginOutcome = { kind: 'adopted_cloud'; save: PlayerSave };
@@ -217,4 +229,19 @@ export class CloudService {
     return this.api.post<BossSubmitResult>('/v1/leaderboard/boss', { seed }, { idempotent: false });
   }
   bossBoard(day?: number): Promise<BossBoard> { return this.api.get<BossBoard>(`/v1/leaderboard/boss${day !== undefined ? `?day=${day}` : ''}`); }
+
+  // ---- Arena. The server snapshots our heroes from its own ledger state, so our transactions go first.
+  private async synced(local: PlayerSave): Promise<void> {
+    if (this.inFlight) await this.inFlight;
+    const r = await this.push(local);
+    if (r.kind === 'offline') throw new ApiError(0, 'network', 'offline');
+  }
+  arenaMe(): Promise<ArenaMe> { return this.api.get<ArenaMe>('/v1/arena/me'); }
+  async arenaSetDefense(local: PlayerSave, squad: string[]): Promise<void> { await this.synced(local); await this.api.request('PUT', '/v1/arena/defense', { squad }); }
+  arenaOpponents(): Promise<{ opponents: ArenaOpponent[]; refreshAvailable: boolean }> { return this.api.get('/v1/arena/opponents'); }
+  arenaRefresh(): Promise<{ opponents: ArenaOpponent[]; refreshAvailable: boolean }> { return this.api.post('/v1/arena/refresh', undefined, { idempotent: false }); }
+  async arenaStart(local: PlayerSave, squad: string[], opponent: string): Promise<ArenaStart> { await this.synced(local); return this.api.post<ArenaStart>('/v1/arena/start', { squad, opponent }, { idempotent: false }); }
+  /** Only the seed is sent: the server replays the locked fight and decides. */
+  arenaFinish(seed: number): Promise<ArenaFinish> { return this.api.post<ArenaFinish>('/v1/arena/finish', { seed }, { idempotent: false }); }
+  arenaBoard(): Promise<ArenaBoard> { return this.api.get<ArenaBoard>('/v1/arena/leaderboard'); }
 }

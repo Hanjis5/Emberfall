@@ -12,3 +12,12 @@ describe('ui qa regressions', () => {
     expect(fmtCompact(2_500_000_000)).toBe('2.5B');
   });
 });
+
+const RAW = import.meta.glob('../src/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+describe('Arena visibility', () => {
+  it('the Arena button and screen sit behind the cloud service, which only exists when VITE_ONLINE=1', () => {
+    expect(RAW['../src/ui/screens/hearth.ts']).toMatch(/\(ctx as ShellContext\)\.services\.cloud\) \{\s*\n\s*const open = arenaUnlocked/);
+    expect(RAW['../src/services/bootstrap.ts']).toMatch(/const cloud = online \? new CloudService/);
+    expect(RAW['../src/ui/screens/arena.ts']).toMatch(/if \(!cloud\) \{ root\.appendChild\(h\('div', 'ef-panel', '<p class="ef-body">Arena needs an online build/);
+  });
+});

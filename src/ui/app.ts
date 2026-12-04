@@ -62,7 +62,7 @@ const TABS: { route: Route; label: string; icon: UiIcon }[] = [
 ];
 const ADMIN_ON = typeof __ADMIN_BUILD__ !== 'undefined' && __ADMIN_BUILD__;
 const IMMERSIVE: Route[] = ['battle', 'squad'];
-const TAB_FOR: Partial<Record<Route, Route>> = { quests: 'hearth', battle: 'campaign', squad: 'heroes', inbox: 'hearth' };
+const TAB_FOR: Partial<Record<Route, Route>> = { quests: 'hearth', battle: 'campaign', squad: 'heroes', inbox: 'hearth', arena: 'hearth' };
 
 export function mountShell(opts: ShellOptions): { destroy(): void } {
   const { root, services } = opts;

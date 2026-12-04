@@ -25,7 +25,7 @@ After a schema change, delete `server/.wrangler` and re-run `db:local` (the loca
 
 ## Endpoints
 Implemented: `POST /v1/auth/register|login|logout`, `GET /v1/profile`, `PUT /v1/profile/name`, `GET|PUT|DELETE /v1/save`, `GET /v1/save/backups`,
-`POST /v1/save/backups/:slot/restore`, `POST /v1/economy/claim`, `POST /v1/boss/start`, `POST|GET /v1/leaderboard/boss`, `GET /v1/mail`.
+`POST /v1/save/backups/:slot/restore`, `POST /v1/economy/claim`, `GET /v1/arena/me|opponents|leaderboard`, `PUT /v1/arena/defense`, `POST /v1/arena/refresh|start|finish`, `POST /v1/boss/start`, `POST|GET /v1/leaderboard/boss`, `GET /v1/mail`.
 Still 501: `POST /v1/auth/google`, `POST /v1/purchases/verify`, `GET /v1/content/manifest`. Transactions of kind `purchase`, `promo_redeem` and `admin` are refused by `/v1/economy/claim` until their server-side tables exist.
 Client counterparts: `src/services/remote/*` (`cloud.ts` is the online client), `src/ui/screens/cloudPanel.ts`, `bossBoard.ts`.
 
@@ -38,7 +38,7 @@ Client counterparts: `src/services/remote/*` (`cloud.ts` is the online client), 
 2. Apply `schema.sql` (a fresh database needs no migration). Later schema changes need real migrations.
 3. **Set `ENVIRONMENT = "production"` (or remove it) in the deployed vars.** It is `"local"` in the repo for wrangler dev only.
 4. **Confirm `SKIP_REPLAY_FOR_ADMIN` is `"0"` or absent.** If it is `"1"` outside a local environment the Worker refuses every request (500 `misconfigured`); do not rely on that, check it. Admin accounts must never skip replay in production.
-5. Keep `LB_REWARDS = "1"` only if rank rewards should be live.
+5. Keep `LB_REWARDS = "1"` only if boss rank rewards should be live. `ARENA_REWARDS` stays `"0"` until the owner approves the Arena amounts in `docs/ECONOMY-7DAY.md`.
 6. Set `ALLOWED_ORIGINS` to the real app origins; add edge rate limits for login and register.
 7. Add the route and DNS for `api.hemiller.com` (only after you confirm the zone).
 8. Check the Workers CPU limit against a long registration replay (each `claim` batch is at most 200 txns).
