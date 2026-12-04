@@ -14,6 +14,8 @@ const CSS = `
 .efco__ring::after { content: ''; position: absolute; inset: -3px; border-radius: 16px; border: 3px solid #ffd25a; animation: efco-pulse 1.1s ease-out infinite; }
 .efco__bub { position: fixed; width: 230px; padding: 8px 12px; border-radius: 12px; background: linear-gradient(180deg, #223558, #111c33); border: 2px solid #ffd25a; color: #fff3d6; font-weight: 700; font-size: 13px; line-height: 1.3; text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.6); pointer-events: auto; }
 .efco__bub button { margin-top: 6px; min-height: 30px; padding: 0 16px; border-radius: 999px; border: 0; background: linear-gradient(180deg, #ffb347, #e0701c); color: #2a0d02; font-weight: 800; font-size: 12px; }
+.efco__bub.is-pill { width: auto; max-width: 420px; display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 14px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
+.efco__bub.is-pill button { margin: 0; min-height: 24px; padding: 0 12px; }
 .efco__skip { position: fixed; pointer-events: auto; min-height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.3); background: rgba(6,8,18,.8); color: #dfe8ff; font-weight: 700; font-size: 11px; }
 @keyframes efco-pulse { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.12); } }
 `;
@@ -121,7 +123,15 @@ export function startCoach(host: CoachHost): () => void {
     if (r.gotIt) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Got it';
       const k = r.gotIt; b.addEventListener('click', () => { seen.add(k); tick(); });
-      bub.append(document.createElement('br'), b);
+      if (!r.under) bub.append(document.createElement('br'));
+      bub.append(b);
+    }
+    bub.classList.toggle('is-pill', !!r.under);
+    if (r.under) {
+      const bw = bub.offsetWidth || 300;
+      bub.style.left = `${Math.max(8, Math.min(vw - bw - 8, rect.left + rect.width / 2 - bw / 2))}px`; bub.style.top = `${rect.bottom + 16}px`;
+      const inB = !!$('.efb'); skip.style.left = inB ? '10px' : '92px'; skip.style.top = inB ? '54px' : 'auto'; skip.style.bottom = inB ? 'auto' : '8px';
+      return;
     }
     const bh = bub.offsetHeight || 60;
     let by = y + hh + 10;
