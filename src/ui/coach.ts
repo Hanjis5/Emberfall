@@ -75,7 +75,7 @@ export function startCoach(host: CoachHost): () => void {
         if (route === 'heroes') return modal ? null : { sel: '.ef-squadstrip__edit', text: 'Open the squad editor.', block: true, dim: true };
         return tab('heroes', 'Time to build your squad. Tap Heroes.');
       case 'quest':
-        if (route === 'quests') return { sel: '.efq-card.is-ready .ef-btn--primary', text: 'Tap Claim to collect your reward.', block: true, dim: true };
+        if (route === 'quests') return { sel: '.efqu-card.is-ready .ef-btn--primary', text: 'Tap Claim to collect your reward.', block: true, dim: true };
         if (route === 'hearth') return modal ? null : { sel: '[data-coach=quests]', text: 'Daily Quests give free rewards. Open them.', block: true, dim: true };
         return tab('hearth', 'Back to camp.');
       default:

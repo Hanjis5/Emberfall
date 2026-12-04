@@ -101,3 +101,10 @@ Everything below changes gold, gems, energy or items only through `EconomyServic
 - Effects, damage numbers and the skill banner are pooled and reused (display:none + replayed CSS animations). Particles scale with Graphics (High 1x, Medium 0.5x, Low 0.25x) and live effects are capped (10/6/4).
 - Unit anchors for effects and numbers are computed from formation data and a cached stage size, so no layout reads happen mid-fight. HP bars use transform: scaleX. The turn strip clones cached nodes.
 - All sprites for the squad and every wave are loaded, decoded and baked, and effect pools are warmed, before the first turn. Graphics level: src/ui/graphics.ts.
+
+## First-time player experience, audio and economy sim
+- **FTUE** (`src/engine/ftue.ts`, pure): the step (`fight` -> `summon` -> `squad` -> `quest` -> `done`) is derived from the save (`flags.ftue` plus real progress), so it survives reloads and needs no separate state. Features unlock one at a time (`isUnlocked`, lock icons and route gating in `app.ts`); Skip unlocks everything. The first summon is free and guaranteed Rare or better, and the starter squad is guaranteed.
+- **Coach** (`src/ui/coach.ts`): a stateless overlay that polls the DOM every 250 ms, finds the target for the current step and draws a ring, a short bubble and a Skip button. It hides itself over modals, dialogues and the summon reveal.
+- **Audio** (`src/ui/audio.ts`): fully procedural WebAudio (oscillators, filtered noise, a 16-step lookahead sequencer). Themes: camp, map, battle, boss. 13 SFX. No audio files, so no licensing issues; see `docs/AUDIO_CREDITS.md`. It starts on the first tap and pauses when the page is hidden. Music and SFX volumes are separate settings (`UiSettings.music` / `sfx`).
+- **Economy sim** (`tests/econ-sim.ts`, `tests/econ-7day.test.ts`): drives the real engine functions with real headless battles over 7 simulated days, for 3 player profiles x 12 seeds, and asserts that Chapter 1 is cleared free by day 3. Results are in `docs/ECONOMY-7DAY.md`.
+- **Style ids**: `injectStyles(id, css)` dedupes by id, so screens must not share an id or class prefix (quests = `efqu`, squad editor = `efq`).
