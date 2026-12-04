@@ -105,7 +105,7 @@ describe('energy shop items', () => {
     const bought = e.grantPurchase(fresh(), 'energy_pass', receipt);
     expect(bought.save.energy.value).toBe(200);
     const d = eco(T0 + 1000).claimPassDaily(bought.save, 'energy_pass_daily');
-    expect(d.save.energy.value).toBe(260); expect(d.txn.deltas.diamonds).toBe(50);
+    expect(d.save.energy.value).toBe(260); expect(d.txn.deltas.diamonds).toBe(30);
     expect(() => eco(T0 + 2000).claimPassDaily(d.save, 'energy_pass_daily')).toThrow();
     expect(() => eco().claimPassDaily(fresh(), 'energy_pass_daily')).toThrow();
   });
