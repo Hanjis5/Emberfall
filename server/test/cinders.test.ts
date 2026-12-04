@@ -33,10 +33,10 @@ const allOn = (app: TestApp) => { app.env.EVENT_REWARDS = '1'; app.env.EVENT_SHO
 const withCinders = (k: number) => (s: PlayerSave): PlayerSave => addCounter(s, EV.cinders, k);
 const withDailies = (s: PlayerSave): PlayerSave => ({ ...s, quests: { ...s.quests, claimed: CONTENT.quests.filter((q) => q.kind === 'daily').slice(0, 3).map((q) => q.id) } });
 
-describe('Cinders: the switch (EVENT_SHOP_REWARDS, "0" in wrangler.toml; separate from EVENT_REWARDS)', () => {
+describe('Cinders: the switch (EVENT_SHOP_REWARDS, approved, "1" in wrangler.toml, off in the test env by default; separate from EVENT_REWARDS)', () => {
   it('is "0" in wrangler.toml, and event rewards stay approved', () => {
     const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-    expect(toml).toMatch(/^EVENT_SHOP_REWARDS = "0"/m);
+    expect(toml).toMatch(/^EVENT_SHOP_REWARDS = "1"/m);
     expect(toml).toMatch(/^EVENT_REWARDS = "1"/m); expect(toml).toMatch(/^ARENA_REWARDS = "1"/m); expect(toml).toMatch(/^LB_REWARDS = "1"/m);
   });
   it('while off: events still pay their normal rewards but no Cinders; the shop is listed and refuses (app and server)', async () => {

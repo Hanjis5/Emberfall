@@ -141,7 +141,7 @@ Week-one gem effect (`npx vite-node tests/econ-events.ts 20 7`, 20 seeds, all ev
 
 The median player is under the 5% target. The casual profile lands slightly above it because the wheel tokens come from daily quests and the 15-gem day 7 is a bigger share of a smaller base. The sim noise is about +/-1.5 points.
 
-## Events batch 2, part 1: Cinders and the Cinder Shop (PROPOSED, not approved; `EVENT_SHOP_REWARDS = "0"`)
+## Events batch 2, part 1: Cinders and the Cinder Shop (APPROVED 2026-12-04 with Standard Scroll limit 1/week; `EVENT_SHOP_REWARDS = "1"`)
 
 Cinders are an event-only currency. They are earned only from event claims, cannot be bought, and cannot be converted from gems. They are spent only in the Cinder Shop. Nothing below is paid until the owner approves it and sets `EVENT_SHOP_REWARDS = "1"` (it also needs `EVENT_REWARDS = "1"`).
 
@@ -167,7 +167,7 @@ Rotation: one server-scheduled row per week in the `events` table (`cshop:<week>
 | 20 Gear Dust | 20 | 3 |
 | 10 Echo Shards | 25 | 3 |
 | 40 Energy | 20 | 2 |
-| Standard Scroll | 40 | 2 |
+| Standard Scroll | 40 | 1 |
 | Featured, even rotations: 20 Gems | 90 | 1 |
 | Featured, odd rotations: Premium Scroll | 200 | 1 |
 

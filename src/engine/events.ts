@@ -208,7 +208,7 @@ export const CINDER_POOL: CinderItem[] = [
   { id: 'dust', label: '20 Gear Dust', items: [{ kind: 'dust', amount: 20 }], price: 20, limit: 3 },
   { id: 'shards', label: '10 Echo Shards', items: [{ kind: 'shards', amount: 10 }], price: 25, limit: 3 },
   { id: 'energy', label: '40 Energy', items: [{ kind: 'energy', amount: 40 }], price: 20, limit: 2 },
-  { id: 'scroll', label: 'Standard Scroll', items: [{ kind: 'summon_scroll', tier: 'standard', amount: 1 }], price: 40, limit: 2 },
+  { id: 'scroll', label: 'Standard Scroll', items: [{ kind: 'summon_scroll', tier: 'standard', amount: 1 }], price: 40, limit: 1 },
 ];
 /** The featured slot alternates by rotation: gems on even rotations, a Premium Scroll on odd ones. One of each per rotation at most. */
 export const CINDER_FEATURED: CinderItem[] = [

@@ -159,7 +159,7 @@ Online builds only: with `VITE_ONLINE=0` there is no Events button, no screen an
 - **Claims are ledgered:** `calendar_claim`, `wheel_collect`, `wheel_spin`, `merchant_buy`, `lantern_claim` and the weekend flag on `stage_clear` are ordinary transactions replayed by the shared engine (`src/engine/events.ts`). Each carries the event instance; `verifyEvent` compares it with the DB row (window, config, enabled) and the server's `EVENT_REWARDS` switch. Claims older than the server clock minus skew are `event_stale`, so a device clock set forward or back gets nothing. Event counters (`event:*`) are in the ledger guard, so a save cannot be edited to have them.
 - **Reward switch (approved, `EVENT_REWARDS = "1"`):** while off, every event claim is refused (`rewards_off`) and the screen shows the events with claim buttons disabled.
 
-## Live events, batch 2 part 1: Cinders and the Cinder Shop (local only, `EVENT_SHOP_REWARDS = "0"`)
+## Live events, batch 2 part 1: Cinders and the Cinder Shop (local only, approved, `EVENT_SHOP_REWARDS = "1"`)
 
 - **Cinders** are an event-only currency kept in the `event:cinders` counter. They are paid only by event claims: calendar, Lantern Chest, wheel spin, and weekend story clears (daily cap, counters `event:cinder_stage_*`). They cannot be bought or converted from gems. All `event:*` counters are in the ledger guard, so a save cannot be edited to add Cinders or wipe a purchase count.
 - **Cinder Shop:** `cinder_shop` rows in the `events` table (`cshop:<week>`, Monday 00:00 to Monday 00:00 UTC, config `{ rotation }`). The stock comes from the rotation id and is the same for everyone (4 regular items plus a featured item that alternates gems / Premium Scroll). `cinder_buy` (input `{ event, item }`) is an ordinary ledgered transaction replayed by `src/engine/events.ts`; per-item limits per rotation live in `event:cshop:<rotation>:<item>`.
@@ -179,4 +179,4 @@ Online builds only: with `VITE_ONLINE=0` there is no Events button, no screen an
 - Google Play Billing and the server receipt verifier are stubs; mock billing only.
 - Online play (accounts, server-side Argon2id/scrypt hashing) not built.
 - The next-fight pointer shows for anyone who has not cleared 1-2 unless they used Skip Tutorial.
-- Events batch 1 rewards approved and on (`EVENT_REWARDS = "1"`), amounts in `docs/ECONOMY-7DAY.md`. Batch 2 part 1 built, OFF: Cinders (event currency) and the Cinder Shop behind `EVENT_SHOP_REWARDS = "0"`, amounts PROPOSED. Not started: featured Ultra banner, boss rush.
+- Events batch 1 rewards approved and on (`EVENT_REWARDS = "1"`), amounts in `docs/ECONOMY-7DAY.md`. Batch 2 part 1 approved and on: Cinders and the Cinder Shop (`EVENT_SHOP_REWARDS = "1"`). Not started: featured Ultra banner, boss rush.

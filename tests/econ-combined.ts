@@ -1,5 +1,5 @@
 // All reward systems together vs none: `npx vite-node tests/econ-combined.ts [seeds] [shop: off|gems|premium|both]`.
-// "on" = leaderboard (median) + arena + events; "shop" adds Cinders and the Cinder Shop on top (PROPOSED amounts, EVENT_SHOP_REWARDS).
+// "on" = leaderboard (median) + arena + events; "shop" adds Cinders and the Cinder Shop on top (approved amounts, EVENT_SHOP_REWARDS).
 import { avg, PROFILES } from './econ-report';
 import { simulate, type SimOpts } from './econ-sim';
 declare const process: { argv: string[] };
