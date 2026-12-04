@@ -13,6 +13,8 @@ export interface Env {
   EVENT_SHOP_REWARDS?: string;
   /** '1' lets players pull on the Featured Ultra banner (a gem sink with the premium banner's odds). Needs EVENT_REWARDS too. OFF until the owner approves. */
   FEATURED_BANNER?: string;
+  /** '1' pays Boss Rush rewards (milestones as ledgered claims, window placement as mail). Needs EVENT_REWARDS too. OFF until the owner approves the amounts. */
+  BOSS_RUSH_REWARDS?: string;
   /** 'local' only for wrangler dev on this machine. Anything else (or unset) is treated as not local. Set to "production" at go-live. */
   ENVIRONMENT?: string;
   /** '1' lets an owner-granted admin account skip economy replay (dev tooling). Default off. The Worker refuses every request if it is on outside a local environment. */

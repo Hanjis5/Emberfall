@@ -195,11 +195,26 @@ CREATE TABLE arena_payouts (kind TEXT NOT NULL, key INTEGER NOT NULL, players IN
 
 -- Live events -----------------------------------------------------------------------------------------------------
 CREATE TABLE events (                         -- the server-side schedule: every start and end is in SERVER time; the device clock is never consulted
-  id        TEXT PRIMARY KEY,                -- 'calendar' | 'wheel' | 'lantern' | 'weekend:<week>' | 'merchant:<day>' | 'cshop:<week>' | 'fban:<window>'
-  type      TEXT NOT NULL,                   -- login_calendar | weekend_double | ember_wheel | wandering_merchant | lantern_chest | cinder_shop | featured_banner
+  id        TEXT PRIMARY KEY,                -- 'calendar' | 'wheel' | 'lantern' | 'weekend:<week>' | 'merchant:<day>' | 'cshop:<week>' | 'fban:<window>' | 'bossrush:<week>'
+  type      TEXT NOT NULL,                   -- login_calendar | weekend_double | ember_wheel | wandering_merchant | lantern_chest | cinder_shop | featured_banner | boss_rush
   start_ms  INTEGER NOT NULL, end_ms INTEGER NOT NULL,
   config    TEXT NOT NULL,                   -- JSON copied into every claim and compared with this row
   enabled   INTEGER NOT NULL DEFAULT 1       -- the owner can switch any row off
 );
 CREATE INDEX idx_events_window ON events(start_ms, end_ms);
 ALTER TABLE auth_state ADD COLUMN synced_at INTEGER NOT NULL DEFAULT 0;   -- server time of the last claim batch: a lower bound for the next one
+
+-- Boss Rush (events batch 2, part 3) -------------------------------------------------------------------------------
+CREATE TABLE boss_rush_runs (                 -- one row per attempt: the squad snapshot (from the server's own state) and the seed are locked at start
+  id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL, event_id TEXT NOT NULL, day INTEGER NOT NULL, seed INTEGER NOT NULL,
+  snapshot TEXT NOT NULL, issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER,
+  stages INTEGER, turns INTEGER, score INTEGER,  -- the server's replay; NULL until finished (an unfinished run still uses its attempt)
+  UNIQUE (account_id, seed)
+);
+CREATE INDEX idx_boss_rush_runs_day ON boss_rush_runs(account_id, event_id, day);
+CREATE TABLE boss_rush_best (                 -- best replayed run per player per window: milestones are checked against `stages`, placement uses `score`
+  event_id TEXT NOT NULL, account_id TEXT NOT NULL, stages INTEGER NOT NULL, score INTEGER NOT NULL, turns INTEGER NOT NULL, submitted_at INTEGER NOT NULL,
+  PRIMARY KEY (event_id, account_id)
+);
+CREATE INDEX idx_boss_rush_best_rank ON boss_rush_best(event_id, score DESC, submitted_at);
+CREATE TABLE boss_rush_payouts (event_id TEXT PRIMARY KEY, players INTEGER NOT NULL, paid INTEGER NOT NULL, finalized_at INTEGER NOT NULL);   -- also '_rewards_from' (first time the switch was seen on)

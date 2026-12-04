@@ -4,6 +4,7 @@ import type { MailMsg, MailState, PlayerSave, Reward } from '../core/types';
 import { DAY_MS, applyReward, type ApplyOpts } from './rewards';
 import { ARENA_DAY_MAIL, ARENA_WEEK_MAIL, isArenaReward } from './arena';
 import { LB_MAIL_PREFIX, isLbReward } from './leaderboard';
+import { BOSS_RUSH_MAIL, isBossRushReward } from './bossRush';
 import type { Grant } from './types';
 
 export const MAIL_KEEP_MS = 30 * DAY_MS;
@@ -68,7 +69,7 @@ export function claimMail(save: PlayerSave, id: string, rng: () => number, now: 
   if (!m) return { ok: false, reason: 'unknown_mail', save };
   if (mail.done[id] !== undefined) return { ok: false, reason: 'already_claimed', save };
   if (isExpired(m, now)) return { ok: false, reason: 'expired', save };
-  if (!hasReward(m) || (m.id.startsWith(LB_MAIL_PREFIX) && !isLbReward(m.reward)) || ((m.id.startsWith(ARENA_WEEK_MAIL) || m.id.startsWith(ARENA_DAY_MAIL)) && !isArenaReward(m.id, m.reward))) return { ok: false, reason: 'no_reward', save };
+  if (!hasReward(m) || (m.id.startsWith(LB_MAIL_PREFIX) && !isLbReward(m.reward)) || ((m.id.startsWith(ARENA_WEEK_MAIL) || m.id.startsWith(ARENA_DAY_MAIL)) && !isArenaReward(m.id, m.reward)) || (m.id.startsWith(BOSS_RUSH_MAIL) && !isBossRushReward(m.reward))) return { ok: false, reason: 'no_reward', save };
   const r = applyReward(save, m.reward!, rng, { ...opts, now });
   return { ok: true, save: withMail(r.save, { ...getMail(r.save), done: { ...getMail(r.save).done, [id]: now } }), grants: r.grants, reward: m.reward! };
 }

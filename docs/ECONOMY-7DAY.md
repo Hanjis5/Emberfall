@@ -237,3 +237,58 @@ Both runs use the live reward set (boss ranking median + Arena + events + Cinder
 - **Gem income does not change**: the banner pays nothing, and the code has no gem grant on this path. The sim's gems-earned differences (-0.2% to +1.0%) are noise from different heroes changing progress, not a source.
 - **Total Ultras do not change** beyond noise (20 seeds give only about 15-25 Ultras per cell; the per-pull rate is the same function, tested to match 43/35/20/2 and pity 60/80). What changes is *which* Ultra: in the long run about 2/3 of featured-banner Ultras are the featured hero.
 - Gems spent are the same: players spend what they earn; the banner only redirects it.
+
+## Events batch 2, part 3: Boss Rush (PROPOSED, `BOSS_RUSH_REWARDS = "0"`, rewards OFF)
+
+A limited weekend event. Nothing below is paid until the owner approves it and sets `BOSS_RUSH_REWARDS = "1"` (it also needs `EVENT_REWARDS = "1"`). While `"0"` the event is shown, playable and ranked (online builds), but milestone claims are refused (`rewards_off`) and closed windows send no placement mail. A window that closes while the switch is off is never paid later.
+
+### Rules (PROPOSED)
+
+- **Schedule:** Friday 00:00 UTC to Monday 00:00 UTC, every other weekend (even Arena weeks; server rows `bossrush:<week>`, config `{ week, attempts }`). First window: **Fri 2026-12-18 00:00 UTC to Mon 2026-12-21 00:00 UTC** (`bossrush:2972`), then 2027-01-01, 2027-01-15, ... The owner can disable any row in D1. No new run can start in a window's last 30 minutes, so every run finishes inside its window.
+- **Unlock:** with the Trials (Chapter 2's boss down), checked against the server's own record.
+- **Ladder:** 7 stages, the 7 chapter bosses in order, each alone with a stage level and an HP multiplier: Old Marrow (Lv 12, HP x3.0, ATK x0.8), Admiral Brackish Veil (16, x3.2, x0.85), Grandmother Bramblethorn (20, x3.4, x0.9), the Duchess of Absent Faces (25, x3.6, x0.95), High Luminant Aurelian Vael (30, x3.8, x1.0), the Hollow Regent (36, x4.0, x1.05), Pip Hollowbell (43, x4.2, x1.1).
+- **One squad, no resets:** the run is ONE auto-resolved battle in which each boss is a wave, so HP, fallen heroes, cooldowns and buffs/debuffs carry from stage to stage; nothing heals between stages. 400 unit turns for the whole ladder.
+- **Score:** stages cleared x 1,000 + speed bonus (0-999) = (15 x stages cleared - unit turns used to clear them) x 10. A stage always outweighs speed.
+- **Attempts:** 3 free attempts per UTC day; an abandoned run still uses its attempt. No paid refills, no gem purchase of attempts, no energy cost.
+- **Verification:** `POST /v1/bossrush/start` locks the squad from the server's ledger state and a random single-use seed (30 minutes); `POST /v1/bossrush/finish {seed}` replays it with the shared engine. Nothing the client reports is scored.
+
+### Milestone rewards (once per window, ledgered `bossrush_claim`)
+
+| Stages cleared (best run of the window) | Reward | Cinders (only with `EVENT_SHOP_REWARDS = "1"`) |
+|---|---|---|
+| 1 | 4,000 gold, 6 Gear Dust | 5 |
+| 2 | 6,000 gold, 6 Echo Shards | 5 |
+| 3 | 10 Gear Dust, 8 Echo Shards | 10 |
+| 4 | 10,000 gold, **5 gems** | 10 |
+| 5 | 15 Gear Dust, **10 gems** | 15 |
+| 6 | 15,000 gold, 15 Echo Shards | 15 |
+| 7 | 25 Gear Dust, **15 gems** | 20 |
+| **All 7** | 35,000 gold, 56 Gear Dust, 29 Echo Shards, **30 gems** | 80 |
+
+The first gems sit at stage 4 on purpose: the median player clears 3 stages in week one, so Boss Rush adds almost no week-one gems for casual and regular players.
+
+### Window placement rewards (mail when the window closes, claimed through `mail_claim`; no gems)
+
+| Rank (percent of everyone with a run) | Gold | Gear Dust | Echo Shards |
+|---|---|---|---|
+| Top 1% | 20,000 | 25 | 20 |
+| Top 10% | 14,000 | 18 | 14 |
+| Top 25% | 10,000 | 12 | 10 |
+| Top 50% | 7,000 | 8 | 6 |
+| Everyone else with a run | 4,000 | 4 | 0 |
+
+The client refuses any `brush:` mail whose reward is not one of these five.
+
+### Effect (`npx vite-node tests/econ-bossrush.ts 20 28 <profile>`, 20 seeds; dedicated as two runs of 10 seeds, averaged)
+
+"Off" = no boss ranking, Arena or events (the pre-events baseline of the ~8% target). "Current" = the live set: boss ranking (median) + Arena + events batch 1 + Cinders/Cinder Shop with a gems rotation in week one (the gem worst case). "+ Rush" adds Boss Rush with a window in week one (days 5-7) and every other week after, 3 runs a day where the profile has sessions, every reached milestone claimed, median placement.
+
+| Profile | Gems d7 off / current / + Rush | Current vs off d7 | + Rush vs off d7 | Rush vs current d7 | Gems d28 off / current / + Rush | + Rush vs current d28 | Summons d7 off / current / + Rush | Summons d28 off / current / + Rush | Rush gems in 28 days | Best stages (window 1 / window 2) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| casual | 1,624 / 1,745 / 1,753 | +7.4% | +7.9% | +0.4% | 4,785 / 5,546 / 5,540 | -0.1% (noise) | 30.1 / 33.9 / 34.3 | 71.9 / 84.4 / 84.9 | 7 | 2-3 / 4-5 |
+| **regular** | **1,786 / 1,921 / 1,929** | **+7.5%** | **+8.0%** | **+0.4%** | **5,031 / 5,785 / 5,809** | **+0.4%** | **35.0 / 40.2 / 39.6** | **80.3 / 95.0 / 97.0** | **10** | **3 / 4-6** |
+| dedicated | 1,976 / 2,107 / 2,128 | +6.6% | +7.7% | +1.0% | 5,331 / 6,094 / 6,163 | +1.1% | 42.0 / 46.0 / 46.7 | 89.6 / 106.6 / 108.8 | 22 | 4 / 5-7 |
+
+- Boss Rush adds well under the 2-3% week-one ceiling for every profile (+0.4% casual and regular, +1.0% dedicated), and total week-one gem income stays at or under the ~8% target (regular +8.0%, casual +7.9%, dedicated +7.7%).
+- Most of what it pays is gold, Gear Dust, Echo Shards and Cinders. Over 28 days it adds 7-22 gems (about 0.1-1.1%) and about 0.5-2 summons, mostly from gold and shards turning into upgrades; summons in week one move within sim noise (about +/-1).
+- Sim noise is about +/-1.5 points; the d7 differences of a few gems come partly from different progress, not only from milestone gems.

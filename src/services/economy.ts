@@ -16,6 +16,7 @@ import { BOSS_ATTEMPTS_KEY, BOSS_DAMAGE_CAP, BOSS_SETTLED_KEY, BOSS_STAT_REF, BO
 import { buildSquadMembers } from '../engine/squad';
 import { skipFtue } from '../engine/ftue';
 import { cinderBuy, featuredSummon, claimCalendar, claimLantern, collectWheelTokens, merchantBuy, spinWheel, weekendBonus, weekendCinders, type EventInstance } from '../engine/events';
+import { claimBossRushMilestone } from '../engine/bossRush';
 import type { BattleResult } from '../engine/types';
 import { addMail, claimAllMail, claimMail, getMail } from '../engine/mail';
 import { StoreError, cooldownRemaining, findItem, owns, passActive, type FullGrants, type Receipt, type ShopItem } from './catalog';
@@ -312,6 +313,10 @@ export class LocalEconomyService implements EconomyService {
         featured: r.outcomes, newHeroUids: out.heroes.filter((h) => !before.has(h.uid)).map((h) => h.uid), pity: r.pity } };
     });
   }
+  /** Boss Rush milestone: once per window. `stages` must be one of BOSS_RUSH_MILESTONES; the server checks its own replayed runs reached it. */
+  claimBossRushMilestone(save: PlayerSave, event: EventInstance, stages: number): TxnResult {
+    return this.event(save, 'bossrush_claim', { event, stages }, (s, rng, now) => claimBossRushMilestone(s, event, stages, now, rng, { heroRarity: this.heroRarity }), (r) => ({ stages: r.stages, grants: r.grants, ...(r.cinders ? { cinders: r.cinders } : {}) }));
+  }
   skipTutorial(save: PlayerSave): TxnResult {
     return this.commit(save, 'ftue_skip', {}, (s) => {
       const out = skipFtue(s);
@@ -416,6 +421,7 @@ function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSa
     case 'lantern_claim': return e.claimLantern(before, inp.event);
     case 'cinder_buy': return e.cinderBuy(before, inp.event, inp.item);
     case 'featured_summon': return e.featuredSummon(before, inp.event, inp.hero, inp.count, inp.payWith);
+    case 'bossrush_claim': return e.claimBossRushMilestone(before, inp.event, inp.stages);
     case 'sweep': return e.sweepStage(before, stage(inp.stageId), inp.times);
     case 'energy': return e.startStage(before, stage(inp.stageId));
     case 'quest_claim': { const q = content.quests.find((x) => x.id === inp.questId); if (!q) throw new EconomyError('unknown_quest'); return e.claimQuest(before, q); }

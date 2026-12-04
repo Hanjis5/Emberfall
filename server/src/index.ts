@@ -14,6 +14,7 @@ import { getProfile, login, logout, register, setDisplayName, setTimeZone } from
 import { deleteSave, getSave, listBackups, putSave, restoreBackup } from './save';
 import { claim } from './economy';
 import { getEvents } from './events';
+import { finishBossRush, getBossRush, startBossRush } from './bossRush';
 import { finishAttack, getBoard, getMe, getOpponents, putDefense, refreshOpponents, startAttack } from './arena';
 import { getBoss, getMail, startBoss, submitBoss } from './leaderboard';
 import { configProblem, json } from './util';
@@ -52,6 +53,9 @@ export const routes: Route[] = [
   { method: 'POST', pattern: '/v1/arena/finish', contract: 'body {seed} -> {result,turns,ratingBefore,rating,delta,tier}. The server replays the locked fight; an unfinished attack is a loss when the seed expires.', handler: (req, env) => finishAttack(req, env) },
   { method: 'GET', pattern: '/v1/arena/leaderboard', contract: '-> {week,weekEndsAt,total,top (100),me}. Weekly board by rating.', handler: (req, env) => getBoard(req, env) },
   { method: 'GET', pattern: '/v1/events', contract: '-> {events:[{id,type,start,end,config,live}] active now in SERVER time, upcoming:[...], rewardsLive}. Event claims are economy txns carrying one of these instances.', handler: (req, env) => getEvents(req, env) },
+  { method: 'GET', pattern: '/v1/bossrush', contract: '-> {event|null, next, rewardsLive, unlocked, attemptsLeft, attemptsPerDay, resetsAt, startsCloseAt, stages, milestones:[{stages,reward,cinders,reached,claimed}], best:{stages,score,turns,rank}|null, total, top (100), tiers}. Boss Rush window by SERVER time.', handler: (req, env) => getBossRush(req, env) },
+  { method: 'POST', pattern: '/v1/bossrush/start', contract: 'body {squad:[heroUid]} -> {seed,event,expiresAt,attemptsLeft,squad} | 409 event_closed|event_closing|no_attempts_left | 403 boss_rush_locked | 400 invalid_squad. Spends one of today\'s attempts (3 per UTC day, never bought); locks the squad from the server\'s own state and a single-use seed (30 min).', handler: (req, env) => startBossRush(req, env) },
+  { method: 'POST', pattern: '/v1/bossrush/finish', contract: 'body {seed} -> {event,result:{stagesCleared,turns,turnsToClear,score,stages},improved,best,total} | 400 invalid_seed | 409 seed_used | 410 seed_expired. The server replays the locked run; nothing else in the body is read.', handler: (req, env) => finishBossRush(req, env) },
   { method: 'POST', pattern: '/v1/economy/claim', contract: 'body {txns: EconomyTxn[], squad?} -> 200 {accepted:nonce[], skipped, rejected:{nonce,kind,reason}|null, nonce, save}. Replays each txn from the server\'s own state (nonce, seed from the cloud account id, clock, result and deltas); stage clears and boss settles also replay the battle; purchases, promo codes and admin edits are rejected (unsupported_online).', handler: (req, env) => claim(req, env) },
   { method: 'POST', pattern: '/v1/purchases/verify', contract: 'body {sku, purchaseToken, accountId} -> 200 VerifiedReceipt {sku,receiptId,provider:"google_play",verifiedBy:"server",at} | 402 rejected. Google Play Developer API check, acknowledge/consume, INSERT purchases (receipt UNIQUE), idempotent per token.',
     handler: notImplemented('POST /v1/purchases/verify  {sku,purchaseToken,accountId} -> VerifiedReceipt') },

@@ -5,7 +5,7 @@
  * The cloud account has its own id; the save's accountId is rewritten at the boundary (toCloud / fromCloud).
  */
 import type { EconomyTxn } from '../../core/economy';
-import type { PlayerSave } from '../../core/types';
+import type { PlayerSave, RewardItem } from '../../core/types';
 import { localOffsetMin } from '../../core/clock';
 import type { ArenaSnapshot } from '../../engine/arena';
 import type { EventInstance } from '../../engine/events';
@@ -22,7 +22,17 @@ export interface BossStartResult { seed: number; expiresAt: number; day: number;
 export interface BossSubmitResult { day: number; bossId: string; damage: number; best: number; improved: boolean; rank: number; total: number }
 /** `shopLive`: the server's EVENT_SHOP_REWARDS switch (Cinders paid and the Cinder Shop open). Absent from older servers = off. */
 /** `bannerLive`: the server's FEATURED_BANNER switch (Featured Ultra banner pulls allowed). Absent from older servers = off. */
-export interface EventsView { now: number; events: EventInstance[]; upcoming: EventInstance[]; rewardsLive: boolean; shopLive?: boolean; bannerLive?: boolean }
+/** `bossRushLive`: the server's BOSS_RUSH_REWARDS switch (Boss Rush milestones and placement paid). Absent from older servers = off. */
+export interface EventsView { now: number; events: EventInstance[]; upcoming: EventInstance[]; rewardsLive: boolean; shopLive?: boolean; bannerLive?: boolean; bossRushLive?: boolean }
+export interface BossRushMilestoneView { stages: number; reward: RewardItem[]; cinders: number; reached: boolean; claimed: boolean }
+export interface BossRushView {
+  now: number; rewardsLive: boolean; unlocked: boolean; attemptsPerDay: number; stages: { bossId: string; level: number }[]; tiers: { id: string; label: string; reward: RewardItem[] }[];
+  event: EventInstance | null; next: EventInstance | null;
+  attemptsLeft?: number; resetsAt?: number; startsCloseAt?: number; best?: { stages: number; score: number; turns: number; rank: number } | null; total?: number;
+  milestones?: BossRushMilestoneView[]; top?: { rank: number; name: string; score: number; stages: number; you: boolean }[];
+}
+export interface BossRushStart { seed: number; event: string; expiresAt: number; attemptsLeft: number; squad: string[] }
+export interface BossRushFinish { event: string; result: { stagesCleared: number; turns: number; turnsToClear: number; score: number; victory: boolean; stages: { bossId: string; cleared: boolean; turn: number | null }[] }; improved: boolean; best: { stages: number; score: number; rank: number } | null; total: number }
 export interface ArenaOpponent { id: string; name: string; rating: number; tier: string; bot: boolean; power: number; heroes: { defId: string; level: number; stars: number }[] }
 export interface ArenaMe {
   unlocked: boolean; unlockStage: string; rewards: boolean;
@@ -251,4 +261,10 @@ export class CloudService {
 
   /** The active and upcoming events by SERVER time. The client never decides what is open from its own clock. */
   events(): Promise<EventsView> { return this.api.get<EventsView>('/v1/events'); }
+
+  // ---- Boss Rush. The server locks the squad from its own ledger state, so our transactions go first; it replays every run itself.
+  bossRush(): Promise<BossRushView> { return this.api.get<BossRushView>('/v1/bossrush'); }
+  async bossRushStart(local: PlayerSave, squad: string[]): Promise<BossRushStart> { await this.synced(local); return this.api.post<BossRushStart>('/v1/bossrush/start', { squad }, { idempotent: false }); }
+  /** Only the seed is sent: the server replays the locked run and answers with the stages and score it computed. */
+  bossRushFinish(seed: number): Promise<BossRushFinish> { return this.api.post<BossRushFinish>('/v1/bossrush/finish', { seed }, { idempotent: false }); }
 }

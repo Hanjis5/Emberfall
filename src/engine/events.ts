@@ -8,12 +8,12 @@ import { ITEM, addCounter, applyReward, getCounter, performSummon, DAY_MS, type 
 import { pickHero, type PityState, type SummonResult } from './summon';
 import type { Grant } from './types';
 
-export type EventType = 'login_calendar' | 'weekend_double' | 'ember_wheel' | 'wandering_merchant' | 'lantern_chest' | 'cinder_shop' | 'featured_banner';
-/** `live` is the server's EVENT_REWARDS switch (for a `featured_banner` row: its FEATURED_BANNER switch, which also needs EVENT_REWARDS);
+export type EventType = 'login_calendar' | 'weekend_double' | 'ember_wheel' | 'wandering_merchant' | 'lantern_chest' | 'cinder_shop' | 'featured_banner' | 'boss_rush';
+/** `live` is the server's EVENT_REWARDS switch (for a `featured_banner` row: its FEATURED_BANNER switch, for a `boss_rush` row: its BOSS_RUSH_REWARDS switch; both also need EVENT_REWARDS);
  *  `cinders` is its separate EVENT_SHOP_REWARDS switch (Cinders paid, Cinder Shop open). */
 export interface EventInstance { id: string; type: EventType; start: number; end: number; config: Record<string, number>; live: boolean; cinders?: boolean }
 export const FOREVER = Number.MAX_SAFE_INTEGER;
-export const EVENT_KINDS = ['calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim', 'cinder_buy', 'featured_summon'] as const;
+export const EVENT_KINDS = ['calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim', 'cinder_buy', 'featured_summon', 'bossrush_claim'] as const;
 export const eventOpen = (e: Pick<EventInstance, 'start' | 'end'>, now: number): boolean => now >= e.start && now < e.end;
 export const utcDayNo = (ms: number): number => Math.floor(ms / DAY_MS);
 
@@ -28,7 +28,7 @@ function gate(save: PlayerSave, e: EventInstance, type: EventType, now: number):
 const setCounter = (s: PlayerSave, key: string, v: number): PlayerSave => addCounter(s, key, v - getCounter(s, key));
 export const EV = { calDay: 'event:cal_day', calLast: 'event:cal_last', wheelDay: 'event:wheel_day', wheelGot: 'event:wheel_got', lanternCharges: 'event:lantern_charges', lanternAt: 'event:lantern_at', merchant: 'event:merch:',
   cinders: 'event:cinders', cinderStageDay: 'event:cinder_stage_day', cinderStageGot: 'event:cinder_stage_got', cinderShop: 'event:cshop:',
-  featPityUltra: 'event:feat_pity_ultra', featPityRare: 'event:feat_pity_rare', featGuarantee: 'event:feat_guarantee' } as const;
+  featPityUltra: 'event:feat_pity_ultra', featPityRare: 'event:feat_pity_rare', featGuarantee: 'event:feat_guarantee', bossRush: 'event:brush:' } as const;
 
 // ---------------------------------------------------------------- Cinders (event currency; earned only from event claims, never bought, never converted from gems)
 /** PROPOSED amounts (docs/ECONOMY-7DAY.md). Paid only while both switches are on (instance `live` and `cinders`). */

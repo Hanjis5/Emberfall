@@ -17,6 +17,7 @@ import { lbMail } from '../src/engine/leaderboard';
 import { FEATURED_ROTATION, FEATURED_WINDOW_DAYS, featuredSummon, FOREVER, LANTERN_MAX, LANTERN_PERIOD_MS, cinderBalance, cinderBought, cinderBuy, cinderStock, claimCalendar, claimLantern, collectWheelTokens, isStoryStage, spinWheel, weekendCinders, type EventInstance, type EventType } from '../src/engine/events';
 import { ARENA_ATTACKS_PER_DAY, ARENA_START_RATING, applyDelta, arenaDayGold, arenaDayMailId, arenaFight, arenaUnlocked, arenaWeek, arenaWeekMailId, attackerDelta, botId, botRatingOf, botSnapshot, ratingAtWeek, takeSnapshot, tierFor } from '../src/engine/arena';
 import { addMail, claimMail } from '../src/engine/mail';
+import { BOSS_RUSH, BOSS_RUSH_DAYS, BOSS_RUSH_FROM_DAY, BOSS_RUSH_MILESTONES, bossRushMailId, bossRushTierFor, bossRushUnlocked, claimBossRushMilestone, runBossRush } from '../src/engine/bossRush';
 
 // A prudent free player keeps a few hundred gems back for an energy refill and spends the rest on single pulls.
 const GEM_RESERVE = 500;
@@ -42,10 +43,13 @@ export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: bool
   shop?: boolean | 'gems' | 'premium';
   /** Featured Ultra banner: every premium pull after the first (the tutorial pull) goes to the featured banner instead (same odds and cost, its own pity, 50/50 + guarantee).
    *  14-day windows from t0 (a Monday); window k features FEATURED_ROTATION[k]. Not a gem source: nothing here pays gems. */
-  featured?: boolean }
+  featured?: boolean;
+  /** Boss Rush: Friday 00:00 to Monday 00:00 UTC every other week, starting in week one (the worst case for week-one gems). Up to 3 runs a UTC day, one per session;
+   *  every reached milestone is claimed; placement mail at the player's percentile (number, 0 = best; true = median) when the window closes. */
+  bossRush?: boolean | number }
 
 
-export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; ultraByDay: number[]; firstClearPower: Map<string, number>; bossDmg: number[]; arena: { log: { day: number; rating: number; winRate: number }[]; wins: number; played: number; rating: number }; cinders: { earned: number; spent: number }; pulls: { ultras: number; featuredUltras: number; gemsOnSummons: number; featuredPulls: number; ultraByDayAll: number[]; featuredByDay: number[]; gemsOnSummonsByDay: number[] } } {
+export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; ultraByDay: number[]; firstClearPower: Map<string, number>; bossDmg: number[]; arena: { log: { day: number; rating: number; winRate: number }[]; wins: number; played: number; rating: number }; cinders: { earned: number; spent: number }; bossRush: { best: number[] }; pulls: { ultras: number; featuredUltras: number; gemsOnSummons: number; featuredPulls: number; ultraByDayAll: number[]; featuredByDay: number[]; gemsOnSummonsByDay: number[] } } {
   const hardStages = stages.map(s => variantStage(s, 'hard')), nmStages = stages.map(s => variantStage(s, 'nightmare')), dungeons = allDungeonStages();
   const eliteStages = opts.noElite ? [] : chapters.map(c => eliteStageFor(c.id, chapters, enemies)).filter((x): x is NonNullable<typeof x> => !!x);
   const rng = mulberry32(seed);
@@ -95,6 +99,12 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
     }
   };
   const cinders = { earned: 0, spent: 0 };
+  // Boss Rush windows: weeks 0, 2, 4... from t0's Monday, Fri 00:00 to Mon 00:00 (the sim's own clock; the server's are even Arena weeks)
+  const rushRng = mulberry32(seed * 6151 + 29), rushPct = opts.bossRush === true ? 0.5 : typeof opts.bossRush === 'number' ? opts.bossRush : 0.5;
+  const rushOf = (now: number): EventInstance | null => { const w = Math.floor((now - week0) / (7 * DAY_MS)); if (w % 2) return null; const st = week0 + w * 7 * DAY_MS + BOSS_RUSH_FROM_DAY * DAY_MS;
+    return now >= st && now < st + BOSS_RUSH_DAYS * DAY_MS ? { id: `bossrush:${w}`, type: 'boss_rush', start: st, end: st + BOSS_RUSH_DAYS * DAY_MS, config: { week: w, attempts: BOSS_RUSH.attemptsPerDay }, live: true, cinders: shopOn } : null; };
+  const rush = { best: new Map<string, number>(), runs: new Map<string, number>(), owed: null as { id: string; week: number; end: number } | null, stages: [] as number[] };
+  const enemyById = new Map(enemies.map((e) => [e.id, e]));
   const dailyIds = quests.filter(q => q.kind === 'daily').map(q => q.id);
   const arenaRng = mulberry32(seed * 7919 + 13);               // its own stream, so switching the Arena on does not reshuffle the rest of the run
   const arenaLog: { day: number; rating: number; winRate: number }[] = [];
@@ -209,6 +219,24 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
         for (let i = 0; evOn('ember_wheel') && i < 20; i++) { const w = spinWheel(s, evOf('ember_wheel'), now, eventRng, { heroRarity }); if (!w.ok) break; set(w.save, 'event:wheel'); }
         if (shopOn) shopVisit(now);
       }
+      if (opts.bossRush) {
+        // last window's placement mail (median by default), claimed through the engine mail path, once the window has closed
+        if (rush.owed && now >= rush.owed.end) {
+          const rank = Math.max(1, Math.round(rushPct * 1000)), tier = bossRushTierFor(rank, 1000), id = bossRushMailId(rush.owed.week, s.accountId);
+          const c = claimMail(addMail(s, { id, title: 'Boss Rush', body: '', sentAt: now, reward: { items: tier.reward }, source: 'server' }), id, rushRng, now, { heroRarity }); if (c.ok) set(c.save, 'event:bossrush'); rush.owed = null;
+        }
+        const e = rushOf(now);
+        if (e && now < e.end - BOSS_RUSH.seedTtlMs && bossRushUnlocked(s)) {
+          const dayKey = `${e.id}:${Math.floor(now / DAY_MS)}`;
+          if ((rush.runs.get(dayKey) ?? 0) < BOSS_RUSH.attemptsPerDay) {
+            rush.runs.set(dayKey, (rush.runs.get(dayKey) ?? 0) + 1);
+            const r = runBossRush(squadOf(), (id) => enemyById.get(id), Math.floor(rushRng() * 4e9));
+            if (r.stagesCleared > (rush.best.get(e.id) ?? 0)) rush.best.set(e.id, r.stagesCleared);
+            if (r.stagesCleared > 0) rush.owed = { id: e.id, week: e.config.week!, end: e.end };
+            for (const m of BOSS_RUSH_MILESTONES) if (m.stages <= (rush.best.get(e.id) ?? 0)) { const c = claimBossRushMilestone(s, e, m.stages, now, rushRng, { heroRarity }); if (c.ok) set(c.save, 'event:bossrush'); }
+          }
+        }
+      }
       if (opts.arena) {
         const week = arenaWeek(now), dayNo = Math.floor(now / DAY_MS);
         // yesterday's gold and last week's tier: claimed through the engine mail path (EconomyService.claimMail wraps it)
@@ -285,5 +313,5 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
       stagesCleared: Object.keys(s.progress.clearedStages).filter(k => !k.includes(':') && !k.startsWith('elite_')).length, chapter: s.progress.chapterUnlocked, accountLevel: accountLevel(s).level, squadPower: power(), battles: battles - before.b, wins: wins - before.w,
       heroes: s.heroes.length, gearPieces: s.gear.length, hardBattles: hardB, dungeonBattles: dgB, gearLevels: s.gear.reduce((a, g) => a + g.level - 1, 0), dust: getCounter(s, ITEM.dust), bossTier: bossTierToday, eliteBattles: eliteB });
   }
-  return { rows, save: s, ultraByDay, ch1Day, firstDayWith: id => firstClearDay.get(id) ?? null, bySource, bySummon, firstClearPower, bossDmg, arena: { log: arenaLog, wins: arenaWins, played: arenaPlayed, rating: arenaRating }, cinders: { earned: cinderBalance(s) + cinders.spent, spent: cinders.spent }, pulls: { ...pullStats, ultraByDayAll, featuredByDay, gemsOnSummonsByDay } };
+  return { rows, save: s, ultraByDay, ch1Day, firstDayWith: id => firstClearDay.get(id) ?? null, bySource, bySummon, firstClearPower, bossDmg, arena: { log: arenaLog, wins: arenaWins, played: arenaPlayed, rating: arenaRating }, cinders: { earned: cinderBalance(s) + cinders.spent, spent: cinders.spent }, bossRush: { best: [...rush.best.values()] }, pulls: { ...pullStats, ultraByDayAll, featuredByDay, gemsOnSummonsByDay } };
 }

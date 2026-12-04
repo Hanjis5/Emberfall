@@ -1,6 +1,7 @@
 import { arenaWeek, arenaWeekStart } from '../../src/engine/arena';
 import { FEATURED_ROTATION, FEATURED_WINDOW_DAYS, FOREVER, utcDayNo, type EventInstance, type EventType } from '../../src/engine/events';
 import { DAY_MS } from '../../src/engine/rewards';
+import { BOSS_RUSH, BOSS_RUSH_DAYS, BOSS_RUSH_FROM_DAY, bossRushEventId, isBossRushWeek } from '../../src/engine/bossRush';
 import { authenticate } from './auth';
 import type { Env } from './env';
 import { err, json, now } from './util';
@@ -34,6 +35,7 @@ function generated(t: number): Row[] {
     const mon = arenaWeekStart(w);
     rows.push({ id: `cshop:${w}`, type: 'cinder_shop', start_ms: mon, end_ms: mon + 7 * DAY_MS, config: JSON.stringify({ rotation: w }), enabled: 1 });   // Cinder Shop rotation: Monday 00:00 to Monday 00:00 UTC
     rows.push({ id: `weekend:${w}`, type: 'weekend_double', start_ms: mon + 5 * DAY_MS, end_ms: mon + 7 * DAY_MS, config: JSON.stringify({ mult: 2 }), enabled: 1 });   // Saturday 00:00 to Monday 00:00
+    if (isBossRushWeek(w)) rows.push({ id: bossRushEventId(w), type: 'boss_rush', start_ms: mon + BOSS_RUSH_FROM_DAY * DAY_MS, end_ms: mon + (BOSS_RUSH_FROM_DAY + BOSS_RUSH_DAYS) * DAY_MS, config: JSON.stringify({ week: w, attempts: BOSS_RUSH.attemptsPerDay }), enabled: 1 });   // Boss Rush: Friday 00:00 to Monday 00:00 UTC, every other week
     for (const d of MERCHANT_DOWS) rows.push({ id: `merchant:${utcDayNo(mon + d * DAY_MS)}`, type: 'wandering_merchant', start_ms: mon + d * DAY_MS + MERCHANT_FROM * HOUR, end_ms: mon + d * DAY_MS + (MERCHANT_FROM + MERCHANT_LEN) * HOUR, config: JSON.stringify({ slots: 4 }), enabled: 1 });
   }
   return rows;
@@ -47,20 +49,25 @@ export const rewardsLive = (env: Env): boolean => env.EVENT_REWARDS === '1';
 export const shopLive = (env: Env): boolean => rewardsLive(env) && env.EVENT_SHOP_REWARDS === '1';
 /** Featured Ultra banner pulls: their own switch (FEATURED_BANNER), and only ever on together with EVENT_REWARDS. While off the banner is listed but every pull is refused (banner_off). */
 export const bannerLive = (env: Env): boolean => rewardsLive(env) && env.FEATURED_BANNER === '1';
-/** A featured_banner instance's `live` is the banner switch; every other event's `live` is EVENT_REWARDS. */
-const toInstance = (r: Row, live: boolean, cinders: boolean, banner: boolean): EventInstance => ({ id: r.id, type: r.type, start: r.start_ms, end: r.end_ms, config: JSON.parse(r.config) as Record<string, number>, live: r.type === 'featured_banner' ? banner : live, cinders });
+/** Boss Rush rewards (milestones and placement mail): their own switch (BOSS_RUSH_REWARDS), and only ever on together with EVENT_REWARDS. While off the event is listed and playable but pays nothing. */
+export const bossRushLive = (env: Env): boolean => rewardsLive(env) && env.BOSS_RUSH_REWARDS === '1';
+/** A featured_banner instance's `live` is the banner switch, a boss_rush instance's the Boss Rush switch; every other event's `live` is EVENT_REWARDS. */
+const toInstance = (r: Row, live: boolean, cinders: boolean, banner: boolean, rush: boolean): EventInstance => ({ id: r.id, type: r.type, start: r.start_ms, end: r.end_ms, config: JSON.parse(r.config) as Record<string, number>, live: r.type === 'featured_banner' ? banner : r.type === 'boss_rush' ? rush : live, cinders });
+export const rowInstance = (env: Env, r: Row): EventInstance => toInstance(r, rewardsLive(env), shopLive(env), bannerLive(env), bossRushLive(env));
+export type { Row as EventRow };
 
 /** GET /v1/events: what is on right now (server time), what comes next, and whether event rewards are live. */
 export async function getEvents(req: Request, env: Env): Promise<Response> {
   const u = await authenticate(req, env);
   if (!u) return err('unauthorized', 401);
   await ensureSchedule(env);
-  const t = now(env), live = rewardsLive(env), cinders = shopLive(env), banner = bannerLive(env);
+  const t = now(env), live = rewardsLive(env), cinders = shopLive(env), banner = bannerLive(env), rush = bossRushLive(env);
   const active = await env.DB.prepare('SELECT id, type, start_ms, end_ms, config, enabled FROM events WHERE enabled = 1 AND start_ms <= ? AND end_ms > ? ORDER BY start_ms DESC').bind(t, t).all<Row>();
   const next = await env.DB.prepare("SELECT id, type, start_ms, end_ms, config, enabled FROM events WHERE enabled = 1 AND start_ms > ? AND start_ms < ? AND type IN ('weekend_double', 'wandering_merchant', 'cinder_shop') ORDER BY start_ms LIMIT 6").bind(t, t + 7 * DAY_MS).all<Row>();
   const fb = await env.DB.prepare("SELECT id, type, start_ms, end_ms, config, enabled FROM events WHERE enabled = 1 AND start_ms > ? AND start_ms <= ? AND type = 'featured_banner' ORDER BY start_ms LIMIT 1").bind(t, t + FEATURED_WINDOW_DAYS * DAY_MS).all<Row>();   // the next featured hero, for its countdown
-  const inst = (r: Row) => toInstance(r, live, cinders, banner);
-  return json({ now: t, events: active.results.map(inst), upcoming: [...next.results, ...fb.results].map(inst), rewardsLive: live, shopLive: cinders, bannerLive: banner });
+  const br = await env.DB.prepare("SELECT id, type, start_ms, end_ms, config, enabled FROM events WHERE enabled = 1 AND start_ms > ? AND start_ms <= ? AND type = 'boss_rush' ORDER BY start_ms LIMIT 1").bind(t, t + 14 * DAY_MS).all<Row>();   // the next Boss Rush weekend, for its countdown
+  const inst = (r: Row) => toInstance(r, live, cinders, banner, rush);
+  return json({ now: t, events: active.results.map(inst), upcoming: [...next.results, ...fb.results, ...br.results].map(inst), rewardsLive: live, shopLive: cinders, bannerLive: banner, bossRushLive: rush });
 }
 
 /** A claim's event must be exactly a row of the schedule, enabled, with the same window and config, and the server's own reward switch. */
@@ -72,6 +79,7 @@ export async function verifyEvent(env: Env, ev: unknown, at: number, wantType: E
   if (!r || !r.enabled || r.type !== wantType) return 'event_mismatch';
   if (e.type !== r.type || e.start !== r.start_ms || e.end !== r.end_ms || !e.config || stable(e.config) !== stable(JSON.parse(r.config) as Record<string, number>)) return 'event_mismatch';
   if (r.type === 'featured_banner') { if (!bannerLive(env) || e.live !== true) return 'banner_off'; }   // FEATURED_BANNER switch (needs EVENT_REWARDS too)
+  else if (r.type === 'boss_rush') { if (!bossRushLive(env) || e.live !== true) return 'rewards_off'; }   // BOSS_RUSH_REWARDS switch (needs EVENT_REWARDS too)
   else if (!rewardsLive(env) || e.live !== true) return 'rewards_off';
   const cinders = shopLive(env);                       // Cinders / Cinder Shop switch: the claim's flag must be exactly the server's
   if (e.cinders !== undefined && typeof e.cinders !== 'boolean') return 'event_mismatch';

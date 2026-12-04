@@ -3,6 +3,7 @@ import type { AppContext, Screen, ScreenFactory } from '../context';
 import type { ShellContext } from '../app';
 import { CALENDAR, CALENDAR_DAYS, CINDERS, EV, featuredHeroId, LANTERN_MAX, cinderBalance, cinderBought, cinderStock, WHEEL_SLICES, calendarClaimedToday, lanternNextMs, lanternState, merchantBought, merchantStock, wheelOddsPct, wheelTokens, type EventInstance, type EventType } from '../../engine/events';
 import { getCounter } from '../../engine/rewards';
+import { BOSS_RUSH, BOSS_RUSH_STAGE_COUNT } from '../../engine/bossRush';
 import { chipsHTML } from './shared/rewardView';
 import { clockSkewMs, eventsView, refreshEvents, serverNow } from './shared/events';
 import { btn, countdown, esc, fmt, h, injectStyles, Timers } from './shared/ui';
@@ -16,7 +17,7 @@ const CSS = `
 .efev__odds { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 3px; font-size: 12px; }
 .efev__odds span { display: flex; justify-content: space-between; padding: 2px 6px; background: rgba(255,255,255,.04); border-radius: 6px; }
 `;
-const NAMES: Record<EventType, string> = { login_calendar: '28-Day Login Calendar', weekend_double: 'Weekend Double Drops', ember_wheel: 'Ember Wheel', wandering_merchant: 'Wandering Merchant', lantern_chest: 'Lantern Chest', cinder_shop: 'Cinder Shop', featured_banner: 'Featured Ultra Banner' };
+const NAMES: Record<EventType, string> = { login_calendar: '28-Day Login Calendar', weekend_double: 'Weekend Double Drops', ember_wheel: 'Ember Wheel', wandering_merchant: 'Wandering Merchant', lantern_chest: 'Lantern Chest', cinder_shop: 'Cinder Shop', featured_banner: 'Featured Ultra Banner', boss_rush: 'Boss Rush' };
 const WHY: Record<string, string> = { event_rewards_off: 'Event rewards are not switched on yet.', event_closed: 'This event has closed.', already_claimed: 'Already claimed today.', not_ready: 'Not ready yet.', no_token: 'You need a wheel token.', nothing_to_collect: 'No new tokens to collect.', sold_out: 'Sold out.', not_enough_gold: 'Not enough gold.', not_enough_dust: 'Not enough Gear Dust.', shop_rewards_off: 'The Cinder Shop is not open yet.', not_enough_cinders: 'Not enough Cinders.', no_such_item: 'That item is not in this rotation.' };
 
 export const eventsScreen: ScreenFactory = (c: AppContext): Screen => {
@@ -122,6 +123,14 @@ export const eventsScreen: ScreenFactory = (c: AppContext): Screen => {
       sp.appendChild(h('div', 'ef-small ef-dim', next ? `The next rotation opens in ${countdown(next.start - serverNow(now))}.` : 'No rotation is on right now.'));
     }
     root.appendChild(sp);
+
+    // Boss Rush: its own screen (attempts, ladder, milestones, board); this card is the pointer with the countdown.
+    const br = find('boss_rush'), brNext = v.upcoming.find((e) => e.type === 'boss_rush');
+    if (br || brNext) {
+      const bp = h('div', 'ef-panel', `<h3 class="ef-h3">${NAMES.boss_rush}</h3><p class="ef-small">${br ? `On now for ${left(br)}: fight ${BOSS_RUSH_STAGE_COUNT} bosses back to back with one squad, ${BOSS_RUSH.attemptsPerDay} free attempts a day.` : `Opens in ${countdown(brNext!.start - serverNow(now))} (every other weekend).`}${v.bossRushLive ? '' : ' Rewards open soon.'}</p>`);
+      bp.appendChild(btn('Open Boss Rush', 'ef-btn--sm ef-btn--primary', () => ctx.navigate('bossrush')));
+      root.appendChild(bp);
+    }
 
     // Featured Ultra banner: it lives on the Summon screen; this is only a pointer with its countdown.
     const fb = find('featured_banner');

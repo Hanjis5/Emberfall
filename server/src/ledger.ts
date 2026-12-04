@@ -8,6 +8,7 @@ import { verifyBossProof, verifyStageClaim } from '../../src/engine/replay';
 import { replayTxnDetailed } from '../../src/services/economy';
 import type { EventType } from '../../src/engine/events';
 import { verifyEvent } from './events';
+import { bossRushBest } from './bossRush';
 import { genesisSave } from '../../src/engine/genesis';
 import { sanitizeBaseline } from './baseline';
 import { CONTENT } from './content';
@@ -19,12 +20,12 @@ const DAILY_IDS = dailyIdsOf(CONTENT.quests);
 export const CLOCK_SKEW_MS = 10 * 60_000;
 export const MAX_TXNS_PER_CLAIM = 200;
 /** Event claims are online-only: their timestamp must be within this of the server clock when they arrive, so backdating cannot reach an event that has closed. */
-const EVENT_TYPE_FOR: Record<string, EventType> = { calendar_claim: 'login_calendar', wheel_collect: 'ember_wheel', wheel_spin: 'ember_wheel', merchant_buy: 'wandering_merchant', lantern_claim: 'lantern_chest', cinder_buy: 'cinder_shop', featured_summon: 'featured_banner' };
-const EVENT_INPUT_KEYS: Record<string, string[]> = { calendar_claim: ['event'], wheel_collect: ['event'], wheel_spin: ['event'], lantern_claim: ['event'], merchant_buy: ['event', 'slot'], cinder_buy: ['event', 'item'], featured_summon: ['event', 'count', 'payWith', 'hero'] };
+const EVENT_TYPE_FOR: Record<string, EventType> = { calendar_claim: 'login_calendar', wheel_collect: 'ember_wheel', wheel_spin: 'ember_wheel', merchant_buy: 'wandering_merchant', lantern_claim: 'lantern_chest', cinder_buy: 'cinder_shop', featured_summon: 'featured_banner', bossrush_claim: 'boss_rush' };
+const EVENT_INPUT_KEYS: Record<string, string[]> = { calendar_claim: ['event'], wheel_collect: ['event'], wheel_spin: ['event'], lantern_claim: ['event'], merchant_buy: ['event', 'slot'], cinder_buy: ['event', 'item'], featured_summon: ['event', 'count', 'payWith', 'hero'], bossrush_claim: ['event', 'stages'] };
 
 /** Kinds the server will replay. Purchases and promo codes need server-side receipt/promo tables that do not exist yet; admin edits are not replayable. */
 const REPLAYABLE = new Set<TxnKind>(['stage_clear', 'sweep', 'energy', 'energy_refill', 'energy_free', 'quest_claim', 'summon', 'level_up', 'star_up', 'ascend', 'gear_enhance', 'gear_salvage',
-  'equip', 'shop_visit', 'ftue_skip', 'calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim', 'cinder_buy', 'featured_summon', 'boss_trial', 'boss_start', 'boss_settle', 'shop_convert', 'daily_chest', 'mail_claim']);
+  'equip', 'shop_visit', 'ftue_skip', 'calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim', 'cinder_buy', 'featured_summon', 'bossrush_claim', 'boss_trial', 'boss_start', 'boss_settle', 'shop_convert', 'daily_chest', 'mail_claim']);
 export const UNSUPPORTED_ONLINE = new Set<TxnKind>(['purchase', 'promo_redeem', 'admin', 'starter']);
 
 export async function logSecurity(env: Env, accountId: string | null, kind: string, detail: unknown): Promise<void> {
@@ -116,6 +117,10 @@ export async function applyTxns(env: Env, accountId: string, txns: unknown[], cl
       if (txn.at < nowMs - CLOCK_SKEW_MS) { await reject(txn, 'event_stale', { at: txn.at, now: nowMs }); break; }
       const why = await verifyEvent(env, inp.event, txn.at, evType);
       if (why) { await reject(txn, why); break; }
+      if (txn.kind === 'bossrush_claim') {                // a milestone needs a run of THIS window that the server itself replayed to at least that many stages
+        const best = await bossRushBest(env, accountId, String(inp.event.id));
+        if (!Number.isInteger(inp.stages) || !best || best.stages < inp.stages) { await reject(txn, 'milestone_not_reached', { stages: inp.stages, best: best?.stages ?? 0 }); break; }
+      }
     }
     if (txn.kind === 'stage_clear' && inp.weekend !== undefined) {
       const why = await verifyEvent(env, inp.weekend, txn.at, 'weekend_double');

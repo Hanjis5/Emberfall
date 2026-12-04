@@ -9,6 +9,7 @@ import type { PlayerSave } from '../../src/core/types';
 import { authenticate } from './auth';
 import { currentView } from './save';
 import { finalizeArena } from './arena';
+import { finalizeBossRush } from './bossRush';
 import type { Env } from './env';
 import { DAY_MS, err, json, now, readJson } from './util';
 
@@ -154,6 +155,7 @@ export async function getMail(req: Request, env: Env): Promise<Response> {
   if (!u) return err('unauthorized', 401);
   await finalizeDays(env);
   await finalizeArena(env);
+  await finalizeBossRush(env);
   const rows = await env.DB.prepare('SELECT id, title, body, reward, sent_at AS sentAt, expires_at AS expiresAt FROM mail WHERE account_id = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY sent_at DESC LIMIT 100')
     .bind(u.accountId, now(env)).all<{ id: string; title: string; body: string; reward: string | null; sentAt: number; expiresAt: number | null }>();
   return json({ messages: rows.results.map((r) => ({ id: r.id, title: r.title, body: r.body, sentAt: r.sentAt, ...(r.expiresAt ? { expiresAt: r.expiresAt } : {}), ...(r.reward ? { reward: JSON.parse(r.reward) } : {}) })) });

@@ -3,7 +3,7 @@
 import type { EventInstance } from '../engine/events';
 import type { GearSlot, MailMsg, PlayerSave, Reward, Stage, Quest } from './types';
 
-export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep' | 'gear_enhance' | 'gear_salvage' | 'boss_trial' | 'boss_start' | 'boss_settle' | 'shop_visit' | 'ftue_skip' | 'calendar_claim' | 'wheel_collect' | 'wheel_spin' | 'merchant_buy' | 'lantern_claim' | 'cinder_buy' | 'featured_summon';
+export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep' | 'gear_enhance' | 'gear_salvage' | 'boss_trial' | 'boss_start' | 'boss_settle' | 'shop_visit' | 'ftue_skip' | 'calendar_claim' | 'wheel_collect' | 'wheel_spin' | 'merchant_buy' | 'lantern_claim' | 'cinder_buy' | 'featured_summon' | 'bossrush_claim';
 export interface EconomyTxn {
   id: string;            // `${accountId}:${nonce}`
   kind: TxnKind; at: number; nonce: number; seed: number;
@@ -56,6 +56,8 @@ export interface EconomyService {
   cinderBuy(save: PlayerSave, event: EventInstance, item: string): TxnResult;
   /** Featured Ultra banner pull: premium odds and cost, its own pity, 50/50 on Ultras with a guarantee after a lost 50/50. */
   featuredSummon(save: PlayerSave, event: EventInstance, hero: string, count: 1 | 10, payWith: 'scroll' | 'currency'): TxnResult;
+  /** Boss Rush milestone (one-time per window). The server pays it only if its own replayed runs of this window reached `stages`. */
+  claimBossRushMilestone(save: PlayerSave, event: EventInstance, stages: number): TxnResult;
   /** The tutorial's Skip button. A transaction because skipping changes what the first summon gives. */
   skipTutorial(save: PlayerSave): TxnResult;
   spendOnHero(save: PlayerSave, action: { kind: 'level_up' | 'star_up' | 'ascend'; heroUid: string; levels?: number }): TxnResult;
