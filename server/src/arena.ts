@@ -66,12 +66,21 @@ async function settleForfeits(env: Env): Promise<void> {
 export async function finalizeArena(env: Env): Promise<void> {
   await settleForfeits(env);
   const t = now(env), pay = rewardsOn(env);
+  // The first time rewards are on, remember where "now" is. Anything that closed before that is never paid, even a backlog nobody had closed yet.
+  const marker = async (kind: string, key: number): Promise<number | null> => {
+    const m = await env.DB.prepare('SELECT key FROM arena_payouts WHERE kind = ?').bind(kind).first<{ key: number }>();
+    if (m) return m.key;
+    if (!pay) return null;
+    await env.DB.prepare('INSERT OR IGNORE INTO arena_payouts (kind, key, players, finalized_at) VALUES (?, ?, 0, ?)').bind(kind, key, t).run();
+    return key;
+  };
+  const dayMark = await marker('rewards_from_day', utcDay(t - ARENA_SEED_TTL_MS)), weekMark = await marker('rewards_from_week', arenaWeek(t - ARENA_SEED_TTL_MS));
   // days: close 30 minutes after midnight so fights begun before it can still finish
   const today = utcDay(t - ARENA_SEED_TTL_MS);
   const lastDay = (await env.DB.prepare("SELECT MAX(key) AS k FROM arena_payouts WHERE kind = 'day'").first<{ k: number | null }>())?.k ?? -1;
   for (let day = Math.max(lastDay + 1, today - KEEP_DAYS); day < today; day++) {
     const players = (await env.DB.prepare("SELECT COUNT(DISTINCT attacker) AS n FROM arena_attacks WHERE day = ? AND result = 'win'").bind(day).first<{ n: number }>())?.n ?? 0;
-    if (players > 0 && pay) {
+    if (players > 0 && pay && dayMark !== null && day >= dayMark) {
       const sentAt = (day + 1) * DAY_MS;
       await env.DB.prepare(`INSERT OR IGNORE INTO mail (id, account_id, title, body, reward, sent_at, expires_at)
         SELECT 'arena_day:' || ? || ':' || attacker, attacker, 'Arena victories',
@@ -87,7 +96,7 @@ export async function finalizeArena(env: Env): Promise<void> {
   for (let week = Math.max(lastWeek + 1, curWeek - KEEP_WEEKS); week < curWeek; week++) {
     await env.DB.prepare('INSERT OR IGNORE INTO arena_week_final (week, account_id, rating) SELECT week, account_id, rating FROM arena_ratings WHERE week = ? AND wins + losses > 0').bind(week).run();
     const players = (await env.DB.prepare('SELECT COUNT(*) AS n FROM arena_week_final WHERE week = ?').bind(week).first<{ n: number }>())?.n ?? 0;
-    if (players > 0 && pay) {
+    if (players > 0 && pay && weekMark !== null && week >= weekMark) {
       const sentAt = arenaWeekEnd(week);
       const tierId = `CASE ${[...ARENA_TIERS].reverse().map((tr) => `WHEN rating >= ${tr.from} THEN '${tr.id}'`).join(' ')} END`;
       const by = (f: (tr: (typeof ARENA_TIERS)[number]) => string) => `CASE tier ${ARENA_TIERS.map((tr) => `WHEN '${tr.id}' THEN '${f(tr)}'`).join(' ')} END`;

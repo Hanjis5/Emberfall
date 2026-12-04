@@ -95,7 +95,7 @@ Week-1 effect (`npx vite-node tests/econ-lb.ts 5`; the boss opens about day 4, s
 
 A median player gains about 0.2 summons in week 1, so the week-1 summon targets do not move. Only a top-1% finisher gains meaningfully (about +1 summon), and the field is ranked, so only a few players can hold that spot each day. The 7-day economy test still passes with the leaderboard on in the sim (default: median).
 
-## Arena rewards (proposal, OFF until approved)
+## Arena rewards (approved by the owner, ON locally)
 
 Unlock: clear stage 3-5. A regular player gets there about day 5 (dedicated about day 3, casual about day 7), once the squad has levels and gear, so Arena opens after the first two chapters and not on day one.
 

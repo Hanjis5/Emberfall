@@ -141,7 +141,7 @@ The server keeps its own copy of every player's economic state (`auth_state`) an
 - Remaining softer spots, accepted: the account id is chosen on the device, so a patient cheater could try many ids offline to find a lucky early summon stream before registering; a player can retry a PvE fight locally until it goes well (the seed is theirs; PvE only); the boss trial is auto-resolved; backups restore cosmetics only; content updates need the server pack and app pack in step.
 - Rank rewards are on (`LB_REWARDS = "1"`), claimed through the same economy path.
 
-## Arena (async PvP, local only, rewards OFF)
+## Arena (async PvP, local only, rewards ON)
 
 Online builds only (`services.cloud` exists only when `VITE_ONLINE=1`): with `VITE_ONLINE=0` there is no Arena button and no screen. The server decides every result; the app animates the same deterministic replay.
 - **Unlock:** clear stage 3-5 (about day 5 for a regular player), checked against the server's ledger state. Opening Arena creates a default defense from the current squad.
@@ -150,7 +150,7 @@ Online builds only (`services.cloud` exists only when `VITE_ONLINE=1`): with `VI
 - **Rating:** Elo, start 1000, floor 0, K 32 (a win over a bot uses K 16). A defender moves half as far as the attacker; bots never move. Tiers: Bronze, Silver 1100, Gold 1300, Platinum 1500, Ember 1700.
 - **Matchmaking:** the 3 real players with a defense nearest your rating (within 400), then bots (`bot:<rating>`, built from the shared engine with level, stars and gear growing with rating, clearly marked BOT) to fill. One free refresh a UTC day.
 - **Weeks:** Monday 00:00 UTC. Ratings soft-reset halfway to 1000 when a player is next touched (one reset per elapsed week). A week closes 30 minutes after Monday so late fights count. Weekly board: top 100 plus your rank.
-- **Rewards (OFF: `ARENA_REWARDS = "0"` until approved):** weekly tier mail and next-day gold for wins (more for players than bots), paid as mail rows and claimed through `EconomyService.claimMail`. The client refuses any `arena:` or `arena_day:` mail whose reward is not a published one. Switching rewards on never pays past weeks or days.
+- **Rewards (approved, `ARENA_REWARDS = "1"`):** weekly tier mail and next-day gold for wins (more for players than bots), paid as mail rows and claimed through `EconomyService.claimMail`. The client refuses any `arena:` or `arena_day:` mail whose reward is not a published one. Switching rewards on never pays past weeks or days.
 
 ## Unfinished items
 

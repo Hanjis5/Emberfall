@@ -288,6 +288,18 @@ describe('weekly tiers, reset and rewards', () => {
     expect(await mailOf(app, a)).toEqual([]);                                                                    // switching on later never pays the past
   });
 
+  it('turning rewards on never pays weeks or days that closed before, even a backlog nobody had closed yet', async () => {
+    const app = makeApp(MON);                                                                                    // rewards are "0": nothing runs the closing logic
+    const a = await player(app, 'Alice', 60, 6);
+    await win(app, a, 3);
+    app.clock.t += 14 * DAY_MS + ARENA_SEED_TTL_MS + 1000;                                                       // two weeks pass with no arena traffic at all
+    app.env.ARENA_REWARDS = '1';                                                                                 // the owner switches rewards on
+    expect(await mailOf(app, a)).toEqual([]);                                                                    // the old weeks and days stay unpaid
+    await win(app, a, 2);
+    app.clock.t += 7 * DAY_MS + ARENA_SEED_TTL_MS + 1000;
+    expect((await mailOf(app, a, 'arena:')).length).toBe(1);                                                     // the first week that closes after the switch is paid
+  });
+
   it('with rewards on: weekly tier mail by final rating for participants only, paid once, 30 minutes after Monday', async () => {
     const app = makeApp(MON); app.env.ARENA_REWARDS = '1';
     const a = await player(app, 'Alice', 60, 6), idle = await player(app, 'Idler', 5, 1), d = await player(app, 'Defender', 5, 1);
