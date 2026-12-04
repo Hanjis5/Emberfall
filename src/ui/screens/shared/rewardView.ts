@@ -23,7 +23,7 @@ export interface Visual { iconHTML: string; label: string; sub?: string; rarity?
 export function visualOf(it: RewardItem, size = 22): Visual {
   switch (it.kind) {
     case 'gold': return { iconHTML: icon('gold', size), label: fmt(it.amount), sub: 'Gold' };
-    case 'diamonds': return { iconHTML: icon('gem', size), label: fmt(it.amount), sub: 'Diamonds' };
+    case 'diamonds': return { iconHTML: icon('gem', size), label: fmt(it.amount), sub: 'Gems' };
     case 'energy': return { iconHTML: icon('energy', size), label: fmt(it.amount), sub: 'Energy' };
     case 'hero_xp': return { iconHTML: xpIcon(size), label: fmt(it.amount), sub: 'Hero XP' };
     case 'shards': return { iconHTML: shardIcon(size), label: fmt(it.amount), sub: 'Shards' };

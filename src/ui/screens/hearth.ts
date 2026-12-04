@@ -115,7 +115,7 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
         const before = ctx.getSave().currencies;
         const r = ctx.economy.claimDailyChest(ctx.getSave());
         ctx.update(() => r.save);
-        ctx.toast(`Hearth chest: +${(r.save.currencies.gold - before.gold).toLocaleString('en-US')} gold, +${r.save.currencies.diamonds - before.diamonds} diamonds`, 'good');
+        ctx.toast(`Hearth chest: +${(r.save.currencies.gold - before.gold).toLocaleString('en-US')} gold, +${r.save.currencies.diamonds - before.diamonds} gems`, 'good');
         paintChest();
       } catch (e) { ctx.toast((e as Error).message ?? String(e), 'bad'); }
     });

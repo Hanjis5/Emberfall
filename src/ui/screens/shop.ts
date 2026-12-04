@@ -1,4 +1,4 @@
-// Shop: Diamonds (real-money packs, test mode), Gold (diamonds -> gold + gold packs), Offers (bundle, pass, daily chest).
+// Shop: Gems (real-money packs, test mode), Gold (diamonds -> gold + gold packs), Offers (bundle, pass, daily chest).
 import type { PlayerSave } from '../../core/types';
 import { icon } from '../../art/icons';
 import { addMetric } from '../../engine/rewards';
@@ -72,7 +72,7 @@ export const shopScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const top = root.scrollTop;
     root.replaceChildren();
     const tabs = h('div', 'ef-tabs');
-    for (const [k, label] of [['diamonds', 'Diamonds'], ['energy', 'Energy'], ['gold', 'Gold'], ['offers', 'Offers']] as [Tab, string][]) {
+    for (const [k, label] of [['diamonds', 'Gems'], ['energy', 'Energy'], ['gold', 'Gold'], ['offers', 'Offers']] as [Tab, string][]) {
       const t = h('button', `ef-tabs__item${tab === k ? ' is-active' : ''}`, label); t.type = 'button';
       t.addEventListener('click', () => { tab = k; render(); }); tabs.appendChild(t);
     }
@@ -84,7 +84,7 @@ export const shopScreen: ScreenFactory = (ctx: AppContext): Screen => {
       for (const it of items('diamond_pack')) grid.appendChild(tile(it, s, () => confirmReal(it)));
       wrap.appendChild(grid);
     } else if (tab === 'gold') {
-      wrap.appendChild(h('div', 'ef-panel__title', 'Trade diamonds for gold'));
+      wrap.appendChild(h('div', 'ef-panel__title', 'Trade gems for gold'));
       const g1 = h('div', 'efp-grid');
       for (const it of items('convert')) g1.appendChild(convertTile(it, s));
       wrap.appendChild(g1);
@@ -151,7 +151,7 @@ export const shopScreen: ScreenFactory = (ctx: AppContext): Screen => {
       p.innerHTML = `<h3 class="ef-h3">${icon('ember', 22)} ${esc(pass.name)} ${active ? '<span class="ef-badge ef-badge--ok">ACTIVE</span>' : ''}</h3><p>${esc(pass.desc)}</p>`;
       if (active && daily) {
         const wait = cooldownRemaining(s, daily.sku, now);
-        const b = btn(wait > 0 ? `Daily reward in ${countdown(wait)}` : 'Claim daily 80 diamonds + 10,000 gold', 'ef-btn--primary ef-btn--block', () => claimFree(() => ctx.economy.claimPassDaily(ctx.getSave()), 'Ember Pass reward claimed!'));
+        const b = btn(wait > 0 ? `Daily reward in ${countdown(wait)}` : 'Claim daily 80 gems + 10,000 gold', 'ef-btn--primary ef-btn--block', () => claimFree(() => ctx.economy.claimPassDaily(ctx.getSave()), 'Ember Pass reward claimed!'));
         if (wait > 0) { b.setAttribute('disabled', ''); tickers.push(() => { const w = cooldownRemaining(ctx.getSave(), daily.sku, ctx.now()); if (w <= 0) render(); else b.textContent = `Daily reward in ${countdown(w)}`; }); }
         p.appendChild(b);
       } else p.appendChild(btn(`Get ${pass.displayPrice}`, 'ef-btn--primary ef-btn--block', () => confirmReal(pass)));
@@ -168,7 +168,7 @@ export const shopScreen: ScreenFactory = (ctx: AppContext): Screen => {
     if (free > 0) { b.setAttribute('disabled', ''); tickers.push(() => { const w = msToFreeRefill(ctx.getSave(), ctx.now(), localOffsetMin()); if (w <= 0) render(); else b.textContent = `Next free refill in ${countdown(w)}`; }); }
     p.appendChild(b); wrap.appendChild(p);
     const g = h('div', 'ef-panel efp-offer');
-    g.innerHTML = `<h3 class="ef-h3">${icon('energy', 22)} Refill with diamonds</h3><p>The full refill gets pricier with each use today and resets daily. Energy above your cap is kept.</p>`;
+    g.innerHTML = `<h3 class="ef-h3">${icon('energy', 22)} Refill with gems</h3><p>The full refill gets pricier with each use today and resets daily. Energy above your cap is kept.</p>`;
     g.appendChild(btn('Open refill options', 'ef-btn--gold ef-btn--block', () => openEnergyRefill(ctx, { onDone: render })));
     wrap.appendChild(g);
     const pass = findItem('energy_pass'), daily = findItem('energy_pass_daily');
@@ -178,7 +178,7 @@ export const shopScreen: ScreenFactory = (ctx: AppContext): Screen => {
       q2.innerHTML = `<h3 class="ef-h3">${icon('energy', 22)} ${esc(pass.name)} ${active ? '<span class="ef-badge ef-badge--ok">ACTIVE</span>' : ''}</h3><p>${esc(pass.desc)}</p>`;
       if (active) {
         const wait = cooldownRemaining(s, daily.sku, now);
-        const c = btn(wait > 0 ? `Daily reward in ${countdown(wait)}` : 'Claim daily 60 energy + 30 diamonds', 'ef-btn--primary ef-btn--block', () => claimFree(() => ctx.economy.claimPassDaily(ctx.getSave(), daily.sku), 'Energy Pass reward claimed!'));
+        const c = btn(wait > 0 ? `Daily reward in ${countdown(wait)}` : 'Claim daily 60 energy + 30 gems', 'ef-btn--primary ef-btn--block', () => claimFree(() => ctx.economy.claimPassDaily(ctx.getSave(), daily.sku), 'Energy Pass reward claimed!'));
         if (wait > 0) { c.setAttribute('disabled', ''); tickers.push(() => { const w = cooldownRemaining(ctx.getSave(), daily.sku, ctx.now()); if (w <= 0) render(); else c.textContent = `Daily reward in ${countdown(w)}`; }); }
         q2.appendChild(c);
       } else q2.appendChild(btn(`Get ${pass.displayPrice}`, 'ef-btn--primary ef-btn--block', () => confirmReal(pass)));
@@ -228,7 +228,7 @@ export const shopScreen: ScreenFactory = (ctx: AppContext): Screen => {
   function confirmConvert(it: ShopItem): void {
     const cost = it.costDiamonds ?? 0;
     const body = h('div', 'efp-conf');
-    body.innerHTML = `<div class="big">${icon('gem', 28)} ${fmt(cost)} &rarr; ${icon('gold', 28)} ${fmt(it.grants.gold ?? 0)}</div><p class="ef-small ef-dim" style="margin:0">Spend diamonds to get gold. This uses only in-game currency.</p>`;
+    body.innerHTML = `<div class="big">${icon('gem', 28)} ${fmt(cost)} &rarr; ${icon('gold', 28)} ${fmt(it.grants.gold ?? 0)}</div><p class="ef-small ef-dim" style="margin:0">Spend gems to get gold. This uses only in-game currency.</p>`;
     const acts = h('div', 'ef-modal__actions');
     let m: { close(): void } | null = null;
     acts.append(btn('Cancel', 'ef-btn--secondary', () => m?.close()), btn('Trade', 'ef-btn--gold', () => {
@@ -238,7 +238,7 @@ export const shopScreen: ScreenFactory = (ctx: AppContext): Screen => {
       render();
     }));
     body.append(acts);
-    m = ctx.modal(body, { title: 'Trade diamonds', dismissable: true });
+    m = ctx.modal(body, { title: 'Trade gems', dismissable: true });
   }
 
   timers.interval(() => tickers.forEach((t) => t()), 1000);

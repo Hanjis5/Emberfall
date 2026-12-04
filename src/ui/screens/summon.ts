@@ -164,8 +164,8 @@ export const summonScreen: ScreenFactory = (ctx: AppContext): Screen => {
     if (busy) return;
     const s = ctx.getSave();
     const pay = payFor(s, n);
-    if (!pay.ok) { ctx.toast(tier === 'premium' ? 'Not enough diamonds or scrolls. Visit the Shop.' : 'Not enough gold or scrolls.', 'bad'); return; }
-    const costTxt = pay.mode === 'scroll' ? `${n} ${tier} scroll${n > 1 ? 's' : ''}` : tier === 'premium' ? `${fmt(SUMMON_COST.premium.diamonds * n)} diamonds` : `${fmt(SUMMON_COST.standard.gold * n)} gold`;
+    if (!pay.ok) { ctx.toast(tier === 'premium' ? 'Not enough gems or scrolls. Visit the Shop.' : 'Not enough gold or scrolls.', 'bad'); return; }
+    const costTxt = pay.mode === 'scroll' ? `${n} ${tier} scroll${n > 1 ? 's' : ''}` : tier === 'premium' ? `${fmt(SUMMON_COST.premium.diamonds * n)} gems` : `${fmt(SUMMON_COST.standard.gold * n)} gold`;
     const body = h('div', 'ef-col ef-gap-3');
     body.innerHTML = `<p class="ef-body">Summon x${n} from the ${tier === 'premium' ? 'Premium' : 'Standard'} Rift for <b class="ef-gold-text">${costTxt}</b>?</p>
       <p class="ef-small ef-dim">${n === 10 ? 'Guarantees at least one Rare or better. ' : ''}Duplicates turn into shards.</p>`;

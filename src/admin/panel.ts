@@ -72,7 +72,7 @@ export function renderAdminPanel(ctx: AdminPanelContext): HTMLElement {
   const gold = num('100000'), dia = num('1000'), energy = num('100');
   sec('Currencies',
     row(gold, btn('Grant gold', () => apply((s) => C.grantGold(session, s, +gold.value)))),
-    row(dia, btn('Grant diamonds', () => apply((s) => C.grantDiamonds(session, s, +dia.value)))),
+    row(dia, btn('Grant gems', () => apply((s) => C.grantDiamonds(session, s, +dia.value)))),
     row(btn('Set both to 0', () => apply((s) => C.setCurrencies(session, s, { gold: 0, diamonds: 0 }))),
         btn('Max out', () => apply((s) => C.setCurrencies(session, s, { gold: 999_999_999, diamonds: 999_999 })))),
     row(energy, btn('Set energy', () => apply((s) => C.setEnergy(session, s, +energy.value)))),

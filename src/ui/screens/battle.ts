@@ -767,7 +767,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const nextSt = nextBase && isVariant && mode.difficulty !== 'normal' ? variantStage(nextBase, mode.difficulty) : nextBase;
     acts.append(btn('Map', 'ef-btn--secondary', () => void goBack()), btn('Replay', 'ef-btn--secondary', () => launch(st)));
     if (nextSt && stageOpen(after, nextSt, content.chapters)) acts.append(btn('Next', 'ef-btn--primary', () => launch(nextSt)));
-    if (inTutorial(after)) body.append(h('div', 'efb-tip', 'Great fight! Tap Map to head back.'));
+    if (inTutorial(after)) body.append(h('div', 'efb-tip', 'Great fight! Tap Map: your free summon is waiting there.'));
+    else if (nextSt?.id === 'c1s2' && !after.flags.ftue?.skipped && !after.progress.clearedStages['c1s2']) body.append(h('div', 'efb-tip', 'Next up: 1-2 Wick Has Opinions. Tap Next!'));
     body.append(acts);
     resModal = ctx.modal(body, { title: 'Victory!', dismissable: false });
   }

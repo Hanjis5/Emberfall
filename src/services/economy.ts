@@ -77,7 +77,7 @@ export class LocalEconomyService implements EconomyService {
   buyEnergy(save: PlayerSave, pack: 'full' | 'small'): TxnResult {
     return this.commit(save, 'energy_refill', { pack }, (s, _r, now) => {
       const r = buyEnergyRefill(s, pack, now);
-      if (!r.ok) throw new EconomyError(r.reason, 'Not enough diamonds.');
+      if (!r.ok) throw new EconomyError(r.reason, 'Not enough gems.');
       return { save: r.save, result: { pack, price: r.price, gained: r.gained } };
     });
   }
@@ -240,7 +240,7 @@ export class LocalEconomyService implements EconomyService {
       if (wait > 0) throw new StoreError('cooldown', `${item.name} is on cooldown.`, wait);
       if (item.kind === 'pass_daily' && !passActive(s, item.passSku ?? 'ember_pass', now)) throw new StoreError('pass_inactive', 'That pass is not active.');
       const cost = item.costDiamonds ?? 0;
-      if (s.currencies.diamonds < cost) throw new StoreError('insufficient', 'Not enough diamonds.');
+      if (s.currencies.diamonds < cost) throw new StoreError('insufficient', 'Not enough gems.');
       const g: FullGrants = { gold: 0, diamonds: 0, scrollStandard: 0, scrollPremium: 0, energy: 0, ...item.grants };
       g.diamonds += item.bonusDiamonds ?? 0;
       if (item.firstPurchaseDouble && !owns(s, sku)) g.diamonds += item.grants.diamonds ?? 0;

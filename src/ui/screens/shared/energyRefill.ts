@@ -57,11 +57,11 @@ export function openEnergyRefill(ctx: AppContext, opts: { reason?: string; onDon
       mk(String(REFILL_SMALL_ENERGY), 'Small top-up', REFILL_SMALL_PRICE, () => buy('small')),
     );
     body.append(opts2);
-    if (gems < REFILL_SMALL_PRICE) body.append(h('div', 'efr-sub', 'Not enough diamonds for a refill.'));
+    if (gems < REFILL_SMALL_PRICE) body.append(h('div', 'efr-sub', 'Not enough gems for a refill.'));
     const freeBtn = btn(free > 0 ? `Free refill in ${countdown(free)}` : `Claim free +${FREE_REFILL_ENERGY} energy`, free > 0 ? 'ef-btn--secondary ef-btn--block' : 'ef-btn--primary ef-btn--block', () => claimFree());
     if (free > 0) freeBtn.setAttribute('disabled', '');
     body.append(freeBtn);
-    const link = h('button', 'efr-link', 'Get diamonds in the shop'); link.type = 'button';
+    const link = h('button', 'efr-link', 'Get gems in the shop'); link.type = 'button';
     link.addEventListener('click', goShop);
     body.append(link);
   }

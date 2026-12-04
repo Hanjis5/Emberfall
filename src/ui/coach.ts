@@ -2,7 +2,7 @@
 import type { PlayerSave } from '../core/types';
 import { ftueStep } from '../engine/ftue';
 
-interface Rule { sel: string; text: string; block?: boolean; dim?: boolean; gotIt?: string; ringOnly?: boolean }
+interface Rule { sel: string; text: string; block?: boolean; dim?: boolean; gotIt?: string; ringOnly?: boolean; under?: boolean }
 export interface CoachHost { getSave(): PlayerSave; getRoute(): string; skip(): void }
 
 const CSS = `
@@ -32,13 +32,14 @@ export function startCoach(host: CoachHost): () => void {
   document.body.append(root);
 
   const seen = new Set<string>();
+  let queueAt = 0;
   const onClick = (e: Event) => { if ((e.target as HTMLElement).closest?.('[data-auto]')) seen.add('autofill'); };
   document.addEventListener('click', onClick, true);
 
   function battleRule(): Rule | null {
     const auto = $('[data-coach=auto]');
     if (!$('.efb') || !auto || auto.classList.contains('is-on')) return null;
-    if (!seen.has('queue')) return { sel: '.efb-queue', text: 'Turn order: heroes and enemies act left to right. The gold ring is whose turn it is.', gotIt: 'queue' };
+    if (!seen.has('queue')) { queueAt ||= performance.now(); if (performance.now() - queueAt > 4500) seen.add('queue'); else return { sel: '.efb-queue', text: 'Turn order, left to right. The gold ring is whose turn it is.', gotIt: 'queue', under: true }; }
     if ($('.efb-u.is-target')) return { sel: '.efb-u.is-target', text: 'Tap an enemy to strike it.' };
     if (!$('.efb-skills')) return null;
     if ($('.efb')?.dataset.acted === '1') return { sel: '[data-coach=auto]', text: 'Nice! Tap AUTO and your squad fights on its own.' };
@@ -80,8 +81,8 @@ export function startCoach(host: CoachHost): () => void {
         return tab('hearth', 'Back to camp.');
       default: {
         const ft = save.flags.ftue;
-        if (!ft || ft.skipped || Object.keys(save.progress.clearedStages).length >= 2) return null;
-        if (route === 'battle') return null;
+        if (!ft || ft.skipped || save.progress.clearedStages['c1s2']) return null;
+        if (route === 'battle') return $('.efb-res .ef-btn--primary') ? { sel: '.efb-res .ef-btn--primary', text: '', block: true, dim: true, ringOnly: true } : null;
         if (route === 'campaign' && $('.efc-fight')) return { sel: '.efc-fight', text: 'Tap Fight to start 1-2!' };
         if (modal) return null;
         if (route === 'campaign') {

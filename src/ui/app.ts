@@ -106,7 +106,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   // ----- top bar
   topbar.innerHTML =
     `<div class="ef-currency" data-cur="gold" title="Gold"><span class="ef-currency__icon">${icon('gold', 26)}</span><span class="ef-currency__value" data-v="gold"></span><button class="ef-currency__plus" data-go="shop" aria-label="Get gold">+</button></div>` +
-    `<div class="ef-currency ef-currency--gem" data-cur="gem" title="Diamonds"><span class="ef-currency__icon">${icon('gem', 26)}</span><span class="ef-currency__value" data-v="gem"></span><button class="ef-currency__plus" data-go="shop" aria-label="Get diamonds">+</button></div>` +
+    `<div class="ef-currency ef-currency--gem" data-cur="gem" title="Gems"><span class="ef-currency__icon">${icon('gem', 26)}</span><span class="ef-currency__value" data-v="gem"></span><button class="ef-currency__plus" data-go="shop" aria-label="Get gems">+</button></div>` +
     `<div class="ef-currency ef-currency--energy" data-cur="energy" title="Energy"><span class="ef-currency__icon">${icon('energy', 26)}</span><span class="ef-currency__value" data-v="energy"></span><span class="ef-currency__sub" data-v="regen"></span><button class="ef-currency__plus" data-refill aria-label="Refill energy">+</button></div>` +
     `<div class="ef-topbar__tools"></div>`;
   const tools = topbar.querySelector<HTMLElement>('.ef-topbar__tools')!;
@@ -253,6 +253,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     chrome();
   }
 
+  const pendingToasts: string[] = [];
   function navigate(r: Route, p: Record<string, string> = {}): void {
     if (destroyed) return;
     if (r === 'admin' && !ADMIN_ON) r = 'hearth';
@@ -260,6 +261,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     if (feat && !isUnlocked(save, feat)) { toast(LOCK_HINT[feat]); return; }
     route = r; params = p;
     mountRoute();
+    if (r !== 'battle' && pendingToasts.length) { const q = pendingToasts.splice(0); window.setTimeout(() => q.forEach((m) => toast(m, 'good')), 500); }
   }
 
   // ----- context
@@ -280,7 +282,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     update(fn) {
       const had = new Set(unlockedSet(save));
       try { save = bookkeep(fn(save)); } catch (e) { toast(`Update failed: ${(e as Error).message}`, 'bad'); console.error(e); return; }
-      for (const f of unlockedSet(save)) if (!had.has(f) && save.flags.ftue && !save.flags.ftue.skipped) { sfx('unlock'); toast(`${f === 'quests' ? 'Daily Quests' : f[0]!.toUpperCase() + f.slice(1)} unlocked!`, 'good'); }
+      for (const f of unlockedSet(save)) if (!had.has(f) && save.flags.ftue && !save.flags.ftue.skipped) { sfx('unlock'); const msg = `${f === 'quests' ? 'Daily Quests' : f[0]!.toUpperCase() + f.slice(1)} unlocked!`; if (route === 'battle') pendingToasts.push(msg); else toast(msg, 'good'); }
       autosaver.schedule();
       chrome();
     },
@@ -342,7 +344,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   function exit(): void { destroy(); opts.onExit(); }
 
   saveUiSettings(loadUiSettings());
-  const stopCoach = save.flags.ftue && save.flags.ftue.step !== 'done' ? startCoach({ getSave: () => save, getRoute: () => route, skip: () => { ctx.update((s) => skipFtue(s)); toast('Tutorial skipped. Everything is unlocked.'); } }) : null;
+  const stopCoach = save.flags.ftue && !save.flags.ftue.skipped && (save.flags.ftue.step !== 'done' || !save.progress.clearedStages['c1s2']) ? startCoach({ getSave: () => save, getRoute: () => route, skip: () => { ctx.update((s) => skipFtue(s)); toast('Tutorial skipped. Everything is unlocked.'); } }) : null;
   navigate('hearth');
   return { destroy };
 }
