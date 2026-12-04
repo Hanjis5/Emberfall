@@ -5,6 +5,8 @@ export interface Env {
   CONTENT_PREFIX: string;
   /** '1' pays daily leaderboard rank rewards by mail. Anything else: the board still ranks but nothing is paid. */
   LB_REWARDS?: string;
+  /** '1' pays Arena rewards (weekly tier mail and daily win gold) by mail. OFF until the owner approves the amounts. */
+  ARENA_REWARDS?: string;
   /** 'local' only for wrangler dev on this machine. Anything else (or unset) is treated as not local. Set to "production" at go-live. */
   ENVIRONMENT?: string;
   /** '1' lets an owner-granted admin account skip economy replay (dev tooling). Default off. The Worker refuses every request if it is on outside a local environment. */

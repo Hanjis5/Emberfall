@@ -164,3 +164,31 @@ CREATE TABLE security_log (                   -- rejected txns, tampered saves, 
   id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, account_id TEXT, kind TEXT NOT NULL, detail TEXT NOT NULL
 );
 CREATE INDEX idx_security_log ON security_log(account_id, at);
+
+-- Arena (async PvP) -----------------------------------------------------------------------------------------------
+CREATE TABLE arena_ratings (                  -- a player's rating for `week`; carried to a later week by soft resets when touched
+  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
+  rating INTEGER NOT NULL, week INTEGER NOT NULL, wins INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_arena_rank ON arena_ratings(week, rating DESC, updated_at);
+CREATE TABLE arena_week_final (               -- the rating a participant ended a week with (written before their row rolls into a new week)
+  week INTEGER NOT NULL, account_id TEXT NOT NULL, rating INTEGER NOT NULL, PRIMARY KEY (week, account_id)
+);
+CREATE TABLE arena_defense (                  -- the squad others fight, frozen from the server's own state when it was set
+  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
+  squad TEXT NOT NULL, snapshot TEXT NOT NULL, power INTEGER NOT NULL, set_at INTEGER NOT NULL
+);
+CREATE TABLE arena_offers (                   -- the 3 opponents shown today; n = 0 first list, 1 after the free daily refresh
+  account_id TEXT NOT NULL, day INTEGER NOT NULL, n INTEGER NOT NULL, offers TEXT NOT NULL, PRIMARY KEY (account_id, day, n)
+);
+CREATE TABLE arena_attacks (                  -- one row per attack: both snapshots and the seed are locked at start, the result is the server's replay
+  id INTEGER PRIMARY KEY AUTOINCREMENT, attacker TEXT NOT NULL, defender TEXT NOT NULL, bot INTEGER NOT NULL,
+  day INTEGER NOT NULL, week INTEGER NOT NULL, seed INTEGER NOT NULL,
+  att_snapshot TEXT NOT NULL, def_snapshot TEXT NOT NULL, att_rating INTEGER NOT NULL, def_rating INTEGER NOT NULL,
+  issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER,
+  result TEXT, delta_att INTEGER, delta_def INTEGER, forfeit INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (attacker, seed)
+);
+CREATE INDEX idx_arena_attacks_day ON arena_attacks(attacker, day);
+CREATE INDEX idx_arena_attacks_def ON arena_attacks(defender, used_at);
+CREATE TABLE arena_payouts (kind TEXT NOT NULL, key INTEGER NOT NULL, players INTEGER NOT NULL, finalized_at INTEGER NOT NULL, PRIMARY KEY (kind, key));  -- 'week' | 'day'

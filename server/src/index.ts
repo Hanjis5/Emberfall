@@ -13,6 +13,7 @@ import type { Env } from './env';
 import { getProfile, login, logout, register, setDisplayName, setTimeZone } from './auth';
 import { deleteSave, getSave, listBackups, putSave, restoreBackup } from './save';
 import { claim } from './economy';
+import { finishAttack, getBoard, getMe, getOpponents, putDefense, refreshOpponents, startAttack } from './arena';
 import { getBoss, getMail, startBoss, submitBoss } from './leaderboard';
 import { configProblem, json } from './util';
 export type { Env } from './env';
@@ -42,6 +43,13 @@ export const routes: Route[] = [
   { method: 'POST', pattern: '/v1/leaderboard/boss', contract: 'body {seed} -> {day,bossId,damage,best,improved,rank,total} | 400 invalid_seed | 409 seed_used | 410 seed_expired. seed must be one the server issued to this player and not used. The server replays the squad and save stored with that seed (any squad in the body is ignored); no damage is accepted from the client. Scored on the day the seed was issued.', handler: (req, env) => submitBoss(req, env) },
   { method: 'GET', pattern: '/v1/leaderboard/boss', contract: '?day= (optional, last 7 days) -> {day,bossId,resetsAt,total,rewards,top:[{rank,name,damage,you}] (100),me:{rank,damage,name}|null}', handler: (req, env) => getBoss(req, env) },
   { method: 'GET', pattern: '/v1/mail', contract: '-> {messages:MailMsg[]} (leaderboard rank rewards; claimed on the client through the economy module)', handler: (req, env) => getMail(req, env) },
+  { method: 'GET', pattern: '/v1/arena/me', contract: '-> {unlocked, rating, tier, attacksLeft, defense, log, ...} | {unlocked:false}. Arena unlocks when the server\'s record shows stage 3-5 cleared.', handler: (req, env) => getMe(req, env) },
+  { method: 'PUT', pattern: '/v1/arena/defense', contract: 'body {squad:[heroUid]} -> {defense}. Heroes and gear are frozen from the server\'s own state when this is called.', handler: (req, env) => putDefense(req, env) },
+  { method: 'GET', pattern: '/v1/arena/opponents', contract: '-> {opponents:[{id,name,rating,tier,bot,power,heroes}] (3, near your rating, bots marked), refreshAvailable}', handler: (req, env) => getOpponents(req, env) },
+  { method: 'POST', pattern: '/v1/arena/refresh', contract: '-> same as opponents | 409 refresh_used. One free refresh a UTC day.', handler: (req, env) => refreshOpponents(req, env) },
+  { method: 'POST', pattern: '/v1/arena/start', contract: 'body {opponent, squad:[heroUid]} -> {seed, expiresAt, attacksLeft, attacker, defender, opponent}. Locks both snapshots, the ratings and a single-use seed (30 min). 5 a day, 2 per opponent, opponent must be on today\'s list.', handler: (req, env) => startAttack(req, env) },
+  { method: 'POST', pattern: '/v1/arena/finish', contract: 'body {seed} -> {result,turns,ratingBefore,rating,delta,tier}. The server replays the locked fight; an unfinished attack is a loss when the seed expires.', handler: (req, env) => finishAttack(req, env) },
+  { method: 'GET', pattern: '/v1/arena/leaderboard', contract: '-> {week,weekEndsAt,total,top (100),me}. Weekly board by rating.', handler: (req, env) => getBoard(req, env) },
   { method: 'POST', pattern: '/v1/economy/claim', contract: 'body {txns: EconomyTxn[], squad?} -> 200 {accepted:nonce[], skipped, rejected:{nonce,kind,reason}|null, nonce, save}. Replays each txn from the server\'s own state (nonce, seed from the cloud account id, clock, result and deltas); stage clears and boss settles also replay the battle; purchases, promo codes and admin edits are rejected (unsupported_online).', handler: (req, env) => claim(req, env) },
   { method: 'POST', pattern: '/v1/purchases/verify', contract: 'body {sku, purchaseToken, accountId} -> 200 VerifiedReceipt {sku,receiptId,provider:"google_play",verifiedBy:"server",at} | 402 rejected. Google Play Developer API check, acknowledge/consume, INSERT purchases (receipt UNIQUE), idempotent per token.',
     handler: notImplemented('POST /v1/purchases/verify  {sku,purchaseToken,accountId} -> VerifiedReceipt') },
