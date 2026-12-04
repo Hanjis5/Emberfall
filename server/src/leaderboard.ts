@@ -56,13 +56,14 @@ export async function submitBoss(req: Request, env: Env): Promise<Response> {
 
   const acc = await env.DB.prepare('SELECT display_name FROM accounts WHERE account_id = ?').bind(u.accountId).first<{ display_name: string | null }>();
   if (!acc?.display_name) return err('display_name_required', 400);
-  const t = now(env), day = utcDay(t);
+  const t = now(env);
 
   // The seed must have been issued to this player by /v1/boss/start, today, within 30 minutes, and never used.
   const issued = await env.DB.prepare("SELECT boss_id, day, expires_at, used_at FROM battle_seeds WHERE account_id = ? AND seed = ? AND kind = 'boss'").bind(u.accountId, seed).first<{ boss_id: string; day: number; expires_at: number; used_at: number | null }>();
   if (!issued) return err('invalid_seed', 400);
   if (issued.used_at !== null) return err('seed_used', 409);
-  if (issued.expires_at <= t || issued.day !== day) return err('seed_expired', 410);
+  if (issued.expires_at <= t) return err('seed_expired', 410);
+  const day = issued.day;   // a fight begun before UTC midnight is scored on the day it started, if it is posted inside the 30 minutes
 
   const row = await env.DB.prepare('SELECT json FROM saves WHERE account_id = ?').bind(u.accountId).first<{ json: string }>();
   if (!row) return err('no_cloud_save', 409);
@@ -112,8 +113,8 @@ export async function getBoss(req: Request, env: Env): Promise<Response> {
  * One INSERT...SELECT per day; mail ids are unique per (day, account), so re-running is harmless.
  */
 export async function finalizeDays(env: Env): Promise<void> {
-  const t = now(env), today = utcDay(t);
-  const done = await env.DB.prepare('SELECT MAX(day) AS d FROM leaderboard_payouts').bind().first<{ d: number | null }>();
+  const t = now(env), today = utcDay((t - LB_SEED_TTL_MS)), // a day closes 30 minutes after midnight: fights started just before it may still post
+  done = await env.DB.prepare('SELECT MAX(day) AS d FROM leaderboard_payouts').bind().first<{ d: number | null }>();
   const first = Math.max((done?.d ?? -1) + 1, today - KEEP_DAYS);
   for (let day = first; day < today; day++) {
     const total = await totalOf(env, day);

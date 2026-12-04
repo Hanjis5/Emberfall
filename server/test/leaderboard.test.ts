@@ -116,16 +116,37 @@ describe('daily board', () => {
     expect(g.me.rank).toBe(151); expect(g.total).toBe(151);
   });
 
-  it('resets at midnight UTC: the next day starts empty and yesterday\'s seed is dead', async () => {
+  it('resets at midnight UTC: the next day starts empty', async () => {
     const app = makeApp(Date.UTC(2026, 11, 4, 23, 59, 0)); const p = await player(app, 'Nightowl');
-    const early = await start(app, p);
     expect((await submit(app, p)).status).toBe(200);
     app.clock.t += 2 * 60_000;
     expect((await app.call('GET', '/v1/leaderboard/boss')).body.total).toBe(0);
-    expect((await submit(app, p, { seed: early.seed })).body.error).toBe('seed_expired');            // issued before midnight, submitted after
     expect((await submit(app, p)).status).toBe(200);
     expect((await app.call('GET', '/v1/leaderboard/boss')).body.total).toBe(1);
     expect((await app.call('GET', `/v1/leaderboard/boss?day=${utcDay(app.clock.t) - 1}`)).body.total).toBe(1);
+  });
+
+  it('a fight started before midnight is scored on the day it started, if posted within 30 minutes', async () => {
+    const app = makeApp(Date.UTC(2026, 11, 4, 23, 50, 0)); const p = await player(app, 'Nightowl'); const q = await player(app, 'Lateowl');
+    const early = await start(app, p), late = await start(app, q);
+    app.clock.t = Date.UTC(2026, 11, 5, 0, 10, 0);                                                  // 20 minutes after the start, 10 past midnight
+    const r = await submit(app, p, { seed: early.seed });
+    expect(r.status).toBe(200); expect(r.body.day).toBe(utcDay(Date.UTC(2026, 11, 4)));
+    expect((await app.call('GET', `/v1/leaderboard/boss?day=${utcDay(Date.UTC(2026, 11, 4))}`)).body.total).toBe(1);   // on yesterday's board
+    expect((await app.call('GET', '/v1/leaderboard/boss')).body.total).toBe(0);                      // today's is still empty
+    app.clock.t = Date.UTC(2026, 11, 5, 0, 21, 0);                                                  // 31 minutes after the start: too late
+    const tooLate = await submit(app, q, { seed: late.seed });
+    expect(tooLate.status).toBe(410); expect(tooLate.body.error).toBe('seed_expired');
+  });
+
+  it('closes a day for payouts only 30 minutes after midnight, so a late post is never missed', async () => {
+    const app = makeApp(Date.UTC(2026, 11, 4, 23, 50, 0)); app.env.LB_REWARDS = '1'; const p = await player(app, 'Nightowl');
+    const s1 = await start(app, p);
+    app.clock.t = Date.UTC(2026, 11, 5, 0, 10, 0);
+    expect((await app.call('GET', '/v1/mail', undefined, p.h)).body.messages).toEqual([]);          // day not closed yet
+    expect((await submit(app, p, { seed: s1.seed })).status).toBe(200);
+    app.clock.t = Date.UTC(2026, 11, 5, 0, 31, 0);
+    expect(((await app.call('GET', '/v1/mail', undefined, p.h)).body.messages as any[])).toHaveLength(1);   // now paid, including the late post
   });
 });
 
