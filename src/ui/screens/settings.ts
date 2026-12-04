@@ -4,6 +4,7 @@ import type { ShellContext } from '../app';
 import { AuthError } from '../../services/auth';
 import { PROMO_MESSAGES, PromoError } from '../../services/promo';
 import { button, esc, h, loadUiSettings, saveUiSettings, validateCredentials } from '../util';
+import { applyVolumes, music, sfx } from '../audio';
 import { getGraphics, setGraphics, type Gfx } from '../graphics';
 
 const errText = (e: unknown): string => (e instanceof AuthError ? e.message : (e as Error)?.message ?? String(e));
@@ -98,11 +99,16 @@ export const settingsScreen: ScreenFactory = (c): Screen => {
 
   // audio & display
   const disp = panel('Sound & display');
-  const vol = h('label', 'ef-field');
-  vol.innerHTML = `<span class="ef-label">Volume <b class="ef-num" data-v>${ui.volume}</b></span><input class="ef-range" type="range" min="0" max="100" value="${ui.volume}"/>`;
-  vol.querySelector('input')!.addEventListener('input', (e) => {
-    ui.volume = Number((e.target as HTMLInputElement).value); vol.querySelector('[data-v]')!.textContent = String(ui.volume); saveUiSettings(ui);
-  });
+  const slider = (label: string, key: 'music' | 'sfx', onSet: () => void): HTMLElement => {
+    const l = h('label', 'ef-field');
+    l.innerHTML = `<span class="ef-label">${label} <b class="ef-num" data-v>${ui[key]}</b></span><input class="ef-range" type="range" min="0" max="100" value="${ui[key]}"/>`;
+    l.querySelector('input')!.addEventListener('input', (e) => {
+      ui[key] = Number((e.target as HTMLInputElement).value); l.querySelector('[data-v]')!.textContent = String(ui[key]); saveUiSettings(ui); applyVolumes(); onSet();
+    });
+    return l;
+  };
+  const vol = slider('Music volume', 'music', () => music('camp'));
+  const sfxVol = slider('Sound effects volume', 'sfx', () => sfx('hit'));
   const tog = h('label', 'ef-toggle');
   tog.innerHTML = `<span><b>Reduce motion</b><br/><span class="ef-caption">Turns off looping animations and transitions.</span></span><input type="checkbox" ${ui.reducedMotion ? 'checked' : ''}/><i></i>`;
   tog.querySelector('input')!.addEventListener('change', (e) => { ui.reducedMotion = (e.target as HTMLInputElement).checked; saveUiSettings(ui); });
@@ -110,7 +116,7 @@ export const settingsScreen: ScreenFactory = (c): Screen => {
   const gcur = getGraphics();
   gfx.innerHTML = `<span class="ef-label">Graphics <span class="ef-caption">(battle effects; Low is fastest)</span></span><select style="width:100%;min-height:40px;border-radius:10px;background:#0d1628;color:#fff;border:1px solid var(--ef-line);padding:0 10px">${(['high', 'medium', 'low'] as const).map((g) => `<option value="${g}"${g === gcur ? ' selected' : ''}>${g[0]!.toUpperCase()}${g.slice(1)}</option>`).join('')}</select>`;
   gfx.querySelector('select')!.addEventListener('change', (e) => setGraphics((e.target as HTMLSelectElement).value as Gfx));
-  disp.append(vol, gfx, tog);
+  disp.append(vol, sfxVol, gfx, tog);
 
   // save data
   const data = panel('Save data');

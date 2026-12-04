@@ -138,14 +138,15 @@ export function toggleSquad(squad: string[], uid: string, max = 4): string[] {
 }
 
 // ---------- UI settings (local) ----------
-export interface UiSettings { volume: number; reducedMotion: boolean }
+export interface UiSettings { music: number; sfx: number; reducedMotion: boolean }
 export const UI_SETTINGS_KEY = 'emberfall:ui-settings';
-export const defaultUiSettings = (): UiSettings => ({ volume: 70, reducedMotion: false });
+export const defaultUiSettings = (): UiSettings => ({ music: 60, sfx: 80, reducedMotion: false });
 export function loadUiSettings(): UiSettings {
   try {
     const raw = globalThis.localStorage?.getItem(UI_SETTINGS_KEY);
-    const p = raw ? (JSON.parse(raw) as Partial<UiSettings>) : {};
-    return { volume: Math.min(100, Math.max(0, Number(p.volume ?? 70))), reducedMotion: !!p.reducedMotion };
+    const p = raw ? (JSON.parse(raw) as Partial<UiSettings> & { volume?: number }) : {};
+    const clamp = (v: unknown, d: number): number => Math.min(100, Math.max(0, Number(v ?? d)));
+    return { music: clamp(p.music ?? p.volume, 60), sfx: clamp(p.sfx ?? p.volume, 80), reducedMotion: !!p.reducedMotion };
   } catch { return defaultUiSettings(); }
 }
 export function saveUiSettings(s: UiSettings): void {

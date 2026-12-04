@@ -20,6 +20,7 @@ import type { EconomyService } from '../core/economy';
 import type { ContentPack } from '../core/content';
 import type { AppContext, Route, Screen } from './context';
 import { screenRegistry } from './screens/registry';
+import { music, sfx } from './audio';
 import { applyDailyLogin, claimableCount, esc, fmtCompact, fmtCountdown, fmtNum, h, loadUiSettings, saveUiSettings } from './util';
 
 export interface AdminStateShape { godMode: boolean; speedMultiplier: number; infiniteEnergy: boolean; skipBattles: boolean }
@@ -188,6 +189,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
 
   const modalStack: HTMLElement[] = [];
   function modal(contentEl: HTMLElement, o: { title?: string; dismissable?: boolean } = {}): { close(): void } {
+    if (o.title && /claimed/i.test(o.title)) sfx('claim');
     const dismissable = o.dismissable !== false;
     const back = h('div', 'ef-modal-backdrop ef-fade-in');
     const box = h('div', 'ef-modal ef-pop-in');
@@ -247,6 +249,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     }
     el.classList.add('ef-route-in');
     content.append(el);
+    if (route !== 'battle') music(route === 'campaign' ? 'map' : 'camp');
     chrome();
   }
 
@@ -277,7 +280,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     update(fn) {
       const had = new Set(unlockedSet(save));
       try { save = bookkeep(fn(save)); } catch (e) { toast(`Update failed: ${(e as Error).message}`, 'bad'); console.error(e); return; }
-      for (const f of unlockedSet(save)) if (!had.has(f) && save.flags.ftue && !save.flags.ftue.skipped) toast(`${f === 'quests' ? 'Daily Quests' : f[0]!.toUpperCase() + f.slice(1)} unlocked!`, 'good');
+      for (const f of unlockedSet(save)) if (!had.has(f) && save.flags.ftue && !save.flags.ftue.skipped) { sfx('unlock'); toast(`${f === 'quests' ? 'Daily Quests' : f[0]!.toUpperCase() + f.slice(1)} unlocked!`, 'good'); }
       autosaver.schedule();
       chrome();
     },

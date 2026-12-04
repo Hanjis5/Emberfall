@@ -6,6 +6,7 @@ import type { PlayerSave } from './core/types';
 import type { Session } from './services/auth';
 import { mountShell, type AdminStateShape, type Services } from './ui/app';
 import { mountLogin } from './ui/screens/login';
+import { unlockAudioOnFirstTap } from './ui/audio';
 import { loadUiSettings, saveUiSettings } from './ui/util';
 
 const root = document.getElementById('app')!;
@@ -14,6 +15,7 @@ let auth!: Services['auth'];
 let saves!: Services['saves'];
 
 saveUiSettings(loadUiSettings());
+unlockAudioOnFirstTap();
 
 async function enter(session: Session, save: PlayerSave): Promise<void> {
   let adminState: AdminStateShape = { godMode: false, speedMultiplier: 1, infiniteEnergy: false, skipBattles: false };

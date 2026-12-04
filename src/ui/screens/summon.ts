@@ -7,6 +7,7 @@ import { ITEM, getCounter } from '../../engine/rewards';
 import { PITY, SUMMON_COST, SHARDS_BY_RARITY, type SummonTier } from '../../engine/summon';
 import type { AppContext, Screen, ScreenFactory } from '../context';
 import { oddsDoc } from './shared/purchaseBridge';
+import { sfx } from '../audio';
 import { bindContent } from './shared/rewardView';
 import { btn, esc, fmt, h, injectStyles, Timers } from './shared/ui';
 
@@ -212,10 +213,11 @@ export const summonScreen: ScreenFactory = (ctx: AppContext): Screen => {
       const done = btn('Continue', 'ef-btn--primary ef-hidden', () => { ov.remove(); overlay = null; resolve(); });
       acts.append(skip, done);
       ov.append(title, grid, summary, acts);
-      document.body.appendChild(ov);
+      document.body.appendChild(ov); sfx('summon');
       function flip(f: { el: HTMLElement; p: Pull; up: boolean }, instant = false): void {
         if (f.up) return;
         f.up = true; f.el.classList.add('is-up');
+        if (!instant) sfx(f.p.rarity === 'ultra_rare' ? 'flipUltra' : f.p.rarity === 'rare' ? 'flipRare' : 'summon');
         if (f.p.rarity === 'ultra_rare' && !instant) { const bu = h('div', 'efs-burst'); ov.appendChild(bu); ov.classList.add('is-ultra'); timers.timeout(() => bu.remove(), 2300); }
         else if (f.p.rarity === 'ultra_rare' && !ov.querySelector('.efs-burst')) { const bu = h('div', 'efs-burst'); ov.appendChild(bu); timers.timeout(() => bu.remove(), 2300); }
         if (flips.every((x) => x.up)) {

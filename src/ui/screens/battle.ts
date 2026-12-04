@@ -13,6 +13,7 @@ import { bondLabel, buildSquad, findStageById, isEliteStage, mergeItems, powerTo
 import { describeTarget, effectiveSpeed, nextSpeed, predictQueue, starCriteria, statusIconHTML, STATUS_UI } from './shared/battleView';
 import { showDialogue } from './shared/dialogue';
 import { getGraphics, GFX } from '../graphics';
+import { music, sfx } from '../audio';
 import { ftueStep } from '../../engine/ftue';
 import { bindContent, tilesHTML } from './shared/rewardView';
 import { btn, esc, fmt, h, injectStyles, Timers } from './shared/ui';
@@ -557,6 +558,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
           placeEnemies(e.enemyIds);
           const boss = e.enemyIds.some((id) => getUnit(b, id)?.boss);
           bg.classList.toggle('is-boss', boss);
+          music(boss ? 'boss' : 'battle');
           (title.querySelector('[data-w]') as HTMLElement).innerHTML = `Wave ${e.wave + 1} / ${e.totalWaves} &middot; Turn ${b.turn}`;
           waveSplash(boss ? 'BOSS' : `Wave ${e.wave + 1}`, boss ? `Wave ${e.wave + 1} of ${e.totalWaves}` : e.wave === 0 ? st.name : `${e.wave + 1} of ${e.totalWaves}`, boss);
           renderQueue();
@@ -575,6 +577,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
           const ult = e.skillIndex >= 2 && !e.passive;
           banner(`${icon(u?.element ?? 'ember', 14)} ${esc(u?.name ?? '')}: ${esc(sk?.name ?? '')}`, e.passive ? 'is-pas' : ult ? 'is-ult' : '');
           pushLog(`${u?.name ?? '?'} uses ${sk?.name ?? 'a skill'}${e.passive ? ' (passive)' : ''}.`);
+          sfx(ult ? 'ult' : 'skill');
           const lead = v && u ? animateSkill(v, u, e.skillIndex, e.targetIds, e.passive) : 0;
           if (ult && !skipping && G.flash) { const fl = h('div', 'efb-flash'); root.appendChild(fl); timers.timeout(() => fl.remove(), 400); }
           await wait(Math.max(e.passive ? 300 : 240, lead + 40)); break;
@@ -587,12 +590,12 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
             const adv = e.advantage === 'strong' ? '<small style="color:#ffb347">&#9650;</small>' : e.advantage === 'weak' ? '<small style="color:#7fc8ff">&#9660;</small>' : '';
             const col = e.dot ? ` style="color:${STATUS_UI[e.dot].color}"` : '';
             float(v, e.amount > 0 ? `<span${col}>${fmt(e.amount)}</span>${e.crit ? '!' : ''}${adv}` : 'Absorbed', e.crit ? 'is-crit' : e.amount > 0 ? '' : 'is-txt');
-            pulse(v, 'is-hit');
+            pulse(v, 'is-hit'); sfx(e.crit ? 'crit' : 'hit');
             if (e.crit && !skipping && G.flash) { const fl = h('div', 'efb-flash'); root.appendChild(fl); timers.timeout(() => fl.remove(), 400); }
           }
           await wait(e.crit ? 380 : e.dot ? 300 : 240); break;
         }
-        case 'heal': { const v = views.get(e.targetId); if (v) { v.hp = e.hpAfter; paintHp(v); } if (e.amount > 0) float(v, `+${fmt(e.amount)}`, 'is-heal'); pulse(v, 'is-healed', 500); await wait(240); break; }
+        case 'heal': { const v = views.get(e.targetId); if (v) { v.hp = e.hpAfter; paintHp(v); } if (e.amount > 0) float(v, `+${fmt(e.amount)}`, 'is-heal'); pulse(v, 'is-healed', 500); sfx('heal'); await wait(240); break; }
         case 'status_applied': {
           const v = views.get(e.targetId);
           if (v) { v.statuses = v.statuses.filter((s) => s.id !== e.status); v.statuses.push({ id: e.status, turns: e.turns }); paintStatuses(v); float(v, STATUS_UI[e.status].label, 'is-txt'); }
@@ -724,6 +727,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   }
 
   async function playVictory(stars: number): Promise<void> {
+    music(null); sfx('victory');
     const before = ctx.getSave();
     const first = !(st.id in before.progress.clearedStages);
     const claim: BattleClaim = { stageId: st.id, seed, squad: members.map((m) => m.inst.uid), auto: !usedManual, won: true, turns: b.turn, stars };
@@ -762,6 +766,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   const r0 = () => getResult(b);
 
   function showDefeat(reason?: 'wipe' | 'stalemate'): void {
+    music(null); sfx('defeat');
     const power = squadPower(ctx.getSave(), content);
     const tone = powerTone(power, st.recommendedPower);
     const body = h('div', 'efb-res');
