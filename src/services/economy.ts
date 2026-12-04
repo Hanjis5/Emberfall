@@ -15,7 +15,7 @@ import { ITEM, addCounter, addMetric, equip, unequip, dailyReset, getCounter, ad
 import { BOSS_ATTEMPTS_KEY, BOSS_DAMAGE_CAP, BOSS_SETTLED_KEY, BOSS_STAT_REF, BOSS_TIERS, bossOfDay, findAnyStage, runBossTrial, settleBossTrial, startBossTrial } from '../engine/modes';
 import { buildSquadMembers } from '../engine/squad';
 import { skipFtue } from '../engine/ftue';
-import { claimCalendar, claimLantern, collectWheelTokens, merchantBuy, spinWheel, weekendBonus, type EventInstance } from '../engine/events';
+import { cinderBuy, claimCalendar, claimLantern, collectWheelTokens, merchantBuy, spinWheel, weekendBonus, weekendCinders, type EventInstance } from '../engine/events';
 import type { BattleResult } from '../engine/types';
 import { addMail, claimAllMail, claimMail, getMail } from '../engine/mail';
 import { StoreError, cooldownRemaining, findItem, owns, passActive, type FullGrants, type Receipt, type ShopItem } from './catalog';
@@ -107,7 +107,8 @@ export class LocalEconomyService implements EconomyService {
       const bonus = weekend ? weekendBonus(stage, r.grants, weekend, now) : [];
       if (weekend && !bonus.length && weekend.type === 'weekend_double' && !weekend.live) throw new EconomyError('event_rewards_off');
       const b = bonus.length ? applyReward(r.save, { items: bonus }, rng, { now, heroRarity: this.heroRarity }) : null;
-      return { save: b ? b.save : r.save, result: { grants: r.grants, stars: r.stars, firstClear: r.firstClear, levelUps: r.levelUps, ...(bonus.length ? { bonus } : {}) } };
+      const c = weekend ? weekendCinders(b ? b.save : r.save, stage, weekend, now) : { save: b ? b.save : r.save, cinders: 0 };   // event currency, EVENT_SHOP_REWARDS only
+      return { save: c.save, result: { grants: r.grants, stars: r.stars, firstClear: r.firstClear, levelUps: r.levelUps, ...(bonus.length ? { bonus } : {}), ...(c.cinders ? { cinders: c.cinders } : {}) } };
     });
   }
 
@@ -273,20 +274,24 @@ export class LocalEconomyService implements EconomyService {
     });
   }
   claimCalendar(save: PlayerSave, event: EventInstance): TxnResult {
-    return this.event(save, 'calendar_claim', { event }, (s, rng, now) => claimCalendar(s, event, now, rng, { heroRarity: this.heroRarity }), (r) => ({ day: r.day, tokens: r.tokens, grants: r.grants }));
+    return this.event(save, 'calendar_claim', { event }, (s, rng, now) => claimCalendar(s, event, now, rng, { heroRarity: this.heroRarity }), (r) => ({ day: r.day, tokens: r.tokens, grants: r.grants, ...(r.cinders ? { cinders: r.cinders } : {}) }));
   }
   collectWheelTokens(save: PlayerSave, event: EventInstance): TxnResult {
     const daily = this.deps.content.quests.filter((q) => q.kind === 'daily').map((q) => q.id);
     return this.event(save, 'wheel_collect', { event }, (s, _r, now) => collectWheelTokens(s, event, now, daily), (r) => ({ gained: r.gained }));
   }
   spinWheel(save: PlayerSave, event: EventInstance): TxnResult {
-    return this.event(save, 'wheel_spin', { event }, (s, rng, now) => spinWheel(s, event, now, rng, { heroRarity: this.heroRarity }), (r) => ({ slice: r.slice.id, grants: r.grants }));
+    return this.event(save, 'wheel_spin', { event }, (s, rng, now) => spinWheel(s, event, now, rng, { heroRarity: this.heroRarity }), (r) => ({ slice: r.slice.id, grants: r.grants, ...(r.cinders ? { cinders: r.cinders } : {}) }));
   }
   merchantBuy(save: PlayerSave, event: EventInstance, slot: number): TxnResult {
     return this.event(save, 'merchant_buy', { event, slot }, (s, rng, now) => merchantBuy(s, event, slot, now, rng, { heroRarity: this.heroRarity }), (r) => ({ item: r.item.id, grants: r.grants }));
   }
   claimLantern(save: PlayerSave, event: EventInstance): TxnResult {
-    return this.event(save, 'lantern_claim', { event }, (s, rng, now) => claimLantern(s, event, now, rng, { heroRarity: this.heroRarity }), (r) => ({ charges: r.charges, grants: r.grants }));
+    return this.event(save, 'lantern_claim', { event }, (s, rng, now) => claimLantern(s, event, now, rng, { heroRarity: this.heroRarity }), (r) => ({ charges: r.charges, grants: r.grants, ...(r.cinders ? { cinders: r.cinders } : {}) }));
+  }
+  /** Cinder Shop: paid with Cinders only. `item` is the id of an item in this rotation's stock. */
+  cinderBuy(save: PlayerSave, event: EventInstance, item: string): TxnResult {
+    return this.event(save, 'cinder_buy', { event, item }, (s, rng, now) => cinderBuy(s, event, item, now, rng, { heroRarity: this.heroRarity }), (r) => ({ item: r.item.id, price: r.item.price, grants: r.grants }));
   }
   skipTutorial(save: PlayerSave): TxnResult {
     return this.commit(save, 'ftue_skip', {}, (s) => {
@@ -390,6 +395,7 @@ function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSa
     case 'wheel_spin': return e.spinWheel(before, inp.event);
     case 'merchant_buy': return e.merchantBuy(before, inp.event, inp.slot);
     case 'lantern_claim': return e.claimLantern(before, inp.event);
+    case 'cinder_buy': return e.cinderBuy(before, inp.event, inp.item);
     case 'sweep': return e.sweepStage(before, stage(inp.stageId), inp.times);
     case 'energy': return e.startStage(before, stage(inp.stageId));
     case 'quest_claim': { const q = content.quests.find((x) => x.id === inp.questId); if (!q) throw new EconomyError('unknown_quest'); return e.claimQuest(before, q); }

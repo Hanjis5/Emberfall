@@ -20,7 +20,8 @@ export interface CloudBackup { slot: number; savedAt: number; reason: string }
 export type PushResult = { kind: 'ok' } | { kind: 'remote_won'; save: PlayerSave } | { kind: 'corrected'; save: PlayerSave; reason: string } | { kind: 'offline' } | { kind: 'error'; code: string };
 export interface BossStartResult { seed: number; expiresAt: number; day: number; bossId: string; attemptsLeft: number }
 export interface BossSubmitResult { day: number; bossId: string; damage: number; best: number; improved: boolean; rank: number; total: number }
-export interface EventsView { now: number; events: EventInstance[]; upcoming: EventInstance[]; rewardsLive: boolean }
+/** `shopLive`: the server's EVENT_SHOP_REWARDS switch (Cinders paid and the Cinder Shop open). Absent from older servers = off. */
+export interface EventsView { now: number; events: EventInstance[]; upcoming: EventInstance[]; rewardsLive: boolean; shopLive?: boolean }
 export interface ArenaOpponent { id: string; name: string; rating: number; tier: string; bot: boolean; power: number; heroes: { defId: string; level: number; stars: number }[] }
 export interface ArenaMe {
   unlocked: boolean; unlockStage: string; rewards: boolean;

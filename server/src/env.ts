@@ -9,6 +9,8 @@ export interface Env {
   ARENA_REWARDS?: string;
   /** '1' lets live-event rewards be claimed (calendar, wheel, merchant, lantern chest, weekend double drops). OFF until the owner approves the numbers. */
   EVENT_REWARDS?: string;
+  /** '1' pays Cinders (the event currency) on event claims and opens the Cinder Shop. Separate from EVENT_REWARDS; OFF until the owner approves the amounts. */
+  EVENT_SHOP_REWARDS?: string;
   /** 'local' only for wrangler dev on this machine. Anything else (or unset) is treated as not local. Set to "production" at go-live. */
   ENVIRONMENT?: string;
   /** '1' lets an owner-granted admin account skip economy replay (dev tooling). Default off. The Worker refuses every request if it is on outside a local environment. */

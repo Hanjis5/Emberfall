@@ -19,12 +19,12 @@ const DAILY_IDS = dailyIdsOf(CONTENT.quests);
 export const CLOCK_SKEW_MS = 10 * 60_000;
 export const MAX_TXNS_PER_CLAIM = 200;
 /** Event claims are online-only: their timestamp must be within this of the server clock when they arrive, so backdating cannot reach an event that has closed. */
-const EVENT_TYPE_FOR: Record<string, EventType> = { calendar_claim: 'login_calendar', wheel_collect: 'ember_wheel', wheel_spin: 'ember_wheel', merchant_buy: 'wandering_merchant', lantern_claim: 'lantern_chest' };
-const EVENT_INPUT_KEYS: Record<string, string[]> = { calendar_claim: ['event'], wheel_collect: ['event'], wheel_spin: ['event'], lantern_claim: ['event'], merchant_buy: ['event', 'slot'] };
+const EVENT_TYPE_FOR: Record<string, EventType> = { calendar_claim: 'login_calendar', wheel_collect: 'ember_wheel', wheel_spin: 'ember_wheel', merchant_buy: 'wandering_merchant', lantern_claim: 'lantern_chest', cinder_buy: 'cinder_shop' };
+const EVENT_INPUT_KEYS: Record<string, string[]> = { calendar_claim: ['event'], wheel_collect: ['event'], wheel_spin: ['event'], lantern_claim: ['event'], merchant_buy: ['event', 'slot'], cinder_buy: ['event', 'item'] };
 
 /** Kinds the server will replay. Purchases and promo codes need server-side receipt/promo tables that do not exist yet; admin edits are not replayable. */
 const REPLAYABLE = new Set<TxnKind>(['stage_clear', 'sweep', 'energy', 'energy_refill', 'energy_free', 'quest_claim', 'summon', 'level_up', 'star_up', 'ascend', 'gear_enhance', 'gear_salvage',
-  'equip', 'shop_visit', 'ftue_skip', 'calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim', 'boss_trial', 'boss_start', 'boss_settle', 'shop_convert', 'daily_chest', 'mail_claim']);
+  'equip', 'shop_visit', 'ftue_skip', 'calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim', 'cinder_buy', 'boss_trial', 'boss_start', 'boss_settle', 'shop_convert', 'daily_chest', 'mail_claim']);
 export const UNSUPPORTED_ONLINE = new Set<TxnKind>(['purchase', 'promo_redeem', 'admin', 'starter']);
 
 export async function logSecurity(env: Env, accountId: string | null, kind: string, detail: unknown): Promise<void> {

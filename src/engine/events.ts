@@ -1,4 +1,5 @@
-// Live events (pure): login calendar, weekend double drops, Ember Wheel, Wandering Merchant, Lantern Chest.
+// Live events (pure): login calendar, weekend double drops, Ember Wheel, Wandering Merchant, Lantern Chest, and the Cinder Shop
+// (Cinders: an event-only currency earned from the other events, spent only in the Cinder Shop).
 // The server owns the schedule (when each event runs, in server time). These rules are shared so the app and the server replay every
 // event claim identically. Rewards are paid only while the instance says `live` (the server's EVENT_REWARDS switch).
 import type { PlayerSave, Quest, Reward, RewardItem, Stage } from '../core/types';
@@ -6,10 +7,11 @@ import { hashSeed, mulberry32 } from '../core/rng';
 import { ITEM, addCounter, applyReward, getCounter, DAY_MS, type ApplyOpts } from './rewards';
 import type { Grant } from './types';
 
-export type EventType = 'login_calendar' | 'weekend_double' | 'ember_wheel' | 'wandering_merchant' | 'lantern_chest';
-export interface EventInstance { id: string; type: EventType; start: number; end: number; config: Record<string, number>; live: boolean }
+export type EventType = 'login_calendar' | 'weekend_double' | 'ember_wheel' | 'wandering_merchant' | 'lantern_chest' | 'cinder_shop';
+/** `live` is the server's EVENT_REWARDS switch; `cinders` is its separate EVENT_SHOP_REWARDS switch (Cinders paid, Cinder Shop open). */
+export interface EventInstance { id: string; type: EventType; start: number; end: number; config: Record<string, number>; live: boolean; cinders?: boolean }
 export const FOREVER = Number.MAX_SAFE_INTEGER;
-export const EVENT_KINDS = ['calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim'] as const;
+export const EVENT_KINDS = ['calendar_claim', 'wheel_collect', 'wheel_spin', 'merchant_buy', 'lantern_claim', 'cinder_buy'] as const;
 export const eventOpen = (e: Pick<EventInstance, 'start' | 'end'>, now: number): boolean => now >= e.start && now < e.end;
 export const utcDayNo = (ms: number): number => Math.floor(ms / DAY_MS);
 
@@ -22,7 +24,15 @@ function gate(save: PlayerSave, e: EventInstance, type: EventType, now: number):
   return null;
 }
 const setCounter = (s: PlayerSave, key: string, v: number): PlayerSave => addCounter(s, key, v - getCounter(s, key));
-export const EV = { calDay: 'event:cal_day', calLast: 'event:cal_last', wheelDay: 'event:wheel_day', wheelGot: 'event:wheel_got', lanternCharges: 'event:lantern_charges', lanternAt: 'event:lantern_at', merchant: 'event:merch:' } as const;
+export const EV = { calDay: 'event:cal_day', calLast: 'event:cal_last', wheelDay: 'event:wheel_day', wheelGot: 'event:wheel_got', lanternCharges: 'event:lantern_charges', lanternAt: 'event:lantern_at', merchant: 'event:merch:',
+  cinders: 'event:cinders', cinderStageDay: 'event:cinder_stage_day', cinderStageGot: 'event:cinder_stage_got', cinderShop: 'event:cshop:' } as const;
+
+// ---------------------------------------------------------------- Cinders (event currency; earned only from event claims, never bought, never converted from gems)
+/** PROPOSED amounts (docs/ECONOMY-7DAY.md). Paid only while both switches are on (instance `live` and `cinders`). */
+export const CINDERS = { calendar: 10, lantern: 3, wheelSpin: 2, weekendClear: 2, weekendDailyCap: 20 } as const;
+export const cindersOn = (e: Pick<EventInstance, 'live' | 'cinders'>): boolean => e.live && e.cinders === true;
+export const cinderBalance = (save: PlayerSave): number => getCounter(save, EV.cinders);
+const payCinders = (s: PlayerSave, e: EventInstance, n: number): PlayerSave => (cindersOn(e) && n > 0 ? addCounter(s, EV.cinders, n) : s);
 
 // ---------------------------------------------------------------- 28-day login calendar
 export const CALENDAR_DAYS = 28;
@@ -40,7 +50,7 @@ export const CALENDAR: CalendarDay[] = Array.from({ length: CALENDAR_DAYS }, (_,
   if (day % 7 === 6) items.push({ kind: 'energy', amount: 30 });
   return { items, tokens: day % 7 === 3 || day % 7 === 5 ? 1 : 0 };
 });
-export function claimCalendar(save: PlayerSave, e: EventInstance, now: number, rng: () => number, o: ApplyOpts = {}): (({ ok: true; save: PlayerSave; grants: Grant[]; day: number; tokens: number }) | Fail) {
+export function claimCalendar(save: PlayerSave, e: EventInstance, now: number, rng: () => number, o: ApplyOpts = {}): (({ ok: true; save: PlayerSave; grants: Grant[]; day: number; tokens: number; cinders: number }) | Fail) {
   const bad = gate(save, e, 'login_calendar', now); if (bad) return bad;
   const today = utcDayNo(now);
   if (getCounter(save, EV.calLast) >= today) return fail(save, 'already_claimed');
@@ -48,7 +58,8 @@ export function claimCalendar(save: PlayerSave, e: EventInstance, now: number, r
   const r = applyReward(save, { items: entry.items }, rng, { ...o, now });
   let s = setCounter(setCounter(r.save, EV.calDay, claimed + 1), EV.calLast, today);
   if (entry.tokens) s = addCounter(s, ITEM.wheelToken, entry.tokens);
-  return { ok: true, save: s, grants: r.grants, day: (claimed % CALENDAR_DAYS) + 1, tokens: entry.tokens };
+  const cinders = cindersOn(e) ? CINDERS.calendar : 0;
+  return { ok: true, save: payCinders(s, e, cinders), grants: r.grants, day: (claimed % CALENDAR_DAYS) + 1, tokens: entry.tokens, cinders };
 }
 export const calendarClaimedToday = (save: PlayerSave, now: number): boolean => getCounter(save, EV.calLast) >= utcDayNo(now);
 
@@ -86,12 +97,13 @@ export function collectWheelTokens(save: PlayerSave, e: EventInstance, now: numb
   return { ok: true, save: addCounter(setCounter(setCounter(save, EV.wheelDay, today), EV.wheelGot, allowance), ITEM.wheelToken, gain), gained: gain };
 }
 /** One spin costs one wheel token. There is no other way to pay. */
-export function spinWheel(save: PlayerSave, e: EventInstance, now: number, rng: () => number, o: ApplyOpts = {}): ({ ok: true; save: PlayerSave; slice: WheelSlice; grants: Grant[] }) | Fail {
+export function spinWheel(save: PlayerSave, e: EventInstance, now: number, rng: () => number, o: ApplyOpts = {}): ({ ok: true; save: PlayerSave; slice: WheelSlice; grants: Grant[]; cinders: number }) | Fail {
   const bad = gate(save, e, 'ember_wheel', now); if (bad) return bad;
   if (wheelTokens(save) < 1) return fail(save, 'no_token');
   const slice = pickSlice(rng);
   const r = applyReward(addCounter(save, ITEM.wheelToken, -1), { items: slice.items }, rng, { ...o, now });
-  return { ok: true, save: r.save, slice, grants: r.grants };
+  const cinders = cindersOn(e) ? CINDERS.wheelSpin : 0;
+  return { ok: true, save: payCinders(r.save, e, cinders), slice, grants: r.grants, cinders };
 }
 
 // ---------------------------------------------------------------- Wandering Merchant (gold or Gear Dust only)
@@ -151,7 +163,7 @@ export const lanternNextMs = (save: PlayerSave, e: EventInstance, now: number): 
   return st.charges >= (e.config.maxCharges ?? LANTERN_MAX) ? 0 : Math.max(0, st.at + period - now);
 };
 /** gold 1,000-3,000, Gear Dust 3-6, and now and then (3%) 3 gems. */
-export function claimLantern(save: PlayerSave, e: EventInstance, now: number, rng: () => number, o: ApplyOpts = {}): ({ ok: true; save: PlayerSave; grants: Grant[]; charges: number }) | Fail {
+export function claimLantern(save: PlayerSave, e: EventInstance, now: number, rng: () => number, o: ApplyOpts = {}): ({ ok: true; save: PlayerSave; grants: Grant[]; charges: number; cinders: number }) | Fail {
   const bad = gate(save, e, 'lantern_chest', now); if (bad) return bad;
   const st = lanternState(save, e, now);
   if (st.charges < 1) return fail(save, 'not_ready');
@@ -160,7 +172,8 @@ export function claimLantern(save: PlayerSave, e: EventInstance, now: number, rn
   if (rng() < 0.03) items.push({ kind: 'diamonds', amount: 3 });
   const r = applyReward(save, { items }, rng, { ...o, now });
   const left = st.charges - 1;
-  return { ok: true, save: setCounter(setCounter(r.save, EV.lanternCharges, left), EV.lanternAt, st.charges >= max ? now : st.at), grants: r.grants, charges: left };
+  const cinders = cindersOn(e) ? CINDERS.lantern : 0;
+  return { ok: true, save: payCinders(setCounter(setCounter(r.save, EV.lanternCharges, left), EV.lanternAt, st.charges >= max ? now : st.at), e, cinders), grants: r.grants, charges: left, cinders };
 }
 
 // ---------------------------------------------------------------- weekend double drops (story stages only)
@@ -175,6 +188,51 @@ export function weekendBonus(stage: Pick<Stage, 'id'>, grants: Grant[], e: Event
   if (gold * extra > 0) out.push({ kind: 'gold', amount: gold * extra });
   if (dust * extra > 0) out.push({ kind: 'dust', amount: dust * extra });
   return out;
+}
+
+/** Cinders for a weekend story clear: CINDERS.weekendClear each, at most CINDERS.weekendDailyCap per UTC day. Only with both switches on. */
+export function weekendCinders(save: PlayerSave, stage: Pick<Stage, 'id'>, e: EventInstance, now: number): { save: PlayerSave; cinders: number } {
+  if (e.type !== 'weekend_double' || !cindersOn(e) || !eventOpen(e, now) || !isStoryStage(stage)) return { save, cinders: 0 };
+  const today = utcDayNo(now), got = getCounter(save, EV.cinderStageDay) === today ? getCounter(save, EV.cinderStageGot) : 0;
+  const n = Math.max(0, Math.min(CINDERS.weekendClear, CINDERS.weekendDailyCap - got));
+  if (!n) return { save, cinders: 0 };
+  return { save: addCounter(setCounter(setCounter(save, EV.cinderStageDay, today), EV.cinderStageGot, got + n), EV.cinders, n), cinders: n };
+}
+
+// ---------------------------------------------------------------- Cinder Shop (Cinders only; weekly rotation scheduled by the server)
+export interface CinderItem { id: string; label: string; items: RewardItem[]; price: number; limit: number }
+/** PROPOSED. Each rotation shows CINDER_SLOTS of these (seeded by the rotation id, the same for everyone) plus one featured item. */
+export const CINDER_POOL: CinderItem[] = [
+  { id: 'gold_s', label: '8,000 gold', items: [g(8_000)], price: 10, limit: 5 },
+  { id: 'gold_l', label: '25,000 gold', items: [g(25_000)], price: 30, limit: 2 },
+  { id: 'dust', label: '20 Gear Dust', items: [{ kind: 'dust', amount: 20 }], price: 20, limit: 3 },
+  { id: 'shards', label: '10 Echo Shards', items: [{ kind: 'shards', amount: 10 }], price: 25, limit: 3 },
+  { id: 'energy', label: '40 Energy', items: [{ kind: 'energy', amount: 40 }], price: 20, limit: 2 },
+  { id: 'scroll', label: 'Standard Scroll', items: [{ kind: 'summon_scroll', tier: 'standard', amount: 1 }], price: 40, limit: 2 },
+];
+/** The featured slot alternates by rotation: gems on even rotations, a Premium Scroll on odd ones. One of each per rotation at most. */
+export const CINDER_FEATURED: CinderItem[] = [
+  { id: 'gems', label: '20 Gems', items: [{ kind: 'diamonds', amount: 20 }], price: 90, limit: 1 },
+  { id: 'premium', label: 'Premium Scroll', items: [{ kind: 'summon_scroll', tier: 'premium', amount: 1 }], price: 200, limit: 1 },
+];
+export const CINDER_SLOTS = 4;
+export function cinderStock(e: Pick<EventInstance, 'id' | 'config'>): CinderItem[] {
+  const rng = mulberry32(hashSeed('cinder_shop', e.id)), left = [...CINDER_POOL], out: CinderItem[] = [];
+  while (out.length < CINDER_SLOTS && left.length) out.push(left.splice(Math.floor(rng() * left.length) % left.length, 1)[0]!);
+  const rot = Math.abs(Math.trunc(e.config.rotation ?? 0));
+  return [...out, CINDER_FEATURED[rot % CINDER_FEATURED.length]!];
+}
+export const cinderKey = (eventId: string, itemId: string): string => `${EV.cinderShop}${eventId}:${itemId}`;
+export const cinderBought = (save: PlayerSave, eventId: string, itemId: string): number => getCounter(save, cinderKey(eventId, itemId));
+export function cinderBuy(save: PlayerSave, e: EventInstance, itemId: string, now: number, rng: () => number, o: ApplyOpts = {}): ({ ok: true; save: PlayerSave; item: CinderItem; grants: Grant[] }) | Fail {
+  const bad = gate(save, e, 'cinder_shop', now); if (bad) return bad;
+  if (e.cinders !== true) return fail(save, 'shop_rewards_off');
+  const item = typeof itemId === 'string' ? cinderStock(e).find((x) => x.id === itemId) : undefined;
+  if (!item) return fail(save, 'no_such_item');
+  if (cinderBought(save, e.id, item.id) >= item.limit) return fail(save, 'sold_out');
+  if (cinderBalance(save) < item.price) return fail(save, 'not_enough_cinders');
+  const r = applyReward(addCounter(save, EV.cinders, -item.price), { items: item.items }, rng, { ...o, now });
+  return { ok: true, save: addCounter(r.save, cinderKey(e.id, item.id), 1), item, grants: r.grants };
 }
 
 /** Is a claimed daily quest list long enough for tokens? (helper for the UI) */

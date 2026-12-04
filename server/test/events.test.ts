@@ -38,7 +38,7 @@ describe('the schedule is the server\'s, in server time', () => {
   it('permanent events are always on; the weekend and the merchant only inside their windows', async () => {
     const app = makeApp(MON); const p = await player(app);
     const types = async () => (await events(app, p)).events.map((e) => e.type).sort();
-    expect(await types()).toEqual(['ember_wheel', 'lantern_chest', 'login_calendar']);                         // Monday noon
+    expect(await types()).toEqual(['cinder_shop', 'ember_wheel', 'lantern_chest', 'login_calendar']);                         // Monday noon
     app.clock.t = TUE_VISIT; expect(await types()).toContain('wandering_merchant');                            // Tuesday 17:00
     app.clock.t = Date.UTC(2026, 11, 8, 20, 0, 0); expect(await types()).not.toContain('wandering_merchant');   // 20:00 sharp: closed
     app.clock.t = SAT; const sat = await events(app, p);

@@ -33,3 +33,12 @@ describe('Events visibility', () => {
     expect(RAW['../src/ui/screens/shared/events.ts']).not.toMatch(/new Date|getUTCDay|Date\.now/);
   });
 });
+
+describe('Cinder Shop visibility', () => {
+  it('lives on the Events screen (behind the cloud service) and its buy buttons are disabled unless the server says the shop is live', () => {
+    const ev = RAW['../src/ui/screens/events.ts']!;
+    expect(ev).toMatch(/const shopOn = live && v\.shopLive === true;/);
+    expect(ev).toMatch(/if \(sold \|\| !shopOn \|\| cinderBalance\(save\) < it\.price\) b\.setAttribute\('disabled', ''\)/);
+    expect(ev.indexOf('if (!cloud) {')).toBeLessThan(ev.indexOf('cinderStock('));
+  });
+});

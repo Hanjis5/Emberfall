@@ -3,7 +3,7 @@
 import type { EventInstance } from '../engine/events';
 import type { GearSlot, MailMsg, PlayerSave, Reward, Stage, Quest } from './types';
 
-export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep' | 'gear_enhance' | 'gear_salvage' | 'boss_trial' | 'boss_start' | 'boss_settle' | 'shop_visit' | 'ftue_skip' | 'calendar_claim' | 'wheel_collect' | 'wheel_spin' | 'merchant_buy' | 'lantern_claim';
+export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep' | 'gear_enhance' | 'gear_salvage' | 'boss_trial' | 'boss_start' | 'boss_settle' | 'shop_visit' | 'ftue_skip' | 'calendar_claim' | 'wheel_collect' | 'wheel_spin' | 'merchant_buy' | 'lantern_claim' | 'cinder_buy';
 export interface EconomyTxn {
   id: string;            // `${accountId}:${nonce}`
   kind: TxnKind; at: number; nonce: number; seed: number;
@@ -52,6 +52,8 @@ export interface EconomyService {
   spinWheel(save: PlayerSave, event: EventInstance): TxnResult;
   merchantBuy(save: PlayerSave, event: EventInstance, slot: number): TxnResult;
   claimLantern(save: PlayerSave, event: EventInstance): TxnResult;
+  /** Cinder Shop purchase (Cinders only, per-rotation limits). */
+  cinderBuy(save: PlayerSave, event: EventInstance, item: string): TxnResult;
   /** The tutorial's Skip button. A transaction because skipping changes what the first summon gives. */
   skipTutorial(save: PlayerSave): TxnResult;
   spendOnHero(save: PlayerSave, action: { kind: 'level_up' | 'star_up' | 'ascend'; heroUid: string; levels?: number }): TxnResult;

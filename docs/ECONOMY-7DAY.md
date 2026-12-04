@@ -140,3 +140,47 @@ Week-one gem effect (`npx vite-node tests/econ-events.ts 20 7`, 20 seeds, all ev
 | dedicated | 2,036 | +2.6% | 15 / 5 / 4 gems |
 
 The median player is under the 5% target. The casual profile lands slightly above it because the wheel tokens come from daily quests and the 15-gem day 7 is a bigger share of a smaller base. The sim noise is about +/-1.5 points.
+
+## Events batch 2, part 1: Cinders and the Cinder Shop (PROPOSED, not approved; `EVENT_SHOP_REWARDS = "0"`)
+
+Cinders are an event-only currency. They are earned only from event claims, cannot be bought, and cannot be converted from gems. They are spent only in the Cinder Shop. Nothing below is paid until the owner approves it and sets `EVENT_SHOP_REWARDS = "1"` (it also needs `EVENT_REWARDS = "1"`).
+
+### Cinder sources (PROPOSED)
+
+| Source | Cinders |
+|---|---|
+| Login calendar claim | 10 per claim (1 a day) |
+| Lantern Chest | 3 per chest opened |
+| Ember Wheel | 2 per spin (spins still need a token) |
+| Weekend double: story stage clear | 2 per clear, at most 20 per UTC day (Sat and Sun) |
+
+Week-one Cinders earned (sim, 20 seeds): casual about 154, regular about 213, dedicated about 230.
+
+### Cinder Shop (PROPOSED)
+
+Rotation: one server-scheduled row per week in the `events` table (`cshop:<week>`, Monday 00:00 to Monday 00:00 UTC, config `{ rotation: <week> }`). Each rotation shows 4 of the 6 regular items (picked by the rotation id, the same for everyone) plus one featured item that alternates: gems on even rotations, a Premium Scroll on odd ones. Limits are per rotation and reset with the next one.
+
+| Item | Price (Cinders) | Limit per rotation |
+|---|---|---|
+| 8,000 gold | 10 | 5 |
+| 25,000 gold | 30 | 2 |
+| 20 Gear Dust | 20 | 3 |
+| 10 Echo Shards | 25 | 3 |
+| 40 Energy | 20 | 2 |
+| Standard Scroll | 40 | 2 |
+| Featured, even rotations: 20 Gems | 90 | 1 |
+| Featured, odd rotations: Premium Scroll | 200 | 1 |
+
+At most 20 gems or 1 Premium Scroll per week can come from the shop.
+
+### Week-one effect (`npx vite-node tests/econ-combined.ts 20`)
+
+"Off" = no boss ranking, Arena or events. "All on" = boss ranking (median) + Arena + events batch 1. "+ shop" adds Cinders and the shop; the simulated player saves for the featured item first, then buys scroll, shards, gold, dust, energy.
+
+| Profile | Gems off | All on | All on + shop (gems week) | All on + shop (Premium week) | Shop-only gems | Summons off / all on / + shop (gems wk) / + shop (Premium wk) |
+|---|---|---|---|---|---|---|
+| casual | 1,624 | +6.6% | +7.4% | +6.6% | +20 gems (+0.7 pts) | 30.1 / 33.4 / 33.9 / 33.4 |
+| **regular** | **1,786** | **+6.2%** | **+7.5%** | **+6.6%** | **+20 gems (+1.3 pts)** | **35.0 / 38.5 / 40.2 / 39.1** |
+| dedicated | 1,976 | +6.1% | +6.7% | +6.2% | +20 gems (+0.5 pts) | 42.0 / 46.3 / 46.0 / 47.3 |
+
+The regular (median) player stays under the +8% week-one target in the worst case (a gems rotation). The shop adds about 1-2 summons a week for a regular player (Standard Scrolls, plus gold that turns into gold summons, or the Premium Scroll). In a Premium week the casual player in the sim is still saving for the 200-Cinder scroll at day 7 and buys nothing. Points vs "all on" differ slightly from 20/1,786 because extra gems shift later pulls; sim noise is about +/-1.5 points.

@@ -14,7 +14,7 @@ import type { SquadMember, StatBonus } from '../src/engine/types';
 import { SUMMON_COST } from '../src/engine/summon';
 import { fight, stages, starterIds } from './engine-balance-sim';
 import { lbMail } from '../src/engine/leaderboard';
-import { FOREVER, LANTERN_MAX, LANTERN_PERIOD_MS, claimCalendar, claimLantern, collectWheelTokens, spinWheel, type EventInstance, type EventType } from '../src/engine/events';
+import { FOREVER, LANTERN_MAX, LANTERN_PERIOD_MS, cinderBalance, cinderBought, cinderBuy, cinderStock, claimCalendar, claimLantern, collectWheelTokens, isStoryStage, spinWheel, weekendCinders, type EventInstance, type EventType } from '../src/engine/events';
 import { ARENA_ATTACKS_PER_DAY, ARENA_START_RATING, applyDelta, arenaDayGold, arenaDayMailId, arenaFight, arenaUnlocked, arenaWeek, arenaWeekMailId, attackerDelta, botId, botRatingOf, botSnapshot, ratingAtWeek, takeSnapshot, tierFor } from '../src/engine/arena';
 import { addMail, claimMail } from '../src/engine/mail';
 
@@ -37,10 +37,12 @@ const bondBonus = (defIds: string[]): StatBonus => {
 };
 
 /** `leaderboard`: the player's finishing percentile (0 = best) among a notional field of 1,000 daily boss players; default 0.5; false = leaderboard off. */
-export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: boolean; noWeek2?: boolean; noElite?: boolean; leaderboard?: number | false; arena?: boolean; events?: boolean | EventType[] }
+export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: boolean; noWeek2?: boolean; noElite?: boolean; leaderboard?: number | false; arena?: boolean; events?: boolean | EventType[];
+  /** Cinders + Cinder Shop (needs `events`). true / 'gems': week one's rotation features the gems item (the gem worst case); 'premium': it features the Premium Scroll. */
+  shop?: boolean | 'gems' | 'premium' }
 
 
-export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; ultraByDay: number[]; firstClearPower: Map<string, number>; bossDmg: number[]; arena: { log: { day: number; rating: number; winRate: number }[]; wins: number; played: number; rating: number } } {
+export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; ultraByDay: number[]; firstClearPower: Map<string, number>; bossDmg: number[]; arena: { log: { day: number; rating: number; winRate: number }[]; wins: number; played: number; rating: number }; cinders: { earned: number; spent: number } } {
   const hardStages = stages.map(s => variantStage(s, 'hard')), nmStages = stages.map(s => variantStage(s, 'nightmare')), dungeons = allDungeonStages();
   const eliteStages = opts.noElite ? [] : chapters.map(c => eliteStageFor(c.id, chapters, enemies)).filter((x): x is NonNullable<typeof x> => !!x);
   const rng = mulberry32(seed);
@@ -67,7 +69,25 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
   // Arena (opt-in): after 3-5, 5 attacks a day on the weakest bot offered; weekly tier + daily win gold arrive as mail the next day / week.
   let arenaRating = ARENA_START_RATING, arenaWeekNo = -1, arenaDayDone = -1, arenaWins = 0, arenaPlayed = 0, arenaDayWins = { player: 0, bot: 0 }, arenaOwedDay: number | null = null, arenaOwedWeek: { week: number; rating: number } | null = null, arenaUsedWeek = false;
   const eventRng = mulberry32(seed * 104729 + 7);               // events also get their own stream
-  const evOf = (type: EventType): EventInstance => ({ id: type, type, start: 0, end: FOREVER, config: type === 'lantern_chest' ? { periodMs: LANTERN_PERIOD_MS, maxCharges: LANTERN_MAX } : {}, live: true });
+  const shopOn = !!opts.shop && !!opts.events;
+  const evOf = (type: EventType): EventInstance => ({ id: type, type, start: 0, end: FOREVER, config: type === 'lantern_chest' ? { periodMs: LANTERN_PERIOD_MS, maxCharges: LANTERN_MAX } : {}, live: true, cinders: shopOn });
+  // Cinder Shop: weekly rotations from t0's Monday (t0 is a Monday); the featured slot alternates gems / Premium Scroll by rotation number.
+  const week0 = startOfUtcDay(t0), rotOffset = opts.shop === 'premium' ? 1 : 0;
+  const shopOf = (now: number): EventInstance => { const w = Math.floor((now - week0) / (7 * DAY_MS)); return { id: `cshop:${w}`, type: 'cinder_shop', start: week0 + w * 7 * DAY_MS, end: week0 + (w + 1) * 7 * DAY_MS, config: { rotation: w + rotOffset }, live: true, cinders: true }; };
+  const weekendOf = (now: number): EventInstance => { const w = Math.floor((now - week0) / (7 * DAY_MS)), mon = week0 + w * 7 * DAY_MS; return { id: `weekend:${w}`, type: 'weekend_double', start: mon + 5 * DAY_MS, end: mon + 7 * DAY_MS, config: { mult: 2 }, live: true, cinders: true }; };
+  const SHOP_ORDER = ['scroll', 'shards', 'gold_l', 'gold_s', 'dust', 'energy'];
+  // A player who saves for the featured item first (worst case for gems), then buys the rest in a fixed order.
+  const shopVisit = (now: number) => {
+    const e = shopOf(now), stock = cinderStock(e), feat = stock[stock.length - 1]!;
+    for (let guard = 0; guard < 40; guard++) {
+      if (cinderBought(s, e.id, feat.id) < feat.limit && cinderBalance(s) >= feat.price) { const r = cinderBuy(s, e, feat.id, now, eventRng, { heroRarity }); if (r.ok) { set(r.save, 'event:shop'); cinders.spent += feat.price; continue; } }
+      const reserve = cinderBought(s, e.id, feat.id) < feat.limit ? feat.price : 0;
+      const it = SHOP_ORDER.map((id) => stock.find((x) => x.id === id)).find((x) => x && cinderBought(s, e.id, x.id) < x.limit && cinderBalance(s) - x.price >= reserve);
+      if (!it) break;
+      const r = cinderBuy(s, e, it.id, now, eventRng, { heroRarity }); if (!r.ok) break; set(r.save, 'event:shop'); cinders.spent += it.price;
+    }
+  };
+  const cinders = { earned: 0, spent: 0 };
   const dailyIds = quests.filter(q => q.kind === 'daily').map(q => q.id);
   const arenaRng = mulberry32(seed * 7919 + 13);               // its own stream, so switching the Arena on does not reshuffle the rest of the run
   const arenaLog: { day: number; rating: number; winRate: number }[] = [];
@@ -173,6 +193,7 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
         for (let i = 0; evOn('lantern_chest') && i < 4; i++) { const l = claimLantern(s, evOf('lantern_chest'), now, eventRng, { heroRarity }); if (!l.ok) break; set(l.save, 'event:lantern'); }
         const col = evOn('ember_wheel') ? collectWheelTokens(s, evOf('ember_wheel'), now, dailyIds) : null; if (col?.ok) s = col.save;
         for (let i = 0; evOn('ember_wheel') && i < 20; i++) { const w = spinWheel(s, evOf('ember_wheel'), now, eventRng, { heroRarity }); if (!w.ok) break; set(w.save, 'event:wheel'); }
+        if (shopOn) shopVisit(now);
       }
       if (opts.arena) {
         const week = arenaWeek(now), dayNo = Math.floor(now / DAY_MS);
@@ -231,6 +252,7 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
           wins++; const ch = isVariant ? undefined : chapters.find(c => c.id === target.chapter)!;
           const was = target.id in cleared;
           set(completeStage(s, target, res, rng, { now, chapter: ch, heroRarity }).save, was ? 'stage repeat' : isElite ? 'elite first clear' : isVariant ? 'variant first clear' : 'stage first clear');
+          if (shopOn && isStoryStage(target)) s = weekendCinders(s, target, weekendOf(now), now).save;   // weekend story clears (Cinders only; the sim does not model the gold/dust double)
           if (!was) { firstClearDay.set(target.id, day); firstClearPower.set(target.id, pw); }
           if (!was && target === front) losses = 0;
           if (ch1Day === null && stages.filter(x => x.chapter === 1).every(x => x.id in s.progress.clearedStages)) ch1Day = day;
@@ -249,5 +271,5 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
       stagesCleared: Object.keys(s.progress.clearedStages).filter(k => !k.includes(':') && !k.startsWith('elite_')).length, chapter: s.progress.chapterUnlocked, accountLevel: accountLevel(s).level, squadPower: power(), battles: battles - before.b, wins: wins - before.w,
       heroes: s.heroes.length, gearPieces: s.gear.length, hardBattles: hardB, dungeonBattles: dgB, gearLevels: s.gear.reduce((a, g) => a + g.level - 1, 0), dust: getCounter(s, ITEM.dust), bossTier: bossTierToday, eliteBattles: eliteB });
   }
-  return { rows, save: s, ultraByDay, ch1Day, firstDayWith: id => firstClearDay.get(id) ?? null, bySource, bySummon, firstClearPower, bossDmg, arena: { log: arenaLog, wins: arenaWins, played: arenaPlayed, rating: arenaRating } };
+  return { rows, save: s, ultraByDay, ch1Day, firstDayWith: id => firstClearDay.get(id) ?? null, bySource, bySummon, firstClearPower, bossDmg, arena: { log: arenaLog, wins: arenaWins, played: arenaPlayed, rating: arenaRating }, cinders: { earned: cinderBalance(s) + cinders.spent, spent: cinders.spent } };
 }

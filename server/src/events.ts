@@ -22,6 +22,7 @@ function generated(t: number): Row[] {
   ];
   for (let w = arenaWeek(t) - 1; w <= arenaWeek(t) + 5; w++) {
     const mon = arenaWeekStart(w);
+    rows.push({ id: `cshop:${w}`, type: 'cinder_shop', start_ms: mon, end_ms: mon + 7 * DAY_MS, config: JSON.stringify({ rotation: w }), enabled: 1 });   // Cinder Shop rotation: Monday 00:00 to Monday 00:00 UTC
     rows.push({ id: `weekend:${w}`, type: 'weekend_double', start_ms: mon + 5 * DAY_MS, end_ms: mon + 7 * DAY_MS, config: JSON.stringify({ mult: 2 }), enabled: 1 });   // Saturday 00:00 to Monday 00:00
     for (const d of MERCHANT_DOWS) rows.push({ id: `merchant:${utcDayNo(mon + d * DAY_MS)}`, type: 'wandering_merchant', start_ms: mon + d * DAY_MS + MERCHANT_FROM * HOUR, end_ms: mon + d * DAY_MS + (MERCHANT_FROM + MERCHANT_LEN) * HOUR, config: JSON.stringify({ slots: 4 }), enabled: 1 });
   }
@@ -32,17 +33,19 @@ export async function ensureSchedule(env: Env): Promise<void> {
   await env.DB.batch(generated(t).map((r) => env.DB.prepare('INSERT OR IGNORE INTO events (id, type, start_ms, end_ms, config, enabled) VALUES (?, ?, ?, ?, ?, ?)').bind(r.id, r.type, r.start_ms, r.end_ms, r.config, r.enabled)));
 }
 export const rewardsLive = (env: Env): boolean => env.EVENT_REWARDS === '1';
-const toInstance = (r: Row, live: boolean): EventInstance => ({ id: r.id, type: r.type, start: r.start_ms, end: r.end_ms, config: JSON.parse(r.config) as Record<string, number>, live });
+/** Cinders and the Cinder Shop: a separate switch, and only ever on together with EVENT_REWARDS. */
+export const shopLive = (env: Env): boolean => rewardsLive(env) && env.EVENT_SHOP_REWARDS === '1';
+const toInstance = (r: Row, live: boolean, cinders: boolean): EventInstance => ({ id: r.id, type: r.type, start: r.start_ms, end: r.end_ms, config: JSON.parse(r.config) as Record<string, number>, live, cinders });
 
 /** GET /v1/events: what is on right now (server time), what comes next, and whether event rewards are live. */
 export async function getEvents(req: Request, env: Env): Promise<Response> {
   const u = await authenticate(req, env);
   if (!u) return err('unauthorized', 401);
   await ensureSchedule(env);
-  const t = now(env), live = rewardsLive(env);
+  const t = now(env), live = rewardsLive(env), cinders = shopLive(env);
   const active = await env.DB.prepare('SELECT id, type, start_ms, end_ms, config, enabled FROM events WHERE enabled = 1 AND start_ms <= ? AND end_ms > ? ORDER BY start_ms DESC').bind(t, t).all<Row>();
-  const next = await env.DB.prepare("SELECT id, type, start_ms, end_ms, config, enabled FROM events WHERE enabled = 1 AND start_ms > ? AND start_ms < ? AND type IN ('weekend_double', 'wandering_merchant') ORDER BY start_ms LIMIT 4").bind(t, t + 7 * DAY_MS).all<Row>();
-  return json({ now: t, events: active.results.map((r) => toInstance(r, live)), upcoming: next.results.map((r) => toInstance(r, live)), rewardsLive: live });
+  const next = await env.DB.prepare("SELECT id, type, start_ms, end_ms, config, enabled FROM events WHERE enabled = 1 AND start_ms > ? AND start_ms < ? AND type IN ('weekend_double', 'wandering_merchant', 'cinder_shop') ORDER BY start_ms LIMIT 6").bind(t, t + 7 * DAY_MS).all<Row>();
+  return json({ now: t, events: active.results.map((r) => toInstance(r, live, cinders)), upcoming: next.results.map((r) => toInstance(r, live, cinders)), rewardsLive: live, shopLive: cinders });
 }
 
 /** A claim's event must be exactly a row of the schedule, enabled, with the same window and config, and the server's own reward switch. */
@@ -54,6 +57,9 @@ export async function verifyEvent(env: Env, ev: unknown, at: number, wantType: E
   if (!r || !r.enabled || r.type !== wantType) return 'event_mismatch';
   if (e.type !== r.type || e.start !== r.start_ms || e.end !== r.end_ms || !e.config || stable(e.config) !== stable(JSON.parse(r.config) as Record<string, number>)) return 'event_mismatch';
   if (!rewardsLive(env) || e.live !== true) return 'rewards_off';
+  const cinders = shopLive(env);                       // Cinders / Cinder Shop switch: the claim's flag must be exactly the server's
+  if (e.cinders !== undefined && typeof e.cinders !== 'boolean') return 'event_mismatch';
+  if ((e.cinders === true) !== cinders) return cinders ? 'event_mismatch' : 'rewards_off';
   if (at < r.start_ms || at >= r.end_ms) return 'event_closed';
   return null;
 }

@@ -1,7 +1,7 @@
 // Live events (online builds only). The server owns the schedule and the clock; every claim here is a ledgered transaction the server replays.
 import type { AppContext, Screen, ScreenFactory } from '../context';
 import type { ShellContext } from '../app';
-import { CALENDAR, CALENDAR_DAYS, EV, LANTERN_MAX, WHEEL_SLICES, calendarClaimedToday, lanternNextMs, lanternState, merchantBought, merchantStock, wheelOddsPct, wheelTokens, type EventInstance, type EventType } from '../../engine/events';
+import { CALENDAR, CALENDAR_DAYS, CINDERS, EV, LANTERN_MAX, cinderBalance, cinderBought, cinderStock, WHEEL_SLICES, calendarClaimedToday, lanternNextMs, lanternState, merchantBought, merchantStock, wheelOddsPct, wheelTokens, type EventInstance, type EventType } from '../../engine/events';
 import { getCounter } from '../../engine/rewards';
 import { chipsHTML } from './shared/rewardView';
 import { clockSkewMs, eventsView, refreshEvents, serverNow } from './shared/events';
@@ -16,8 +16,8 @@ const CSS = `
 .efev__odds { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 3px; font-size: 12px; }
 .efev__odds span { display: flex; justify-content: space-between; padding: 2px 6px; background: rgba(255,255,255,.04); border-radius: 6px; }
 `;
-const NAMES: Record<EventType, string> = { login_calendar: '28-Day Login Calendar', weekend_double: 'Weekend Double Drops', ember_wheel: 'Ember Wheel', wandering_merchant: 'Wandering Merchant', lantern_chest: 'Lantern Chest' };
-const WHY: Record<string, string> = { event_rewards_off: 'Event rewards are not switched on yet.', event_closed: 'This event has closed.', already_claimed: 'Already claimed today.', not_ready: 'Not ready yet.', no_token: 'You need a wheel token.', nothing_to_collect: 'No new tokens to collect.', sold_out: 'Sold out.', not_enough_gold: 'Not enough gold.', not_enough_dust: 'Not enough Gear Dust.' };
+const NAMES: Record<EventType, string> = { login_calendar: '28-Day Login Calendar', weekend_double: 'Weekend Double Drops', ember_wheel: 'Ember Wheel', wandering_merchant: 'Wandering Merchant', lantern_chest: 'Lantern Chest', cinder_shop: 'Cinder Shop' };
+const WHY: Record<string, string> = { event_rewards_off: 'Event rewards are not switched on yet.', event_closed: 'This event has closed.', already_claimed: 'Already claimed today.', not_ready: 'Not ready yet.', no_token: 'You need a wheel token.', nothing_to_collect: 'No new tokens to collect.', sold_out: 'Sold out.', not_enough_gold: 'Not enough gold.', not_enough_dust: 'Not enough Gear Dust.', shop_rewards_off: 'The Cinder Shop is not open yet.', not_enough_cinders: 'Not enough Cinders.', no_such_item: 'That item is not in this rotation.' };
 
 export const eventsScreen: ScreenFactory = (c: AppContext): Screen => {
   injectStyles('efev-css', CSS);
@@ -102,6 +102,26 @@ export const eventsScreen: ScreenFactory = (c: AppContext): Screen => {
       if (!live || st.charges < 1) b.setAttribute('disabled', '');
       q.appendChild(b); root.appendChild(q);
     }
+
+    // Cinder Shop: Cinders come only from event claims (no purchase, no gem conversion); spent only here. Separate switch (EVENT_SHOP_REWARDS).
+    const shopOn = live && v.shopLive === true;
+    const cs = find('cinder_shop');
+    const sp = h('div', 'ef-panel', `<h3 class="ef-h3">${NAMES.cinder_shop}</h3><p class="ef-small ef-dim">Cinders are earned from events only: ${CINDERS.calendar} per calendar claim, ${CINDERS.lantern} per Lantern Chest, ${CINDERS.wheelSpin} per wheel spin, and ${CINDERS.weekendClear} per weekend story clear (up to ${CINDERS.weekendDailyCap} a day). They cannot be bought.</p><div class="ef-small">Cinders: <b>${fmt(cinderBalance(save))}</b></div>`);
+    if (!shopOn) sp.appendChild(h('div', 'ef-small', 'The Cinder Shop opens soon. No Cinders are paid until then.'));
+    if (cs) {
+      sp.appendChild(h('div', 'ef-small ef-dim', `This rotation ends in ${left(cs)}. Limits reset with each rotation.`));
+      cinderStock(cs).forEach((it) => {
+        const n = cinderBought(save, cs.id, it.id), sold = n >= it.limit;
+        const r = h('div', 'efev__row', `<span>${esc(it.label)} <span class="ef-dim">(${n}/${it.limit})</span></span>`);
+        const b = btn(sold ? 'Sold out' : `${it.price} Cinders`, 'ef-btn--sm ef-btn--primary', (bb) => run(bb, () => { const t = ctx.economy.cinderBuy(ctx.getSave(), cs, it.id); ctx.update(() => t.save); return `Bought ${it.label}.`; }));
+        if (sold || !shopOn || cinderBalance(save) < it.price) b.setAttribute('disabled', '');
+        r.appendChild(b); sp.appendChild(r);
+      });
+    } else {
+      const next = v.upcoming.find((e) => e.type === 'cinder_shop');
+      sp.appendChild(h('div', 'ef-small ef-dim', next ? `The next rotation opens in ${countdown(next.start - serverNow(now))}.` : 'No rotation is on right now.'));
+    }
+    root.appendChild(sp);
   }
 
   paint();
