@@ -3,7 +3,7 @@ import type { Chapter, EnemyDef, GearItem, HeroDef, PlayerSave, Reward, RewardIt
 import type { BondDef as Bond, ContentPack } from '../../../core/content';
 import { heroGear } from '../../../engine/rewards';
 import { activeBondsFor, bondStatBonus } from '../../../engine/squad';
-import { findAnyStage, modeStageOpen } from '../../../engine/modes';
+import { ELITE_IDS, bossStageOf, eliteStageFor, findAnyStage, isEliteId, modeStageOpen } from '../../../engine/modes';
 import { computeStats, statsPower } from '../../../engine/stats';
 import type { SquadMember, StatBonus } from '../../../engine/types';
 
@@ -49,39 +49,10 @@ export function powerTone(have: number, rec: number): PowerTone {
 }
 
 // ---------------------------------------------------------------- stages
-export const ELITE_IDS = ['cinderbeak_the_greedy', 'old_kelpjaw', 'mycelion_underfoot', 'gilded_understudy', 'the_dawnbell', 'pip_hollowbell'];
-export const isEliteStage = (s: Stage): boolean => s.id.startsWith('elite_');
-export const bossStageOf = (c: Chapter): Stage => c.stages.reduce((m, x) => (x.index > m.index ? x : m));
-
-/** Optional elite fight unlocked after a chapter's boss stage is cleared. Drops come from the elite's own loot table. */
-export function eliteStage(chapterId: number, content: ContentPack): Stage | undefined {
-  const ch = content.chapters.find((c) => c.id === chapterId);
-  const eid = ELITE_IDS[chapterId - 1];
-  const elite = eid ? enemyGetter(content)(eid) : undefined;
-  if (!ch || !elite) return undefined;
-  const boss = bossStageOf(ch);
-  const adds = (ch.stages.find((s) => s.index === 8) ?? boss).waves[0] ?? [];
-  const items = elite.drops?.items ?? [{ kind: 'gold', amount: 3000 } as RewardItem];
-  const gold = items.find((i) => i.kind === 'gold');
-  const shards = items.find((i) => i.kind === 'shards');
-  const repeat: Reward = { items: [
-    { kind: 'gold', amount: Math.round(((gold && gold.kind === 'gold' ? gold.amount : 3000) * 0.4) / 10) * 10 },
-    { kind: 'shards', amount: shards && shards.kind === 'shards' ? shards.amount : 10 },
-    { kind: 'hero_xp', amount: 600 + chapterId * 200 },
-  ] };
-  return {
-    id: `elite_${chapterId}`, chapter: chapterId, index: 11, name: `Elite: ${elite.name}`, energy: 12,
-    waves: [[...adds], [elite.id]], firstClear: { items }, repeat,
-    recommendedPower: Math.round((boss.recommendedPower * 1.2) / 10) * 10,
-    story: [`${elite.name} waits beyond the road, strong enough to be a legend and bored enough to accept visitors.`],
-  };
-}
-export function findStageById(id: string, content: ContentPack): Stage | undefined {
-  const any = findAnyStage(id, content.chapters);
-  if (any) return any;
-  const m = /^elite_(\d+)$/.exec(id);
-  return m ? eliteStage(Number(m[1]), content) : undefined;
-}
+export { ELITE_IDS, bossStageOf };
+export const isEliteStage = (s: Stage): boolean => isEliteId(s.id);
+export const eliteStage = (chapterId: number, content: ContentPack): Stage | undefined => eliteStageFor(chapterId, content.chapters, content.enemies);
+export const findStageById = (id: string, content: ContentPack): Stage | undefined => findAnyStage(id, content.chapters, content.enemies);
 
 export function chapterUnlocked(save: PlayerSave, ch: number): boolean { return ch <= save.progress.chapterUnlocked; }
 export const stageCleared = (save: PlayerSave, id: string): number => save.progress.clearedStages[id] ?? 0;

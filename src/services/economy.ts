@@ -60,7 +60,7 @@ export class LocalEconomyService implements EconomyService {
     return { save, txn: { id: `${save.accountId}:noop`, kind, at: this.deps.clock.now(), nonce: save.rngNonce, seed: 0, input: null, deltas: { gold: 0, diamonds: 0 }, result } };
   }
   private stageOf = (id: string): Stage => {
-    const st = findAnyStage(id, this.deps.content.chapters);
+    const st = findAnyStage(id, this.deps.content.chapters, this.deps.content.enemies);
     if (!st) throw new EconomyError('unknown_stage', id);
     return st;
   };
@@ -326,7 +326,7 @@ export interface ReplayReport { match: boolean; reason?: string; actual?: Econom
 
 function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSave, txn: EconomyTxn): TxnResult {
   const inp = txn.input as Record<string, any>;
-  const stage = (id: string) => { const s = findAnyStage(id, content.chapters); if (!s) throw new EconomyError('unknown_stage'); return s; };
+  const stage = (id: string) => { const s = findAnyStage(id, content.chapters, content.enemies); if (!s) throw new EconomyError('unknown_stage'); return s; };
   switch (txn.kind) {
     case 'stage_clear': return e.completeStage(before, stage(inp.stageId), inp.claim);
     case 'sweep': return e.sweepStage(before, stage(inp.stageId), inp.times);

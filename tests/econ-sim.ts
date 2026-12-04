@@ -6,7 +6,7 @@ import { bonds } from '../src/data/bonds';
 import { quests } from '../src/data/quests';
 import { chapters } from '../src/data/story/chapters';
 import { enemies } from '../src/data/enemies';
-import { allDungeonStages, BOSS_STAT_REF, bossOfDay, dungeonUnlocked, runBossTrial, settleBossTrial, startBossTrial, trialsUnlocked, variantStage, variantUnlocked } from '../src/engine/modes';
+import { allDungeonStages, bossStageOf, eliteStageFor, BOSS_STAT_REF, bossOfDay, dungeonUnlocked, runBossTrial, settleBossTrial, startBossTrial, trialsUnlocked, variantStage, variantUnlocked } from '../src/engine/modes';
 import { accountLevel, applyReward, enhanceCost, enhanceGear, GEAR_LEVEL_CAP, salvageGear, claimFreeEnergy, claimQuest, completeStage, dailyReset, energyCap, equip, getCounter, heroGear, ITEM, levelUpHero, newSave, performSummon,
   regenEnergy, startOfUtcDay, startStage, syncQuests, addMetric, starUpHero, DAY_MS } from '../src/engine/rewards';
 import { computeStats, heroPower, statsPower } from '../src/engine/stats';
@@ -19,7 +19,7 @@ const GEM_RESERVE = 500;
 const SESSION_HOURS = [8, 13, 19, 23];
 export interface DayRow {
   day: number; energySpent: number; gemsEarned: number; gemsHeld: number; goldHeld: number; summons: number; stagesCleared: number; chapter: number;
-  accountLevel: number; squadPower: number; battles: number; wins: number; heroes: number; gearPieces: number; hardBattles: number; dungeonBattles: number; gearLevels: number; dust: number; bossTier: number;
+  accountLevel: number; squadPower: number; battles: number; wins: number; heroes: number; gearPieces: number; hardBattles: number; dungeonBattles: number; gearLevels: number; dust: number; bossTier: number; eliteBattles: number;
 }
 
 // Daily free rewards that live in services (daily hearth chest, daily login mail); mirrored here because tests cannot import services.
@@ -32,11 +32,12 @@ const bondBonus = (defIds: string[]): StatBonus => {
   return out;
 };
 
-export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: boolean; noWeek2?: boolean }
+export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: boolean; noWeek2?: boolean; noElite?: boolean }
 
 
 export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; firstClearPower: Map<string, number>; bossDmg: number[] } {
   const hardStages = stages.map(s => variantStage(s, 'hard')), nmStages = stages.map(s => variantStage(s, 'nightmare')), dungeons = allDungeonStages();
+  const eliteStages = opts.noElite ? [] : chapters.map(c => eliteStageFor(c.id, chapters, enemies)).filter((x): x is NonNullable<typeof x> => !!x);
   const rng = mulberry32(seed);
   const byId = new Map(allHeroes.map(h => [h.id, h]));
   const ids = starterIds(allHeroes, mulberry32(seed + 1));
@@ -58,7 +59,7 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
   const power = () => squadOf().reduce((t, m) => t + statsPower(computeStats(m.def, m.inst, m.gear ?? [], m.bonds)), 0);
   const heroRarity = (id: string) => byId.get(id)?.rarity;
   const lossCount = new Map<string, number>();
-  let summons = 0, battles = 0, wins = 0, hardB = 0, dgB = 0, bossTierToday = 0, farmTurn = 0;
+  let summons = 0, battles = 0, wins = 0, hardB = 0, dgB = 0, eliteB = 0, bossTierToday = 0, farmTurn = 0;
   const hours = opts.sessions ?? SESSION_HOURS;
 
   // Gear: rank every piece by rarity then level, hand the best to the strongest heroes (squad first), one piece per slot.
@@ -153,6 +154,8 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
         const pw = power();
         const okTo = (x: { id: string; recommendedPower: number }) => x.recommendedPower <= pw * 1.05 && (lossCount.get(x.id) ?? 0) < 2;
         const farm = [...stages].reverse().find(x => x.id in cleared && okTo(x)) ?? [...stages].reverse().find(x => x.id in cleared);
+        const eliteOpen = (x: typeof stages[number]) => x.chapter <= s.progress.chapterUnlocked && (cleared[bossStageOf(chapters.find(c => c.id === x.chapter)!).id] ?? 0) > 0;
+        const eliteNew = eliteStages.find(x => eliteOpen(x) && !(x.id in cleared) && okTo(x));
         // week-2 content: when the frontier is blocked, alternate gear dungeons and Hard/Nightmare stages, else repeat the best normal stage
         let alt: typeof stages[number] | undefined;
         if (!opts.noWeek2 && (!front || losses >= 3)) {
@@ -161,20 +164,22 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
           const hd = [...hardStages].reverse().find(x => { const b = x.id.replace(/:h$/, ''); return x.chapter <= s.progress.chapterUnlocked && variantUnlocked(s, b, 'hard') && okTo(x); })
             ?? hardStages.find(x => x.chapter <= s.progress.chapterUnlocked && variantUnlocked(s, x.id.replace(/:h$/, ''), 'hard') === false && (cleared[x.id.replace(/:h$/, '')] ?? 0) > 0 && !(x.id in cleared));
           const nm = [...nmStages].reverse().find(x => variantUnlocked(s, x.id.replace(/:n$/, ''), 'nightmare') && okTo(x));
-          const picks = [dg, hd, dg, nm ?? hd].filter(Boolean) as typeof stages[number][];
+          const el = [...eliteStages].reverse().find(x => eliteOpen(x) && okTo(x));
+          const picks = [dg, hd, el ?? dg, nm ?? hd].filter(Boolean) as typeof stages[number][];
           alt = picks.length ? picks[farmTurn % picks.length] : undefined;
         }
-        const target = front && losses < 3 ? front : alt ?? farm ?? front;
+        const target = front && losses < 3 ? (eliteNew ?? front) : alt ?? farm ?? front;
         if (!target) break;
         const st = startStage(s, target, now); if (!st.ok) { s = st.save; break; }
         s = st.save; battles++;
-        const isVariant = target.id.includes(':');
-        if (target.id.startsWith('dg:')) dgB++; else if (isVariant) hardB++;
+        const isElite = target.id.startsWith('elite_');
+        const isVariant = target.id.includes(':') || isElite;
+        if (target.id.startsWith('dg:')) dgB++; else if (isElite) eliteB++; else if (isVariant) hardB++;
         const res = fight(squadOf(), target, Math.floor(rng() * 1e9));
         if (res.victory) {
           wins++; const ch = isVariant ? undefined : chapters.find(c => c.id === target.chapter)!;
           const was = target.id in cleared;
-          set(completeStage(s, target, res, rng, { now, chapter: ch, heroRarity }).save, was ? 'stage repeat' : isVariant ? 'variant first clear' : 'stage first clear');
+          set(completeStage(s, target, res, rng, { now, chapter: ch, heroRarity }).save, was ? 'stage repeat' : isElite ? 'elite first clear' : isVariant ? 'variant first clear' : 'stage first clear');
           if (!was) { firstClearDay.set(target.id, day); firstClearPower.set(target.id, pw); }
           if (!was && target === front) losses = 0;
           if (ch1Day === null && stages.filter(x => x.chapter === 1).every(x => x.id in s.progress.clearedStages)) ch1Day = day;
@@ -190,8 +195,8 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
       s = { ...s, lastSeen: now };
     }
     rows.push({ day, energySpent: getCounter(s, 'energy_spent') - before.spent, gemsEarned: gemsIn, gemsHeld: s.currencies.diamonds, goldHeld: s.currencies.gold, summons: summons - before.sum,
-      stagesCleared: Object.keys(s.progress.clearedStages).filter(k => !k.includes(':')).length, chapter: s.progress.chapterUnlocked, accountLevel: accountLevel(s).level, squadPower: power(), battles: battles - before.b, wins: wins - before.w,
-      heroes: s.heroes.length, gearPieces: s.gear.length, hardBattles: hardB, dungeonBattles: dgB, gearLevels: s.gear.reduce((a, g) => a + g.level - 1, 0), dust: getCounter(s, ITEM.dust), bossTier: bossTierToday });
+      stagesCleared: Object.keys(s.progress.clearedStages).filter(k => !k.includes(':') && !k.startsWith('elite_')).length, chapter: s.progress.chapterUnlocked, accountLevel: accountLevel(s).level, squadPower: power(), battles: battles - before.b, wins: wins - before.w,
+      heroes: s.heroes.length, gearPieces: s.gear.length, hardBattles: hardB, dungeonBattles: dgB, gearLevels: s.gear.reduce((a, g) => a + g.level - 1, 0), dust: getCounter(s, ITEM.dust), bossTier: bossTierToday, eliteBattles: eliteB });
   }
   return { rows, save: s, ch1Day, firstDayWith: id => firstClearDay.get(id) ?? null, bySource, bySummon, firstClearPower, bossDmg };
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../src/core/clock';
 import { applyReward, newSave, getCounter, ITEM } from '../src/engine/rewards';
 import { mulberry32 } from '../src/core/rng';
-import { BOSS_TIERS, dungeonStage, variantStage } from '../src/engine/modes';
+import { BOSS_TIERS, dungeonStage, eliteStageFor, findAnyStage, variantStage } from '../src/engine/modes';
 import { buildBundledPack } from '../src/services/content';
 import { EconomyError, createLocalEconomy, replayTxn } from '../src/services/economy';
 
@@ -71,5 +71,17 @@ describe('economy: gear and trials', () => {
     expect((again.txn.result as { paidTiers: number[] }).paidTiers).toEqual([]);
     const huge = mk().bossSettle(mk().bossStart(s).save, 1e12);
     expect((huge.txn.result as { damage: number }).damage).toBe(200_000);
+  });
+
+  it('elite stages resolve in the economy, replay, and skip first-clear metrics', () => {
+    const el = eliteStageFor(1, content.chapters, content.enemies)!;
+    expect(el.id).toBe('elite_1'); expect(findAnyStage('elite_1', content.chapters, content.enemies)?.id).toBe('elite_1');
+    const s = base();
+    const done = mk().completeStage(s, el, { ...win(), stageId: el.id });
+    expect(done.save.progress.clearedStages['elite_1']).toBe(3);
+    expect(getCounter(done.save, 'stages_first_cleared')).toBe(0);
+    const normal = mk().completeStage(s, content.chapters[0]!.stages[0]!, { ...win(), stageId: content.chapters[0]!.stages[0]!.id });
+    expect(getCounter(normal.save, 'stages_first_cleared')).toBe(1);
+    expect(replayTxn(s, done.txn, content)).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 // Week-2+ content, all pure: Hard/Nightmare stage variants, gear dungeons and the daily boss trial.
 // Variant and dungeon stages are synthesised Stage objects (ids contain ':'), so the normal start/complete/sweep paths work on them.
-import type { EnemyDef, GearSlot, PlayerSave, Rarity, Reward, RewardItem, Stage } from '../core/types';
+import type { Chapter, EnemyDef, GearSlot, PlayerSave, Rarity, Reward, RewardItem, Stage } from '../core/types';
 import { createBattle, runToEnd } from './battle';
 import { addCounter, addMetric, applyReward, dailyReset, getCounter, ITEM, spendEnergy, energyCap, regenEnergy, DAY_MS, type ApplyOpts } from './rewards';
 import { stageEnemyPower } from './stage';
@@ -97,6 +97,35 @@ export function dungeonUnlocked(save: PlayerSave, set: string, tier: number): bo
   return trialsUnlocked(save) && (tier <= 1 || (save.progress.clearedStages[dungeonId(set, tier - 1)] ?? 0) > 0);
 }
 
+// ---------------------------------------------------------------- Elite challenge (one optional fight per chapter, unlocked by the chapter boss)
+export const ELITE_IDS = ['cinderbeak_the_greedy', 'old_kelpjaw', 'mycelion_underfoot', 'gilded_understudy', 'the_dawnbell', 'pip_hollowbell'];
+export const eliteStageId = (chapterId: number): string => `elite_${chapterId}`;
+export const isEliteId = (id: string): boolean => id.startsWith('elite_');
+export const bossStageOf = (c: { stages: Stage[] }): Stage => c.stages.reduce((m, x) => (x.index > m.index ? x : m));
+/** Drops come from the elite's own loot table; repeats pay gold, shards and XP. */
+export function eliteStageFor(chapterId: number, chapters: Chapter[], enemies: EnemyDef[]): Stage | undefined {
+  const ch = chapters.find((c) => c.id === chapterId);
+  const eid = ELITE_IDS[chapterId - 1];
+  const elite = eid ? enemies.find((e) => e.id === eid) : undefined;
+  if (!ch || !elite) return undefined;
+  const boss = bossStageOf(ch);
+  const adds = (ch.stages.find((s) => s.index === 8) ?? boss).waves[0] ?? [];
+  const items = elite.drops?.items ?? [{ kind: 'gold', amount: 3000 } as RewardItem];
+  const gold = items.find((i) => i.kind === 'gold');
+  const shards = items.find((i) => i.kind === 'shards');
+  const repeat: Reward = { items: [
+    { kind: 'gold', amount: Math.round(((gold && gold.kind === 'gold' ? gold.amount : 3000) * 0.25) / 10) * 10 },
+    { kind: 'shards', amount: shards && shards.kind === 'shards' ? shards.amount : 10 },
+    { kind: 'hero_xp', amount: 600 + chapterId * 200 },
+  ] };
+  return {
+    id: eliteStageId(chapterId), chapter: chapterId, index: 11, name: `Elite: ${elite.name}`, energy: 12,
+    waves: [[...adds], [elite.id]], firstClear: { items }, repeat,
+    recommendedPower: Math.round((boss.recommendedPower * 1.3) / 10) * 10,
+    story: [`${elite.name} waits beyond the road, strong enough to be a legend and bored enough to accept visitors.`],
+  };
+}
+
 // ---------------------------------------------------------------- Daily boss trial
 export const BOSS_STAT_REF = 'grandmother_bramblethorn';
 export const BOSS_ROTATION = ['old_marrow', 'brackish_veil', 'grandmother_bramblethorn', 'duchess_absent_faces', 'high_luminant_aurelian', 'hollow_regent', 'pip_hollowbell'];
@@ -166,8 +195,10 @@ export function settleBossTrial(save: PlayerSave, damage: number, rng: () => num
 /** Helper for tests/sim: recommended power sanity from enemy stats. */
 export { stageEnemyPower };
 
-/** Resolves any synthesised or chapter stage id (normal, Hard/Nightmare variant, gear dungeon). Elite stages are built by the UI layer. */
-export function findAnyStage(id: string, chapters: { stages: Stage[] }[]): Stage | undefined {
+/** Resolves any synthesised or chapter stage id (normal, Hard/Nightmare variant, gear dungeon, boss trial; elite when `enemies` is given). */
+export function findAnyStage(id: string, chapters: Chapter[], enemies?: EnemyDef[]): Stage | undefined {
+  const em = /^elite_(\d+)$/.exec(id);
+  if (em) return enemies ? eliteStageFor(Number(em[1]), chapters, enemies) : undefined;
   const bs = parseBossId(id);
   if (bs) return bossStage(bs, bs.split('_').map(w => w[0]!.toUpperCase() + w.slice(1)).join(' '));
   const dg = parseDungeonId(id);

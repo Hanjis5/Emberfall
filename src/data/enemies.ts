@@ -187,10 +187,10 @@ const REGENT_P1: [Row, Reward, Skill | undefined] = [
 const ELITE: [Row, Reward][] = [
   [['cinderbeak_the_greedy', 'Cinderbeak the Greedy', 'ember', 'ranger', 1, 'cinder', 'crest', 'slit', 'bow', 'hoard-crow',
     [['Smash and Grab', 'volley'], ['Gold Fever', 'rage'], ['Talon Tax', 'bleed']]],
-    drops(3000, 25, 12, [{ kind: 'gear', slot: 'ring', rarity: 'rare' }])],
+    drops(3000, 10, 12, [{ kind: 'gear', slot: 'ring', rarity: 'uncommon' }], 0)],
   [['old_kelpjaw', 'Old Kelpjaw', 'tide', 'striker', 2, 'tide', 'wild', 'slit', 'axe', 'kelp-beard',
     [['Jaw Snap', 'heavy'], ['Undertow', 'pull'], ['Brine Frenzy', 'rage']]],
-    drops(4000, 10, 15, [{ kind: 'gear', slot: 'boots', rarity: 'rare' }])],
+    drops(4000, 10, 15, [{ kind: 'gear', slot: 'boots', rarity: 'uncommon' }], 0)],
   [['mycelion_underfoot', 'Mycelion, the Underfoot', 'verdant', 'mystic', 3, 'wild', 'hood', 'glow', 'orb', 'root-network',
     [['Spore Cloud', 'poison'], ['Network Rot', 'sweep'], ['Underfoot Mend', 'cleanse']]],
     drops(5500, 10, 18, [{ kind: 'gear', slot: 'chest', rarity: 'rare' }], 0)],
