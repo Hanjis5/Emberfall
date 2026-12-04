@@ -49,11 +49,11 @@ The Worker/D1/R2 are **local skeleton code only** (`server/`); nothing is deploy
 Conflict policy (409): `lastWriteWins` on `lastSeen`, optional `onConflict` hook; loser is kept in the local backup ring.
 
 ## Migration checklist: local -> online
-1. Owner approves cloud work; create D1 + R2, fill `server/wrangler.toml`, `wrangler secret put` secrets, apply `server/schema.sql`.
-2. Implement the 501 handlers; share `src/engine` + `src/core/rng.ts` with the Worker (workspace/build step); pin ContentPack version per txn.
+1. Owner approves cloud work; follow the go-live runbook in `server/README.md` (D1 + R2, `wrangler.toml`, `PLAY_SERVICE_ACCOUNT_JSON` secret, `schema.sql`).
+2. (Done: no route answers 501.) Share `src/engine` + `src/core/rng.ts` with the Worker (workspace/build step); pin ContentPack version per txn.
 3. Implement a remote `AuthService` (`/v1/auth/*`) and use it in `bootstrap.ts` when online (auth is still local today); wire `GooglePlayGamesAuthProvider`.
 4. Upload art and `npm run content:build` output to R2 (`content/`, manifest last).
-5. Implement Play Billing plugin + `/v1/purchases/verify`; online builds already refuse placeholder receipts.
+5. Play Billing plugin + `/v1/purchases/verify` are written and tested against mocks; switch `BILLING_MODE`/`VITE_BILLING_MODE` to `play` only after the owner approves (runbook in `server/README.md`).
 6. Server rejects saves whose ledger fails replay; server-side admin roles replace local flag.
 7. Build with `VITE_ONLINE=1`, `mode=production`; run `npm run verify:release`; Capacitor sync.
 8. Staged rollout; keep local mirror/offline mode as the fallback.
