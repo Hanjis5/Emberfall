@@ -12,6 +12,7 @@
 import type { Env } from './env';
 import { getProfile, login, logout, register, setDisplayName } from './auth';
 import { deleteSave, getSave, listBackups, putSave, restoreBackup } from './save';
+import { getBoss, getMail, submitBoss } from './leaderboard';
 import { json } from './util';
 export type { Env } from './env';
 
@@ -35,6 +36,9 @@ export const routes: Route[] = [
   { method: 'GET', pattern: '/v1/save/backups', contract: '-> 200 {backups:[{slot,savedAt,reason}]} (last 3, slot 0 newest)', handler: (req, env) => listBackups(req, env) },
   { method: 'POST', pattern: '/v1/save/backups/:slot/restore', contract: '-> 200 {save,revision}; the current save is backed up first', handler: (req, env, p) => restoreBackup(req, env, p) },
   { method: 'DELETE', pattern: '/v1/save', contract: '-> 204', handler: (req, env) => deleteSave(req, env) },
+  { method: 'POST', pattern: '/v1/leaderboard/boss', contract: 'body {seed,squad:[heroUid]} -> {day,bossId,damage,best,improved,rank,total}. The server replays the fight (shared engine) from the saved cloud save; no damage is accepted from the client. seed must be one of the 3 daily seeds for the account.', handler: (req, env) => submitBoss(req, env) },
+  { method: 'GET', pattern: '/v1/leaderboard/boss', contract: '?day= (optional, last 7 days) -> {day,bossId,resetsAt,total,top:[{rank,name,damage,you}] (100),me:{rank,damage,name}|null}', handler: (req, env) => getBoss(req, env) },
+  { method: 'GET', pattern: '/v1/mail', contract: '-> {messages:MailMsg[]} (leaderboard rank rewards; claimed on the client through the economy module)', handler: (req, env) => getMail(req, env) },
   { method: 'POST', pattern: '/v1/economy/claim',
     contract: 'body {txns: EconomyTxn[], saveBeforeRevision} -> 200 {accepted: txnId[], rejected: {txnId, reason}[], save}. For each txn: load save_before, check nonce == save.rngNonce and seed == txnSeed(account, kind, nonce), re-run the SAME pure engine (src/engine/*, src/core/rng.ts, shared via a build step or npm workspace) with mulberry32(seed) and the pinned ContentPack version, compare result+deltas; for stage_clear also replay createBattle(squad snapshot, waves, claim.seed) and require claim.seed unused (battle_seeds).',
     handler: notImplemented('POST /v1/economy/claim  {txns} -> {accepted,rejected,save}') },

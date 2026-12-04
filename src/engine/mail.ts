@@ -2,6 +2,7 @@
 // through EconomyService.claimMail / claimAllMail.
 import type { MailMsg, MailState, PlayerSave, Reward } from '../core/types';
 import { DAY_MS, applyReward, type ApplyOpts } from './rewards';
+import { LB_MAIL_PREFIX, isLbReward } from './leaderboard';
 import type { Grant } from './types';
 
 export const MAIL_KEEP_MS = 30 * DAY_MS;
@@ -66,7 +67,7 @@ export function claimMail(save: PlayerSave, id: string, rng: () => number, now: 
   if (!m) return { ok: false, reason: 'unknown_mail', save };
   if (mail.done[id] !== undefined) return { ok: false, reason: 'already_claimed', save };
   if (isExpired(m, now)) return { ok: false, reason: 'expired', save };
-  if (!hasReward(m)) return { ok: false, reason: 'no_reward', save };
+  if (!hasReward(m) || (m.id.startsWith(LB_MAIL_PREFIX) && !isLbReward(m.reward))) return { ok: false, reason: 'no_reward', save };
   const r = applyReward(save, m.reward!, rng, { ...opts, now });
   return { ok: true, save: withMail(r.save, { ...getMail(r.save), done: { ...getMail(r.save).done, [id]: now } }), grants: r.grants, reward: m.reward! };
 }
