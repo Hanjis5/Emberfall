@@ -8,7 +8,7 @@ const pool = (['common', 'uncommon', 'rare', 'ultra_rare'] as Rarity[]).flatMap(
 const zero: PityState = { pityRare: 0, pityUltra: 0, totalSummons: 0 };
 
 describe('summon', () => {
-  it('premium: rare+ within 10 pulls, ultra within 50, every seed', () => {
+  it('premium: rare+ within 10 pulls, ultra within 80, every seed', () => {
     for (let seed = 1; seed <= 200; seed++) {
       const rng = seeded(seed);
       let s = zero, sinceRare = 0, sinceUltra = 0;
@@ -23,18 +23,18 @@ describe('summon', () => {
       }
     }
   });
-  it('soft pity ramps from pull 35', () => {
-    expect(ultraRate('premium', 0)).toBe(0.05);
-    expect(ultraRate('premium', 33)).toBe(0.05);
-    expect(ultraRate('premium', 34)).toBeGreaterThan(0.05);
-    expect(ultraRate('premium', 45)).toBeGreaterThan(ultraRate('premium', 40));
-    expect(ultraRate('premium', 49)).toBe(1);
+  it('soft pity ramps from pull 60', () => {
+    expect(ultraRate('premium', 0)).toBe(0.02);
+    expect(ultraRate('premium', 58)).toBe(0.02);
+    expect(ultraRate('premium', 59)).toBeGreaterThan(0.02);
+    expect(ultraRate('premium', 70)).toBeGreaterThan(ultraRate('premium', 65));
+    expect(ultraRate('premium', 79)).toBe(1);
   });
-  it('premium base rates are roughly 40/35/20/5 (pity-adjusted a bit higher for rare+)', () => {
+  it('premium base rates are roughly 43/35/20/2 (pity-adjusted a bit higher for rare+)', () => {
     const rng = seeded(1234); let s = zero; const c: Record<string, number> = {}; const N = 20000;
     for (let i = 0; i < N; i++) { const r = summonOnce(s, 'premium', pool, rng); s = r.state; c[r.results[0]!.rarity] = (c[r.results[0]!.rarity] ?? 0) + 1; }
-    expect(c.common! / N).toBeGreaterThan(0.3); expect(c.common! / N).toBeLessThan(0.42);
-    expect(c.ultra_rare! / N).toBeGreaterThan(0.04); expect(c.ultra_rare! / N).toBeLessThan(0.08);
+    expect(c.common! / N).toBeGreaterThan(0.3); expect(c.common! / N).toBeLessThan(0.45);
+    expect(c.ultra_rare! / N).toBeGreaterThan(0.02); expect(c.ultra_rare! / N).toBeLessThan(0.045);
     expect((c.rare! + c.ultra_rare!) / N).toBeGreaterThan(0.24);
   });
   it('gold pulls: mostly common/uncommon, never ultra, no pity, and they leave premium pity untouched', () => {

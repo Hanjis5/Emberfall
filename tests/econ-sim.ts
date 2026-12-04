@@ -35,7 +35,7 @@ const bondBonus = (defIds: string[]): StatBonus => {
 export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: boolean; noWeek2?: boolean; noElite?: boolean }
 
 
-export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; firstClearPower: Map<string, number>; bossDmg: number[] } {
+export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; ultraByDay: number[]; firstClearPower: Map<string, number>; bossDmg: number[] } {
   const hardStages = stages.map(s => variantStage(s, 'hard')), nmStages = stages.map(s => variantStage(s, 'nightmare')), dungeons = allDungeonStages();
   const eliteStages = opts.noElite ? [] : chapters.map(c => eliteStageFor(c.id, chapters, enemies)).filter((x): x is NonNullable<typeof x> => !!x);
   const rng = mulberry32(seed);
@@ -49,7 +49,7 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
   const rows: DayRow[] = []; let ch1Day: number | null = null;
   const firstClearDay = new Map<string, number>(), firstClearPower = new Map<string, number>();
   let day = 0, gemsIn = 0;
-  const bySource: Record<string, number> = {}, bySummon: Record<string, number> = {}, bossDmg: number[] = [];
+  let ultras = 0; const ultraByDay: number[] = []; const bySource: Record<string, number> = {}, bySummon: Record<string, number> = {}, bossDmg: number[] = [];
   const set = (n: PlayerSave, src = 'other') => { const g = Math.max(0, n.currencies.diamonds - s.currencies.diamonds); gemsIn += g; bySource[src] = (bySource[src] ?? 0) + g; s = n; };
   const member = (uid: string, defIds: string[]): SquadMember => {
     const inst = s.heroes.find(h => h.uid === uid)!;
@@ -124,7 +124,7 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
       const doSummon = (tier: 'standard' | 'premium', n: number) => {
         const sc = getCounter(s, tier === 'premium' ? ITEM.scrollPremium : ITEM.scrollStandard), viaScroll = Math.min(sc, n);
         const r = performSummon(s, tier, n, allHeroes, rng, now);
-        if (r.ok) { s = r.save; summons += n; bySummon[viaScroll === n ? `${tier} scroll` : tier === 'premium' ? 'gems' : 'gold'] = (bySummon[viaScroll === n ? `${tier} scroll` : tier === 'premium' ? 'gems' : 'gold'] ?? 0) + n; }
+        if (r.ok) { s = r.save; summons += n; if (tier === 'premium') ultras += r.results.filter(x => x.rarity === 'ultra_rare').length; bySummon[viaScroll === n ? `${tier} scroll` : tier === 'premium' ? 'gems' : 'gold'] = (bySummon[viaScroll === n ? `${tier} scroll` : tier === 'premium' ? 'gems' : 'gold'] ?? 0) + n; }
         return r.ok;
       };
       // spend order: scrolls first, a 10-pull once 3,000 gems allow it, gold only above a 60k reserve for levelling
@@ -194,9 +194,9 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
       }
       s = { ...s, lastSeen: now };
     }
-    rows.push({ day, energySpent: getCounter(s, 'energy_spent') - before.spent, gemsEarned: gemsIn, gemsHeld: s.currencies.diamonds, goldHeld: s.currencies.gold, summons: summons - before.sum,
+    ultraByDay.push(ultras); rows.push({ day, energySpent: getCounter(s, 'energy_spent') - before.spent, gemsEarned: gemsIn, gemsHeld: s.currencies.diamonds, goldHeld: s.currencies.gold, summons: summons - before.sum,
       stagesCleared: Object.keys(s.progress.clearedStages).filter(k => !k.includes(':') && !k.startsWith('elite_')).length, chapter: s.progress.chapterUnlocked, accountLevel: accountLevel(s).level, squadPower: power(), battles: battles - before.b, wins: wins - before.w,
       heroes: s.heroes.length, gearPieces: s.gear.length, hardBattles: hardB, dungeonBattles: dgB, gearLevels: s.gear.reduce((a, g) => a + g.level - 1, 0), dust: getCounter(s, ITEM.dust), bossTier: bossTierToday, eliteBattles: eliteB });
   }
-  return { rows, save: s, ch1Day, firstDayWith: id => firstClearDay.get(id) ?? null, bySource, bySummon, firstClearPower, bossDmg };
+  return { rows, save: s, ultraByDay, ch1Day, firstDayWith: id => firstClearDay.get(id) ?? null, bySource, bySummon, firstClearPower, bossDmg };
 }

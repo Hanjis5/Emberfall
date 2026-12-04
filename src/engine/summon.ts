@@ -7,11 +7,11 @@ export interface SummonResult { def: HeroDef; rarity: Rarity; isNew: boolean; sh
 
 export const RARITY_ORDER: Rarity[] = ['common', 'uncommon', 'rare', 'ultra_rare'];
 export const SUMMON_RATES: Record<SummonTier, Record<Rarity, number>> = {
-  premium: { common: 0.4, uncommon: 0.35, rare: 0.2, ultra_rare: 0.05 },
+  premium: { common: 0.43, uncommon: 0.35, rare: 0.2, ultra_rare: 0.02 },
   standard: { common: 0.66, uncommon: 0.3, rare: 0.04, ultra_rare: 0 },
 };
 export const PITY: Record<SummonTier, { rare: number; ultra: number; softStart: number }> = {
-  premium: { rare: 10, ultra: 50, softStart: 35 },
+  premium: { rare: 10, ultra: 80, softStart: 60 },
   standard: { rare: 0, ultra: 0, softStart: 0 }, // gold pulls have no pity and never feed the premium counters
 };
 export const SUMMON_COST = {

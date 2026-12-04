@@ -30,7 +30,7 @@ Bottom tab bar (Camp, Heroes, Realm map/Campaign, Summon, Shop) + top currency b
 Currencies: gold (soft), diamonds (premium). Both obtainable free (generously via quests) and purchasable in the Shop (packs; real-money purchase goes through a `PurchaseProvider` interface — local mock now, Google Play Billing later; diamonds can also buy gold). Quests/first-clears give generous rewards (a new player can afford ~10 premium summons from the story's first two chapters). Bosses drop gold, diamonds, shards, gear and sometimes a hero.
 
 ## Summon
-Standard scroll and premium scroll. Rates (premium): common 40%, uncommon 35%, rare 20%, ultra_rare 5%; pity: rare guaranteed by 10 pulls, ultra_rare by 50 (soft pity from 35). 10-pull guarantees a rare+.
+Standard scroll and premium scroll. Rates (premium): common 43%, uncommon 35%, rare 20%, ultra_rare 2%; pity: rare guaranteed by 10 pulls, ultra_rare by 80 (soft pity from 60). 10-pull guarantees a rare+.
 
 ## Admin panel
 Admin-only (role flag on the account, checked in the service layer, not just hidden in UI). Cheats: grant gold/diamonds, grant any hero, set energy, unlock chapters, instant-clear stage, set hero level/stars, reset daily quests, wipe/reset save, god-mode battle toggle, speed multiplier, export/import save JSON, view logs. A local-only build cannot be truly tamper-proof; document that the real guarantee arrives with the online backend.
