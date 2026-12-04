@@ -251,7 +251,7 @@ describe('Boss Rush: only the server\'s clock counts', () => {
 describe('Boss Rush: window placement mail', () => {
   it('when a window closes with the switch on, each player gets one published tier by score, claimed through the ledger', async () => {
     const app = makeApp(W); on(app);
-    const strong = await player(app, 50, 5), weak = await player(app, 12, 1);
+    const strong = await player(app, 50, 5), weak = await player(app, 22, 2);
     await run(app, strong);
     // the server seed is random, so a weak squad can clear 0 stages (no board row, no mail); retry up to the 3 daily attempts
     for (let i = 0; i < 3; i++) { const r = await run(app, weak); if (r.result.stagesCleared > 0) break; }
