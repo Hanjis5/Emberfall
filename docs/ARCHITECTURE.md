@@ -157,7 +157,7 @@ Online builds only (`services.cloud` exists only when `VITE_ONLINE=1`): with `VI
 Online builds only: with `VITE_ONLINE=0` there is no Events button, no screen and no fetch.
 - **Schedule:** the D1 `events` table (id, type, start, end, config, enabled), filled lazily with INSERT OR IGNORE so the owner can edit or disable a row. Calendar, wheel and lantern are permanent; the weekend double runs Saturday 00:00 to Monday 00:00 UTC; the merchant visits Tue, Fri and Sun 16:00-20:00 UTC. `GET /v1/events` returns what is active and upcoming by SERVER time plus `now`; the client uses it only for countdowns and never decides from its own clock.
 - **Claims are ledgered:** `calendar_claim`, `wheel_collect`, `wheel_spin`, `merchant_buy`, `lantern_claim` and the weekend flag on `stage_clear` are ordinary transactions replayed by the shared engine (`src/engine/events.ts`). Each carries the event instance; `verifyEvent` compares it with the DB row (window, config, enabled) and the server's `EVENT_REWARDS` switch. Claims older than the server clock minus skew are `event_stale`, so a device clock set forward or back gets nothing. Event counters (`event:*`) are in the ledger guard, so a save cannot be edited to have them.
-- **Reward switch:** `EVENT_REWARDS = "0"` in `wrangler.toml`. While off, every event claim is refused (`rewards_off`) and the screen shows the events with claim buttons disabled.
+- **Reward switch (approved, `EVENT_REWARDS = "1"`):** while off, every event claim is refused (`rewards_off`) and the screen shows the events with claim buttons disabled.
 - **Calendar:** 28 days, one claim per UTC day, advances only on claim; days 7/14/21/28 are the big ones.
 - **Weekend double:** Saturday and Sunday UTC, story stages only (`cNsM`); doubles gold and Gear Dust; gems, scrolls, shards and gear are never doubled.
 - **Ember Wheel:** one free token per claimed daily quest (up to 3 a day) and from calendar days. A spin costs a token and nothing else (a gem payment field is rejected as invalid input). Odds are in `WHEEL_SLICES` and shown on screen. The slice is picked from the ledger's seeded rng, which the server replays.
@@ -172,4 +172,4 @@ Online builds only: with `VITE_ONLINE=0` there is no Events button, no screen an
 - Google Play Billing and the server receipt verifier are stubs; mock billing only.
 - Online play (accounts, server-side Argon2id/scrypt hashing) not built.
 - The next-fight pointer shows for anyone who has not cleared 1-2 unless they used Skip Tutorial.
-- Events batch 1 rewards are off (`EVENT_REWARDS = "0"`) until the amounts in `docs/ECONOMY-7DAY.md` are approved. Batch 2 not started: event currency and shop, featured Ultra banner, boss rush.
+- Events batch 1 rewards approved and on (`EVENT_REWARDS = "1"`), amounts in `docs/ECONOMY-7DAY.md`. Batch 2 not started: event currency and shop, featured Ultra banner, boss rush.

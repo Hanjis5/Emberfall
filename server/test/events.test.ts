@@ -61,9 +61,9 @@ describe('the schedule is the server\'s, in server time', () => {
   });
 });
 
-describe('rewards are off until approved (EVENT_REWARDS = "0")', () => {
-  it('ships off, events are visible with live false, and no claim can pay', async () => {
-    expect(readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8')).toMatch(/^EVENT_REWARDS = "0"/m);
+describe('the reward switch (EVENT_REWARDS, approved and "1" in wrangler.toml; off in test env by default)', () => {
+  it('approved in wrangler.toml; with the switch off, events are visible with live false, and no claim can pay', async () => {
+    expect(readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8')).toMatch(/^EVENT_REWARDS = "1"/m);
     const app = makeApp(MON); const p = await player(app);
     const lantern = await find(app, p, 'lantern_chest'), cal = await find(app, p, 'login_calendar');
     expect(lantern.live).toBe(false);
