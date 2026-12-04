@@ -135,15 +135,17 @@ export class CloudService {
     return this.fromCloud(r.save, localId);
   }
 
-  /** Asks the server for this attempt's battle seed (random, single use, 30 minutes). Throws when offline or out of attempts. */
-  bossStart(): Promise<BossStartResult> { return this.api.post<BossStartResult>('/v1/boss/start', undefined, { idempotent: false }); }
-
-  /** Sends the saved squad and the seed the server issued. The server replays the fight itself and answers with the damage it computed. */
-  async submitBoss(local: PlayerSave, seed: number, squad: string[]): Promise<BossSubmitResult> {
+  /** Asks the server for this attempt's battle seed (random, single use, 30 minutes) and locks in the squad. The server snapshots our cloud save, so push first. */
+  async bossStart(local: PlayerSave, squad: string[]): Promise<BossStartResult> {
     if (this.inFlight) await this.inFlight;
-    const pushed = await this.push(local);                       // the server replays from its copy of the save, so it must be current
+    const pushed = await this.push(local);
     if (pushed.kind === 'offline') throw new ApiError(0, 'network', 'offline');
-    return this.api.post<BossSubmitResult>('/v1/leaderboard/boss', { seed, squad }, { idempotent: false });
+    return this.api.post<BossStartResult>('/v1/boss/start', { squad }, { idempotent: false });
+  }
+
+  /** Posts the fight. Only the seed is sent: the server replays the squad and save it stored when it issued the seed, and answers with the damage it computed. */
+  submitBoss(seed: number): Promise<BossSubmitResult> {
+    return this.api.post<BossSubmitResult>('/v1/leaderboard/boss', { seed }, { idempotent: false });
   }
   bossBoard(day?: number): Promise<BossBoard> { return this.api.get<BossBoard>(`/v1/leaderboard/boss${day !== undefined ? `?day=${day}` : ''}`); }
 }

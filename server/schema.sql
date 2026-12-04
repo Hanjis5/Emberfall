@@ -105,6 +105,9 @@ CREATE TABLE battle_seeds (                   -- server-issued, single-use battl
   issued_at  INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,               -- issued_at + 30 minutes
   used_at    INTEGER,                        -- set exactly once, atomically, when a score is submitted with it
+  squad      TEXT,                           -- hero uids chosen when the seed was issued; the replay uses exactly this squad
+  save_revision INTEGER,                     -- saves.revision at that moment
+  save_json  TEXT,                           -- the save as it was then; the replay uses this, not whatever is uploaded later
   PRIMARY KEY (account_id, seed)
 );
 CREATE INDEX idx_battle_seeds_day ON battle_seeds(account_id, kind, day);

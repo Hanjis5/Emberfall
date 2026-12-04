@@ -4,6 +4,8 @@ import { CloudService } from '../../src/services/remote/cloud';
 import { MemoryStore } from '../../src/services/storage';
 import { guestSave, makeApp, PASSWORD, workerFetch } from './helpers';
 import type { PlayerSave } from '../../src/core/types';
+import { newSave } from '../../src/engine/rewards';
+import { allHeroes } from '../../src/data/heroes';
 
 const stages = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`c1s${i + 1}`, 3]));
 const withStages = (id: string, n: number): PlayerSave => guestSave(id, (s) => ({ ...s, rngNonce: n, progress: { ...s.progress, clearedStages: stages(n) } }));
@@ -87,14 +89,14 @@ describe('boss seeds from the client side', () => {
   it('gets a server seed when online, fails cleanly when offline, and a local seed can never be ranked', async () => {
     const app = makeApp(); const state = { offline: false }; const a = device(app, state);
     const id = 'acc_aaaaaaaa-0000-1111-2222-333333333333';
-    const save = guestSave(id, (s) => ({ ...s, heroes: [] }));
+    const save = guestSave(id, (s) => { const base = newSave(id, 'T', 0, allHeroes.slice(0, 4).map((h) => h.id)); return { ...s, heroes: base.heroes, squad: base.squad }; });
     await a.cloud.register('a@example.com', PASSWORD, 'Hero123', save);
-    const issued = await a.cloud.bossStart();
+    const issued = await a.cloud.bossStart(save, [save.squad[0]!]);
     expect(issued.seed).toBeTypeOf('number'); expect(issued.attemptsLeft).toBe(2);
     state.offline = true;
-    await expect(a.cloud.bossStart()).rejects.toMatchObject({ code: 'network' });          // the UI then runs a local, unranked fight
+    await expect(a.cloud.bossStart(save, [save.squad[0]!])).rejects.toMatchObject({ code: 'network' });          // the UI then runs a local, unranked fight
     state.offline = false;
-    await expect(a.cloud.submitBoss(save, 123456789, ['h1'])).rejects.toMatchObject({ code: 'invalid_seed' }); // a locally chosen seed is refused
+    await expect(a.cloud.submitBoss(123456789)).rejects.toMatchObject({ code: 'invalid_seed' }); // a locally chosen seed is refused
   });
 });
 

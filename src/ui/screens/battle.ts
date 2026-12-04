@@ -767,7 +767,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
   async function postToBoard(line: HTMLElement): Promise<void> {
     try {
-      const r = await cloud!.submitBoss(ctx.getSave(), issuedSeed!, members.map((m) => m.inst.uid));
+      const r = await cloud!.submitBoss(issuedSeed!);
       line.innerHTML = `Leaderboard: <b class="ef-gold-text">#${r.rank}</b> of ${r.total} today. Server-verified damage ${fmt(r.damage)}${r.improved ? '' : ` (your best today is ${fmt(r.best)})`}.`;
     } catch (e) {
       const code = (e as { code?: string }).code;

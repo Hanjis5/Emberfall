@@ -232,7 +232,7 @@ export const trialsScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const params: Record<string, string> = { stageId: bossStageId(bossId), paid: '1' };
     const cloud = (ctx as ShellContext).services.cloud;
     if (cloud?.session) {
-      try { params.lbSeed = String((await cloud.bossStart()).seed); }
+      try { params.lbSeed = String((await cloud.bossStart(save(), buildSquad(save(), content).members.map((m) => m.inst.uid))).seed); }
       catch (e) { ctx.toast((e as { code?: string }).code === 'no_attempts_left' ? 'No leaderboard attempts left today. This run will not be ranked.' : 'Offline: this run will not be ranked.', 'info'); }
     }
     ctx.navigate('battle', params);

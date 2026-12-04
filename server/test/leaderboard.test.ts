@@ -26,18 +26,19 @@ async function player(app: TestApp, name: string, save?: PlayerSave) {
   if (r.status !== 201) throw new Error(JSON.stringify(r.body));
   return { ...r, id, save: { ...sv, accountId: id }, h: bearer(r.token) };
 }
-/** Asks the server for a seed (what the client does when an attempt starts). */
-const start = async (app: TestApp, p: { h: Record<string, string> }) => (await app.call('POST', '/v1/boss/start', undefined, p.h)).body as { seed: number; bossId: string; error?: string };
-/** Starts an attempt (unless a seed is given) and submits the fight. */
+/** Asks the server for a seed (what the client does when an attempt starts), locking in the squad. */
+const start = async (app: TestApp, p: { h: Record<string, string>; save: PlayerSave }, squad: string[] = p.save.squad) =>
+  (await app.call('POST', '/v1/boss/start', { squad }, p.h)).body as { seed: number; bossId: string; error?: string };
+/** Starts an attempt (unless a seed is given) and submits it. `body` can carry extra fields, which the server must ignore. */
 const submit = async (app: TestApp, p: { h: Record<string, string>; id: string; save: PlayerSave }, over: Record<string, unknown> = {}) => {
   const seed = 'seed' in over ? over.seed : (await start(app, p)).seed;
-  return app.call('POST', '/v1/leaderboard/boss', { squad: p.save.squad, ...over, seed }, p.h);
+  return app.call('POST', '/v1/leaderboard/boss', { ...over, seed }, p.h);
 };
 
 /** What the engine itself computes for this save/seed: the ground truth the server must reproduce. */
-const expected = (save: PlayerSave, seed: number, at: number) => {
+const expected = (save: PlayerSave, seed: number, at: number, squad: string[] = save.squad) => {
   const boss = enemies.find((e) => e.id === bossOfDay(at))!, ref = enemies.find((e) => e.id === BOSS_STAT_REF)!;
-  const members = buildSquadMembers(save, (id) => allHeroes.find((h) => h.id === id), bonds);
+  const members = buildSquadMembers({ ...save, squad }, (id) => allHeroes.find((h) => h.id === id), bonds);
   return Math.min(BOSS_DAMAGE_CAP, runBossTrial(members, boss, ref, mulberry32(seed)));
 };
 
@@ -60,18 +61,20 @@ describe('boss score: the server replays the fight', () => {
     expect((await submit(app, p, { seed: 12345 })).body.error).toBe('invalid_seed');                  // never issued by the server
     const qs = await start(app, q);
     expect((await submit(app, p, { seed: qs.seed })).body.error).toBe('invalid_seed');                // issued to someone else
+    expect((await app.call('POST', '/v1/boss/start', { squad: ['h_made_up'] }, p.h)).body.error).toBe('invalid_squad');   // heroes the player does not own
+    expect((await app.call('POST', '/v1/boss/start', { squad: [] }, p.h)).body.error).toBe('invalid_squad');
+    expect((await app.call('POST', '/v1/boss/start', { squad: [p.save.squad[0], p.save.squad[0]] }, p.h)).body.error).toBe('invalid_squad');
+    expect((await app.call('POST', '/v1/boss/start', {}, p.h)).body.error).toBe('invalid_squad');
     const ps = await start(app, p);
-    expect((await submit(app, p, { seed: ps.seed, squad: ['h_made_up'] })).body.error).toBe('invalid_squad');
-    expect((await submit(app, p, { seed: ps.seed, squad: [] })).body.error).toBe('invalid_submission');
-    expect((await submit(app, p, { seed: ps.seed, squad: [p.save.squad[0], p.save.squad[0]] })).body.error).toBe('invalid_submission');
     expect((await submit(app, p, { seed: 'x' })).body.error).toBe('invalid_submission');
     expect((await app.call('POST', '/v1/leaderboard/boss', { seed: 1, squad: ['a'] })).status).toBe(401);
-    expect((await app.call('POST', '/v1/boss/start')).status).toBe(401);
+    expect((await app.call('POST', '/v1/boss/start', { squad: ['a'] })).status).toBe(401);
     const noName = await registerUser(app, 'noname@example.com', { guestSave: strongSave('acc_99999999-aaaa-bbbb-cccc-dddddddddddd') });
     expect((await app.call('POST', '/v1/leaderboard/boss', { seed: 1, squad: ['a'] }, bearer(noName.token))).body.error).toBe('display_name_required');
     expect((await app.call('GET', '/v1/leaderboard/boss')).body.total).toBe(0);                        // nothing was recorded
     // a rejected squad does not burn the seed: the same seed still works with a valid squad
     expect((await submit(app, p, { seed: ps.seed })).status).toBe(200);
+    expect((app.env.DB as any).raw.prepare('SELECT COUNT(*) n FROM battle_seeds').get().n).toBe(2);   // the invalid starts issued nothing
   });
 
   it('cannot be inflated by editing the cloud save after the fact: the score follows the stored save', async () => {
@@ -165,7 +168,7 @@ describe('server-issued seeds', () => {
   it('limits seeds to the allowed daily attempts, so seeds cannot be farmed for a lucky roll', async () => {
     const app = makeApp(T0); const p = await player(app, 'Alice');
     for (let i = 0; i < BOSS_TRIAL.maxAttempts; i++) expect((await start(app, p)).seed).toBeTypeOf('number');
-    const extra = await app.call('POST', '/v1/boss/start', undefined, p.h);
+    const extra = await app.call('POST', '/v1/boss/start', { squad: p.save.squad }, p.h);
     expect(extra.status).toBe(409); expect(extra.body.error).toBe('no_attempts_left');
     expect((app.env.DB as any).raw.prepare('SELECT COUNT(*) n FROM battle_seeds').get().n).toBe(BOSS_TRIAL.maxAttempts);
     app.clock.t += DAY_MS;                                                                           // a new UTC day refills the attempts
@@ -201,6 +204,37 @@ describe('server-issued seeds', () => {
     app.clock.t += 2000;
     const late = await submit(app, p, { seed: old.seed });
     expect(late.status).toBe(410); expect(late.body.error).toBe('seed_expired');
+  });
+
+  it('locks the squad to the seed: start with squad A, submit squad B, the score uses squad A', async () => {
+    const app = makeApp(T0); const p = await player(app, 'Alice');
+    const squadA = p.save.squad.slice(0, 2), squadB = p.save.squad;                                   // A: two heroes, B: all four
+    const { seed } = await start(app, p, squadA);
+    const r = await submit(app, p, { seed, squad: squadB });                                         // the body squad must be ignored
+    expect(r.status).toBe(200);
+    expect(r.body.damage).toBe(expected(p.save, seed, T0, squadA));
+    expect(r.body.damage).not.toBe(expected(p.save, seed, T0, squadB));                              // and the two squads really do score differently
+    const row = (app.env.DB as any).raw.prepare('SELECT squad FROM leaderboard_boss').get();
+    expect(JSON.parse(row.squad)).toEqual(squadA);
+  });
+
+  it('locks the save to the seed: a save uploaded after start does not change the replay', async () => {
+    const app = makeApp(T0); const p = await player(app, 'Alice', strongSave('acc_55555555-aaaa-bbbb-cccc-dddddddddddd', 10, 2));
+    const { seed } = await start(app, p);
+    const stronger = strongSave(p.id, 60, 5);                                                        // upload a far better save between start and submit
+    const up = await app.call('PUT', '/v1/save', { save: stronger }, { ...p.h, 'If-Match': '1' });
+    expect(up.status).toBe(200);
+    const r = await submit(app, p, { seed });
+    expect(r.body.damage).toBe(expected(p.save, seed, T0));                                          // the old (weak) save
+    expect(r.body.damage).toBeLessThan(expected(stronger, seed, T0));
+    const next = await submit(app, p);                                                               // a new attempt after the upload sees the new save
+    expect(next.status).toBe(200);
+  });
+
+  it('needs a cloud save to start', async () => {
+    const app = makeApp(T0);
+    const r = await registerUser(app, 'nosave@example.com', { displayName: 'Nosave' });
+    expect((await app.call('POST', '/v1/boss/start', { squad: ['h_start1'] }, bearer(r.token))).body.error).toBe('no_cloud_save');
   });
 
   it('the replayed damage uses the issued seed: the same save and a different seed can differ, the same seed never does', async () => {
