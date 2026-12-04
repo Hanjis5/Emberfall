@@ -16,6 +16,15 @@ database_id = "00000000-0000-0000-0000-000000000000"   # placeholder
 binding = "FILES"                  # art + content packs, public at files.hemiller.com
 bucket_name = "emberfall-files"    # placeholder
 
+# The shared app code (src/core/config.ts) reads import.meta.env, which only Vite provides. Pin it for the Worker bundle.
+[define]
+"import.meta.env.DEV" = "false"
+"import.meta.env.VITE_API_BASE" = "undefined"
+"import.meta.env.VITE_FILES_BASE" = "undefined"
+"import.meta.env.VITE_ONLINE" = "undefined"
+"import.meta.env.VITE_ENABLE_ADMIN" = "undefined"
+"import.meta.env.VITE_TEST_BUILD" = "undefined"
+
 [vars]
 ALLOWED_ORIGINS = "https://localhost,capacitor://localhost,http://localhost:5173"
 CONTENT_PREFIX = "content/"

@@ -12,6 +12,7 @@
 import type { Env } from './env';
 import { getProfile, login, logout, register, setDisplayName } from './auth';
 import { deleteSave, getSave, listBackups, putSave, restoreBackup } from './save';
+import { claim } from './economy';
 import { getBoss, getMail, startBoss, submitBoss } from './leaderboard';
 import { json } from './util';
 export type { Env } from './env';
@@ -40,9 +41,7 @@ export const routes: Route[] = [
   { method: 'POST', pattern: '/v1/leaderboard/boss', contract: 'body {seed} -> {day,bossId,damage,best,improved,rank,total} | 400 invalid_seed | 409 seed_used | 410 seed_expired. seed must be one the server issued to this player and not used. The server replays the squad and save stored with that seed (any squad in the body is ignored); no damage is accepted from the client. Scored on the day the seed was issued.', handler: (req, env) => submitBoss(req, env) },
   { method: 'GET', pattern: '/v1/leaderboard/boss', contract: '?day= (optional, last 7 days) -> {day,bossId,resetsAt,total,rewards,top:[{rank,name,damage,you}] (100),me:{rank,damage,name}|null}', handler: (req, env) => getBoss(req, env) },
   { method: 'GET', pattern: '/v1/mail', contract: '-> {messages:MailMsg[]} (leaderboard rank rewards; claimed on the client through the economy module)', handler: (req, env) => getMail(req, env) },
-  { method: 'POST', pattern: '/v1/economy/claim',
-    contract: 'body {txns: EconomyTxn[], saveBeforeRevision} -> 200 {accepted: txnId[], rejected: {txnId, reason}[], save}. For each txn: load save_before, check nonce == save.rngNonce and seed == txnSeed(account, kind, nonce), re-run the SAME pure engine (src/engine/*, src/core/rng.ts, shared via a build step or npm workspace) with mulberry32(seed) and the pinned ContentPack version, compare result+deltas; for stage_clear also replay createBattle(squad snapshot, waves, claim.seed) and require claim.seed unused (battle_seeds).',
-    handler: notImplemented('POST /v1/economy/claim  {txns} -> {accepted,rejected,save}') },
+  { method: 'POST', pattern: '/v1/economy/claim', contract: 'body {txns: EconomyTxn[], squad?} -> 200 {accepted:nonce[], skipped, rejected:{nonce,kind,reason}|null, nonce, save}. Replays each txn from the server\'s own state (nonce, seed from the cloud account id, clock, result and deltas); stage clears and boss settles also replay the battle; purchases, promo codes and admin edits are rejected (unsupported_online).', handler: (req, env) => claim(req, env) },
   { method: 'POST', pattern: '/v1/purchases/verify', contract: 'body {sku, purchaseToken, accountId} -> 200 VerifiedReceipt {sku,receiptId,provider:"google_play",verifiedBy:"server",at} | 402 rejected. Google Play Developer API check, acknowledge/consume, INSERT purchases (receipt UNIQUE), idempotent per token.',
     handler: notImplemented('POST /v1/purchases/verify  {sku,purchaseToken,accountId} -> VerifiedReceipt') },
   { method: 'GET', pattern: '/v1/content/manifest', contract: '-> 200 {version,url,sha256,minAppVersion} from content_versions WHERE active=1 (url is relative to https://files.hemiller.com/). Clients may also read content/manifest.json straight from R2.',

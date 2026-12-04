@@ -10,13 +10,16 @@ import { stageWaves } from './stage';
 import { buildSquadMembers } from './squad';
 import type { Battle, EnemySpec, SquadMember } from './types';
 
+/** The first op of every battle log: whether it began in Auto. Taken right after createBattle (the engine logs a couple of events at creation). */
+export const initialOp = (b: Battle, auto: boolean): BattleOp => ({ n: b.events.length, a: auto ? 1 : 0 });
+
 export interface ReplayContent { heroes: HeroDef[]; enemies: EnemyDef[]; bonds: BondDef[] }
 const MAX_OPS = 4000;
 
 /** Replays a battle. Returns null when the log does not fit the fight (a decision in the past, an illegal action, a manual wait with no decision). */
-export function replayBattle(squad: SquadMember[], waves: EnemySpec[][], o: { seed: number; maxTurns?: number; stopAt?: number }, ops: BattleOp[]): Battle | null {
+export function replayBattle(squad: SquadMember[], waves: EnemySpec[][], o: { seed: number; maxTurns?: number; stopAt?: number; auto?: boolean }, ops: BattleOp[]): Battle | null {
   if (ops.length > MAX_OPS) return null;
-  const b = createBattle(squad, waves, { rng: mulberry32(o.seed), auto: false, ...(o.maxTurns ? { maxTurns: o.maxTurns } : {}) });
+  const b = createBattle(squad, waves, { rng: mulberry32(o.seed), auto: o.auto ?? false, ...(o.maxTurns ? { maxTurns: o.maxTurns } : {}) });
   let i = 0, guard = 0;
   while (b.state === 'running' && guard++ < 200_000) {
     if (o.stopAt !== undefined && b.events.length >= o.stopAt) break;
@@ -50,7 +53,7 @@ export function verifyStageClaim(save: PlayerSave, stage: Stage, claim: BattleCl
   const members = membersFor(save, claim.squad, c);
   if (members.length !== claim.squad.length) return { ok: false, reason: 'invalid_squad' };
   const enemies = new Map(c.enemies.map((e) => [e.id, e]));
-  const b = replayBattle(members, stageWaves(stage, (id) => enemies.get(id)), { seed: claim.seed }, claim.ops ?? [{ n: 0, a: 1 }]);
+  const b = replayBattle(members, stageWaves(stage, (id) => enemies.get(id)), { seed: claim.seed, auto: claim.ops === undefined }, claim.ops ?? []);
   if (!b) return { ok: false, reason: 'replay_failed' };
   const r = getResult(b);
   if (!r.victory) return { ok: false, reason: 'replay_not_won' };
