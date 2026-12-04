@@ -14,6 +14,7 @@ import type { SquadMember, StatBonus } from '../src/engine/types';
 import { SUMMON_COST } from '../src/engine/summon';
 import { fight, stages, starterIds } from './engine-balance-sim';
 import { lbMail } from '../src/engine/leaderboard';
+import { FOREVER, LANTERN_MAX, LANTERN_PERIOD_MS, claimCalendar, claimLantern, collectWheelTokens, spinWheel, type EventInstance, type EventType } from '../src/engine/events';
 import { ARENA_ATTACKS_PER_DAY, ARENA_START_RATING, applyDelta, arenaDayGold, arenaDayMailId, arenaFight, arenaUnlocked, arenaWeek, arenaWeekMailId, attackerDelta, botId, botRatingOf, botSnapshot, ratingAtWeek, takeSnapshot, tierFor } from '../src/engine/arena';
 import { addMail, claimMail } from '../src/engine/mail';
 
@@ -36,7 +37,7 @@ const bondBonus = (defIds: string[]): StatBonus => {
 };
 
 /** `leaderboard`: the player's finishing percentile (0 = best) among a notional field of 1,000 daily boss players; default 0.5; false = leaderboard off. */
-export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: boolean; noWeek2?: boolean; noElite?: boolean; leaderboard?: number | false; arena?: boolean }
+export interface SimOpts { sessions?: number[]; noGear?: boolean; noBonds?: boolean; noWeek2?: boolean; noElite?: boolean; leaderboard?: number | false; arena?: boolean; events?: boolean | EventType[] }
 
 
 export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: DayRow[]; save: PlayerSave; ch1Day: number | null; firstDayWith: (stageId: string) => number | null; bySource: Record<string, number>; bySummon: Record<string, number>; ultraByDay: number[]; firstClearPower: Map<string, number>; bossDmg: number[]; arena: { log: { day: number; rating: number; winRate: number }[]; wins: number; played: number; rating: number } } {
@@ -65,6 +66,9 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
   const lossCount = new Map<string, number>();
   // Arena (opt-in): after 3-5, 5 attacks a day on the weakest bot offered; weekly tier + daily win gold arrive as mail the next day / week.
   let arenaRating = ARENA_START_RATING, arenaWeekNo = -1, arenaDayDone = -1, arenaWins = 0, arenaPlayed = 0, arenaDayWins = { player: 0, bot: 0 }, arenaOwedDay: number | null = null, arenaOwedWeek: { week: number; rating: number } | null = null, arenaUsedWeek = false;
+  const eventRng = mulberry32(seed * 104729 + 7);               // events also get their own stream
+  const evOf = (type: EventType): EventInstance => ({ id: type, type, start: 0, end: FOREVER, config: type === 'lantern_chest' ? { periodMs: LANTERN_PERIOD_MS, maxCharges: LANTERN_MAX } : {}, live: true });
+  const dailyIds = quests.filter(q => q.kind === 'daily').map(q => q.id);
   const arenaRng = mulberry32(seed * 7919 + 13);               // its own stream, so switching the Arena on does not reshuffle the rest of the run
   const arenaLog: { day: number; rating: number; winRate: number }[] = [];
   let lbOwed: number | null = null;
@@ -161,6 +165,14 @@ export function simulate(seed: number, days = 7, opts: SimOpts = {}): { rows: Da
           const dmg = runBossTrial(squadOf(), boss, enemies.find(e => e.id === BOSS_STAT_REF)!, mulberry32(Math.floor(rng() * 1e9)));
           const r = settleBossTrial(s, dmg, rng, { now, heroRarity }); set(r.save, 'daily boss'); bossTierToday = r.tier; bossDmg.push(dmg); lbOwed = Math.floor(now / DAY_MS);
         }
+      }
+      const evOn = (t: EventType) => opts.events === true || (Array.isArray(opts.events) && opts.events.includes(t));
+      if (opts.events) {
+        // a player who opens the game claims the calendar, the lantern chest and the wheel (tokens from the dailies they claimed), all as ledgered txns in the real app
+        const cal = evOn('login_calendar') ? claimCalendar(s, evOf('login_calendar'), now, eventRng, { heroRarity }) : null; if (cal?.ok) set(cal.save, 'event:calendar');
+        for (let i = 0; evOn('lantern_chest') && i < 4; i++) { const l = claimLantern(s, evOf('lantern_chest'), now, eventRng, { heroRarity }); if (!l.ok) break; set(l.save, 'event:lantern'); }
+        const col = evOn('ember_wheel') ? collectWheelTokens(s, evOf('ember_wheel'), now, dailyIds) : null; if (col?.ok) s = col.save;
+        for (let i = 0; evOn('ember_wheel') && i < 20; i++) { const w = spinWheel(s, evOf('ember_wheel'), now, eventRng, { heroRarity }); if (!w.ok) break; set(w.save, 'event:wheel'); }
       }
       if (opts.arena) {
         const week = arenaWeek(now), dayNo = Math.floor(now / DAY_MS);

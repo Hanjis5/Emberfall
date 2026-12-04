@@ -31,12 +31,12 @@ const g = (n: number): RewardItem => ({ kind: 'gold', amount: n });
 /** One claim per UTC day; the calendar moves one day forward only when you claim. Days 7, 14, 21 and 28 are the big ones. */
 export const CALENDAR: CalendarDay[] = Array.from({ length: CALENDAR_DAYS }, (_, i) => {
   const day = i + 1;
-  if (day === 28) return { items: [{ kind: 'diamonds', amount: 120 }, { kind: 'summon_scroll', tier: 'premium', amount: 1 }, g(30_000), { kind: 'dust', amount: 40 }], tokens: 3 };
-  if (day === 21) return { items: [{ kind: 'diamonds', amount: 70 }, g(20_000), { kind: 'dust', amount: 25 }], tokens: 2 };
-  if (day === 14) return { items: [{ kind: 'diamonds', amount: 50 }, g(15_000), { kind: 'dust', amount: 18 }], tokens: 2 };
-  if (day === 7) return { items: [{ kind: 'diamonds', amount: 30 }, g(10_000), { kind: 'dust', amount: 12 }], tokens: 1 };
-  const items: RewardItem[] = [g(2_000 + (day % 7) * 500)];
-  if (day % 7 === 3 || day % 7 === 5) items.push({ kind: 'dust', amount: 3 + (day % 4) });
+  if (day === 28) return { items: [{ kind: 'diamonds', amount: 100 }, { kind: 'summon_scroll', tier: 'premium', amount: 1 }, g(20_000), { kind: 'dust', amount: 30 }], tokens: 3 };
+  if (day === 21) return { items: [{ kind: 'diamonds', amount: 55 }, g(14_000), { kind: 'dust', amount: 20 }], tokens: 2 };
+  if (day === 14) return { items: [{ kind: 'diamonds', amount: 40 }, g(10_000), { kind: 'dust', amount: 15 }], tokens: 2 };
+  if (day === 7) return { items: [{ kind: 'diamonds', amount: 15 }, g(6_000), { kind: 'dust', amount: 10 }], tokens: 1 };
+  const items: RewardItem[] = [g(800 + (day % 7) * 200)];
+  if (day % 7 === 3 || day % 7 === 5) items.push({ kind: 'dust', amount: 2 + (day % 3) });
   if (day % 7 === 6) items.push({ kind: 'energy', amount: 30 });
   return { items, tokens: day % 7 === 3 || day % 7 === 5 ? 1 : 0 };
 });
@@ -57,15 +57,15 @@ export const WHEEL_DAILY_TOKEN_CAP = 3;
 export interface WheelSlice { id: string; label: string; weight: number; items: RewardItem[] }
 /** Weights add up to 1000, so the odds shown on screen are weight / 10 percent. */
 export const WHEEL_SLICES: WheelSlice[] = [
-  { id: 'gold5k', label: '5,000 gold', weight: 300, items: [g(5_000)] },
-  { id: 'gold10k', label: '10,000 gold', weight: 150, items: [g(10_000)] },
+  { id: 'gold4k', label: '4,000 gold', weight: 312, items: [g(4_000)] },
+  { id: 'gold8k', label: '8,000 gold', weight: 150, items: [g(8_000)] },
   { id: 'dust10', label: '10 Gear Dust', weight: 180, items: [{ kind: 'dust', amount: 10 }] },
   { id: 'dust25', label: '25 Gear Dust', weight: 90, items: [{ kind: 'dust', amount: 25 }] },
   { id: 'shards10', label: '10 Echo Shards', weight: 120, items: [{ kind: 'shards', amount: 10 }] },
   { id: 'scroll', label: 'Standard Scroll', weight: 80, items: [{ kind: 'summon_scroll', tier: 'standard', amount: 1 }] },
   { id: 'energy30', label: '30 Energy', weight: 40, items: [{ kind: 'energy', amount: 30 }] },
-  { id: 'gems10', label: '10 Gems', weight: 30, items: [{ kind: 'diamonds', amount: 10 }] },
-  { id: 'gems30', label: '30 Gems', weight: 10, items: [{ kind: 'diamonds', amount: 30 }] },
+  { id: 'gems10', label: '10 Gems', weight: 22, items: [{ kind: 'diamonds', amount: 10 }] },
+  { id: 'gems30', label: '30 Gems', weight: 6, items: [{ kind: 'diamonds', amount: 30 }] },
 ];
 export const WHEEL_TOTAL = WHEEL_SLICES.reduce((t, s) => t + s.weight, 0);
 export const wheelOddsPct = (s: WheelSlice): number => (s.weight / WHEEL_TOTAL) * 100;
@@ -150,14 +150,14 @@ export const lanternNextMs = (save: PlayerSave, e: EventInstance, now: number): 
   const st = lanternState(save, e, now), period = e.config.periodMs ?? LANTERN_PERIOD_MS;
   return st.charges >= (e.config.maxCharges ?? LANTERN_MAX) ? 0 : Math.max(0, st.at + period - now);
 };
-/** gold 3,000-6,000, Gear Dust 4-8, and now and then (5%) 3 gems. */
+/** gold 1,000-3,000, Gear Dust 3-6, and now and then (3%) 3 gems. */
 export function claimLantern(save: PlayerSave, e: EventInstance, now: number, rng: () => number, o: ApplyOpts = {}): ({ ok: true; save: PlayerSave; grants: Grant[]; charges: number }) | Fail {
   const bad = gate(save, e, 'lantern_chest', now); if (bad) return bad;
   const st = lanternState(save, e, now);
   if (st.charges < 1) return fail(save, 'not_ready');
   const max = e.config.maxCharges ?? LANTERN_MAX;
-  const items: RewardItem[] = [g(3_000 + Math.floor(rng() * 7) * 500), { kind: 'dust', amount: 4 + Math.floor(rng() * 5) }];
-  if (rng() < 0.05) items.push({ kind: 'diamonds', amount: 3 });
+  const items: RewardItem[] = [g(1_000 + Math.floor(rng() * 5) * 500), { kind: 'dust', amount: 3 + Math.floor(rng() * 4) }];
+  if (rng() < 0.03) items.push({ kind: 'diamonds', amount: 3 });
   const r = applyReward(save, { items }, rng, { ...o, now });
   const left = st.charges - 1;
   return { ok: true, save: setCounter(setCounter(r.save, EV.lanternCharges, left), EV.lanternAt, st.charges >= max ? now : st.at), grants: r.grants, charges: left };

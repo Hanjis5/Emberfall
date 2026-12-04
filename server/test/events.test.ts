@@ -101,7 +101,7 @@ describe('28-day login calendar', () => {
     const gems: number[] = [];
     for (const d of [0, 1, 3, 4, 8, 9, 10]) gems.push((await claimDay(d)).currencies.diamonds);                  // 7 claims over 11 days, with gaps
     expect(getCounter(await auth(app, p), EV.calDay)).toBe(7);                                                 // the calendar moved 7 days, not 11
-    expect(gems[6]! - gems[5]!).toBe(30);                                                                      // the 7th claim: day 7's 30 gems
+    expect(gems[6]! - gems[5]!).toBe(15);                                                                      // the 7th claim: day 7's 15 gems
     expect(gems[5]! - gems[0]!).toBe(0);                                                                       // days 2-6 paid no gems
     expect(CALENDAR[6]!.items.some((i) => i.kind === 'diamonds')).toBe(true);
     for (const d of [7, 14, 21, 28]) expect(CALENDAR[d - 1]!.items.find((i) => i.kind === 'diamonds')).toBeTruthy();   // big days
@@ -184,7 +184,7 @@ describe('Ember Wheel: tokens only', () => {
     for (let i = 0; i < 20_000; i++) { const s = pickSlice(rng); counts.set(s.id, (counts.get(s.id) ?? 0) + 1); }
     for (const s of WHEEL_SLICES) expect(Math.abs((counts.get(s.id) ?? 0) / 200 - wheelOddsPct(s))).toBeLessThan(1.5);   // the shown odds are the real odds
     const expectedGems = WHEEL_SLICES.reduce((t, s) => t + (wheelOddsPct(s) / 100) * s.items.filter((i) => i.kind === 'diamonds').reduce((a, i) => a + (i as { amount: number }).amount, 0), 0);
-    expect(expectedGems).toBeCloseTo(0.6, 6);
+    expect(expectedGems).toBeCloseTo(0.4, 6);
   });
   it('tokens come from daily quests (up to 3 a day); a spin uses exactly one token', async () => {
     const app = makeApp(MON); live(app); const p = await player(app, withDailies);
@@ -287,7 +287,7 @@ describe('Lantern Chest', () => {
       const r = claimLantern(base, e, MON, rng);
       if (!r.ok) throw new Error('claim failed');
       const gold = r.save.currencies.gold - base.currencies.gold, dust = getCounter(r.save, ITEM.dust) - getCounter(base, ITEM.dust), g = r.save.currencies.diamonds - base.currencies.diamonds;
-      expect(gold).toBeGreaterThanOrEqual(3000); expect(gold).toBeLessThanOrEqual(6000); expect(dust).toBeGreaterThanOrEqual(4); expect(dust).toBeLessThanOrEqual(8);
+      expect(gold).toBeGreaterThanOrEqual(1000); expect(gold).toBeLessThanOrEqual(3000); expect(dust).toBeGreaterThanOrEqual(3); expect(dust).toBeLessThanOrEqual(6);
       if (g) { gemClaims++; gems += g; expect(g).toBe(3); }
     }
     expect(gemClaims / 2000).toBeGreaterThan(0.03); expect(gemClaims / 2000).toBeLessThan(0.08);               // about 5%
