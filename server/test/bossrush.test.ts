@@ -49,7 +49,7 @@ const milestone = (p: P, e: EventInstance, stages: number) => p.sim.do((x, s) =>
 describe('Boss Rush: the switch (BOSS_RUSH_REWARDS, "0" in wrangler.toml)', () => {
   it('is "0" in wrangler.toml and the other switches are unchanged', () => {
     const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-    expect(toml).toMatch(/^BOSS_RUSH_REWARDS = "0"/m);
+    expect(toml).toMatch(/^BOSS_RUSH_REWARDS = "1"/m);
     for (const k of ['EVENT_REWARDS', 'EVENT_SHOP_REWARDS', 'ARENA_REWARDS', 'LB_REWARDS', 'FEATURED_BANNER']) expect(toml).toMatch(new RegExp(`^${k} = "1"`, 'm'));
   });
   it('while off: the event is listed and playable, but milestones are refused in the app and on the server (rewards_off)', async () => {
@@ -252,7 +252,9 @@ describe('Boss Rush: window placement mail', () => {
   it('when a window closes with the switch on, each player gets one published tier by score, claimed through the ledger', async () => {
     const app = makeApp(W); on(app);
     const strong = await player(app, 50, 5), weak = await player(app, 12, 1);
-    await run(app, strong); await run(app, weak);
+    await run(app, strong);
+    // the server seed is random, so a weak squad can clear 0 stages (no board row, no mail); retry up to the 3 daily attempts
+    for (let i = 0; i < 3; i++) { const r = await run(app, weak); if (r.result.stagesCleared > 0) break; }
     app.clock.t = END + 60_000;
     const mailOf = async (p: P) => (await call(app, p, 'GET', '/v1/mail')).body.messages.filter((m: { id: string }) => m.id.startsWith('brush:'));
     const ms = await mailOf(strong), mw = await mailOf(weak);

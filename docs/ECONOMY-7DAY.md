@@ -238,7 +238,7 @@ Both runs use the live reward set (boss ranking median + Arena + events + Cinder
 - **Total Ultras do not change** beyond noise (20 seeds give only about 15-25 Ultras per cell; the per-pull rate is the same function, tested to match 43/35/20/2 and pity 60/80). What changes is *which* Ultra: in the long run about 2/3 of featured-banner Ultras are the featured hero.
 - Gems spent are the same: players spend what they earn; the banner only redirects it.
 
-## Events batch 2, part 3: Boss Rush (PROPOSED, `BOSS_RUSH_REWARDS = "0"`, rewards OFF)
+## Events batch 2, part 3: Boss Rush (APPROVED 2026-12-04, `BOSS_RUSH_REWARDS = "1"`, rewards ON)
 
 A limited weekend event. Nothing below is paid until the owner approves it and sets `BOSS_RUSH_REWARDS = "1"` (it also needs `EVENT_REWARDS = "1"`). While `"0"` the event is shown, playable and ranked (online builds), but milestone claims are refused (`rewards_off`) and closed windows send no placement mail. A window that closes while the switch is off is never paid later.
 
