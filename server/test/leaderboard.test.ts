@@ -16,7 +16,7 @@ const T0 = Date.UTC(2026, 11, 4, 12);
 const heroes = allHeroes.slice(0, 4).map((h) => h.id);
 function strongSave(id: string, level = 40, stars = 5): PlayerSave {
   const s = newSave(id, 'T', T0, heroes);
-  return { ...s, heroes: s.heroes.map((h) => ({ ...h, level, stars })), squad: s.heroes.map((h) => h.uid) };
+  return { ...s, heroes: s.heroes.map((h) => ({ ...h, level, stars, ascension: level > 50 ? 1 : 0 })), squad: s.heroes.map((h) => h.uid) };
 }
 let n = 0;
 async function player(app: TestApp, name: string, save?: PlayerSave) {
@@ -96,7 +96,7 @@ describe('daily board', () => {
     expect(g.body.top[1].you).toBe(true);
     // a worse second attempt does not replace the best
     const before = (await submit(app, ps[2]!)).body;
-    const worse = await submit(app, ps[2]!, { squad: [ps[2]!.save.squad[0]] });
+    const worse = await submit(app, ps[2]!, { seed: (await start(app, ps[2]!, [ps[2]!.save.squad[0]!])).seed });   // one hero only: certainly worse
     expect(worse.body.improved).toBe(false); expect(worse.body.best).toBe(before.best);
     expect((await app.call('GET', '/v1/leaderboard/boss')).body.total).toBe(3);
   });
@@ -218,16 +218,16 @@ describe('server-issued seeds', () => {
     expect(JSON.parse(row.squad)).toEqual(squadA);
   });
 
-  it('locks the save to the seed: a save uploaded after start does not change the replay', async () => {
+  it('locks the save to the seed: the replay uses the state at start, whatever is uploaded or earned afterwards', async () => {
     const app = makeApp(T0); const p = await player(app, 'Alice', strongSave('acc_55555555-aaaa-bbbb-cccc-dddddddddddd', 10, 2));
     const { seed } = await start(app, p);
-    const stronger = strongSave(p.id, 60, 5);                                                        // upload a far better save between start and submit
+    const stronger = strongSave(p.id, 60, 5);                                                        // try to swap in a far better save between start and submit
     const up = await app.call('PUT', '/v1/save', { save: stronger }, { ...p.h, 'If-Match': '1' });
-    expect(up.status).toBe(200);
+    expect(up.status).toBe(409); expect(up.body.error).toBe('ledger_mismatch');                      // the ledger refuses it outright
     const r = await submit(app, p, { seed });
-    expect(r.body.damage).toBe(expected(p.save, seed, T0));                                          // the old (weak) save
+    expect(r.body.damage).toBe(expected(p.save, seed, T0));                                          // the weak save from the start
     expect(r.body.damage).toBeLessThan(expected(stronger, seed, T0));
-    const next = await submit(app, p);                                                               // a new attempt after the upload sees the new save
+    const next = await submit(app, p);                                                               // a new attempt after the (rejected) upload still sees the real state
     expect(next.status).toBe(200);
   });
 

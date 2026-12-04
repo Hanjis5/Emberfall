@@ -8,7 +8,7 @@ import type { AuthService } from '../services/auth';
 import { regenEnergy, msToNextEnergy, energyCap, syncQuests } from '../engine/rewards';
 import { CONFIG } from '../core/config';
 import { mergeMail, unreadCount } from '../engine/mail';
-import { compareProgress } from '../engine/progress';
+import { diffProtected } from '../engine/ledgerGuard';
 import { startFpsMeter } from './fpsMeter';
 import { startCoach } from './coach';
 import type { CloudService } from '../services/remote/cloud';
@@ -292,7 +292,10 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     if (r.kind === 'offline' || r.kind === 'error') cloudDirty = true;
     if (r.kind === 'remote_won') {
       ctx.replaceSave(r.save);
-      toast('Your cloud save had more progress, so it was loaded. This device\'s copy is kept as a server backup.', 'info');
+      toast('Another device had played further, so its progress was loaded.', 'info');
+    } else if (r.kind === 'corrected') {
+      ctx.replaceSave(r.save);
+      toast('Your save did not match the server\'s record, so the server\'s version was loaded.', 'bad');
     }
     renderCloud();
   }
@@ -314,8 +317,8 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
       const c = await cloud.pull();
       if (destroyed || !c) return;
       const remote = cloud.fromCloud(c.save, save.accountId);
-      if (compareProgress(remote, save) > 0) { ctx.replaceSave(remote); toast('Loaded your newer cloud save.', 'good'); }
-      else if (compareProgress(save, remote) > 0) scheduleCloud(500);
+      if (remote.rngNonce > save.rngNonce || (remote.rngNonce === save.rngNonce && diffProtected(remote, save).length)) { ctx.replaceSave(remote); toast('Loaded your newer cloud save.', 'good'); }
+      else if (save.rngNonce > remote.rngNonce || (await cloud.outbox()).length) scheduleCloud(500);
       else { cloudDirty = false; renderCloud(); }
     } catch { cloudDirty = true; renderCloud(); }
   }
@@ -341,7 +344,11 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
       try { save = bookkeep(fn(save)); } catch (e) { toast(`Update failed: ${(e as Error).message}`, 'bad'); console.error(e); return; }
       for (const f of unlockedSet(save)) if (!had.has(f) && save.flags.ftue && !save.flags.ftue.skipped) { sfx('unlock'); const msg = `${f === 'quests' ? 'Daily Quests' : f[0]!.toUpperCase() + f.slice(1)} unlocked!`; if (route === 'battle') pendingToasts.push(msg); else toast(msg, 'good'); }
       autosaver.schedule();
-      if (save.rngNonce !== nonceBefore && CLOUD_KINDS.has(save.ledger[save.ledger.length - 1]?.kind ?? '')) scheduleCloud();
+      if (save.rngNonce !== nonceBefore && cloud?.session) {
+        const added = save.ledger.filter((t) => t.nonce >= nonceBefore);
+        void cloud.noteTxns(added);                                     // the server replays these; everything else just waits for the next push
+        if (added.some((t) => CLOUD_KINDS.has(t.kind))) scheduleCloud(); else { cloudDirty = true; renderCloud(); }
+      }
       chrome();
     },
     navigate,

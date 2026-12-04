@@ -52,14 +52,15 @@ export function buildCloudPanel(ctx: ShellContext, cloud: CloudService, p: HTMLE
         const bad = check(); if (bad) return fail(bad);
         const name = val(nm);
         if (name && displayNameProblem(name)) return fail(NAME_PROBLEM_TEXT[displayNameProblem(name)!]);
-        await cloud.register(val(email), pw.querySelector('input')!.value, name || undefined, ctx.getSave());
+        const linked = await cloud.register(val(email), pw.querySelector('input')!.value, name || undefined, ctx.getSave());
+        ctx.replaceSave(linked);
         ctx.toast('Online account created. Your progress is saved to the cloud.', 'good'); again();
       })),
       button('Log in', 'ef-btn--secondary ef-btn--block', (b) => busy(b, async () => {
         const bad = check(); if (bad) return fail(bad);
         const r = await cloud.login(val(email), pw.querySelector('input')!.value, ctx.getSave());
-        if (r.kind === 'adopted_cloud') { ctx.replaceSave(r.save); ctx.toast('Loaded your cloud save.', 'good'); }
-        else ctx.toast('Logged in. Cloud save is up to date.', 'good');
+        ctx.replaceSave(r.save);
+        ctx.toast(r.kind === 'adopted_cloud' ? 'Loaded your cloud save.' : 'Logged in. This device\'s save is now your cloud save.', 'good');
         again();
       })));
     return;
@@ -79,7 +80,7 @@ export function buildCloudPanel(ctx: ShellContext, cloud: CloudService, p: HTMLE
     button('Save to cloud now', 'ef-btn--secondary ef-btn--block', async (b) => {
       b.classList.add('is-busy');
       const r = await cloud.push(ctx.getSave());
-      if (r.kind === 'ok') ok('Saved.'); else if (r.kind === 'offline') fail('Offline. Your progress is safe on this device.'); else if (r.kind === 'remote_won') { ctx.replaceSave(r.save); ok('Your cloud save had more progress, so it was loaded.'); } else fail(cloudError(new ApiError(0, r.code, r.code)));
+      if (r.kind === 'ok') ok('Saved.'); else if (r.kind === 'offline') fail('Offline. Your progress is safe on this device.'); else if (r.kind === 'remote_won' || r.kind === 'corrected') { ctx.replaceSave(r.save); ok('The server\'s record was loaded: it differed from this device.'); } else fail(cloudError(new ApiError(0, r.code, r.code)));
       b.classList.remove('is-busy');
     }));
 

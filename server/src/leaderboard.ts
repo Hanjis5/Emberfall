@@ -7,6 +7,7 @@ import { LB_MAIL_TTL_MS, LB_SEED_TTL_MS, LB_TIERS, LB_TOP, dayLabel, tierCutoff,
 import { buildSquadMembers } from '../../src/engine/squad';
 import type { PlayerSave } from '../../src/core/types';
 import { authenticate } from './auth';
+import { currentView } from './save';
 import type { Env } from './env';
 import { DAY_MS, err, json, now, readJson } from './util';
 
@@ -42,9 +43,10 @@ export async function startBoss(req: Request, env: Env): Promise<Response> {
   const body = await readJson(req, 4000);
   if (!validSquad(body?.squad)) return err('invalid_squad', 400);
   const t = now(env), day = utcDay(t), bossId = bossOfDay(t);
-  const snap = await env.DB.prepare('SELECT revision, json FROM saves WHERE account_id = ?').bind(u.accountId).first<{ revision: number; json: string }>();
-  if (!snap) return err('no_cloud_save', 409);
-  const owned = new Set((JSON.parse(snap.json) as PlayerSave).heroes.map((h) => h.uid));
+  const view = await currentView(env, u.accountId, false);                 // the server's own record of the player's heroes and gear
+  if (!view) return err('no_cloud_save', 409);
+  const snap = { revision: view.revision, json: JSON.stringify(view.save) };
+  const owned = new Set(view.save.heroes.map((h) => h.uid));
   if (body.squad.some((id) => !owned.has(id))) return err('invalid_squad', 400);
   await env.DB.prepare('DELETE FROM battle_seeds WHERE issued_at < ?').bind(t - 3 * DAY_MS).run();
   const used = (await env.DB.prepare("SELECT COUNT(*) AS n FROM battle_seeds WHERE account_id = ? AND kind = 'boss' AND day = ?").bind(u.accountId, day).first<{ n: number }>())?.n ?? 0;

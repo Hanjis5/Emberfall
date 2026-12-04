@@ -1,7 +1,7 @@
 import { displayNameProblem } from '../../src/core/displayName';
 import { hashPassword, newAccountId, newToken, pbkdf2, sha256Hex, timingSafeEqual, PBKDF2_ITERATIONS } from './crypto';
 import type { Env } from './env';
-import { importBaseline } from './ledger';
+import { composeSave, importBaseline } from './ledger';
 import { insertFirstSave, parseSaveBody } from './save';
 import { DAY_MS, clientIp, err, json, now, readJson } from './util';
 
@@ -83,7 +83,11 @@ export async function register(req: Request, env: Env): Promise<Response> {
     ]);
   } catch { return err('email_taken', 409); }
   await recordFailure(env, ip);
-  if (guestSave?.ok) { await insertFirstSave(env, accountId, guestSave.save, guestSave.json); await importBaseline(env, accountId, guestSave.save, 'register'); }
+  if (guestSave?.ok) {
+    const base = await importBaseline(env, accountId, guestSave.save, 'register');
+    const view = composeSave(base, guestSave.save, false);
+    await insertFirstSave(env, accountId, view, JSON.stringify(view));
+  }
   const s = await createSession(env, accountId);
   return json({ token: s.token, expiresAt: s.expiresAt, accountId, role: 'player', displayName, upgraded: !!guestSave?.ok }, 201);
 }

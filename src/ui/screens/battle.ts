@@ -1,6 +1,7 @@
 // Battle screen: animated playback of the engine event log, AUTO/manual, speed, skip, result modal.
 import type { PlayerSave, RewardItem, Stage } from '../../core/types';
-import type { BattleClaim } from '../../core/economy';
+import type { BattleClaim, BattleOp } from '../../core/economy';
+import { initialOp } from '../../engine/replay';
 import { mulberry32 } from '../../core/rng';
 import { enemyPortraitSVG, heroPortraitSVG } from '../../art/portrait';
 import { icon, ELEMENT_COLORS } from '../../art/icons';
@@ -260,6 +261,10 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   let uiSpeed = Number(ls(PREF_SPEED)) || 1;
   let usedManual = false;
   const b: Battle = createBattle(members, waves, { rng: mulberry32(seed), auto, godMode: ctx.adminState.godMode, ...(isBoss ? { maxTurns: BOSS_TRIAL.maxTurns } : {}) });
+  // Every player decision is logged against the battle's event count, so a server can replay the fight exactly (see engine/replay.ts).
+  const recordOps = !!(ctx as ShellContext).services.cloud?.session;
+  const ops: BattleOp[] = [initialOp(b, auto)];
+  const setBattleAuto = (on: boolean) => { if (b.auto === on) return; ops.push({ n: b.events.length, a: on ? 1 : 0 }); b.auto = on; };
   const canSkip = () => ctx.adminState.skipBattles || stageCleared(save0, st.id) > 0;
   let skipping = false, finished = false;
   let evPtr = 0;
@@ -680,7 +685,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   }
 
   function setAuto(on: boolean): void {
-    auto = on; lsSet(PREF_AUTO, on ? '1' : '0'); b.auto = on;
+    auto = on; lsSet(PREF_AUTO, on ? '1' : '0'); setBattleAuto(on);
     if (!on) usedManual = usedManual || false;
     refreshControls();
     if (on && manualWaiter) manualWaiter('auto'); else if (!manualWaiter) renderLog();
@@ -688,7 +693,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
 
   function doSkip(): void {
     if (!canSkip() || finished) return;
-    skipping = true; b.auto = true;
+    skipping = true; setBattleAuto(true);
     if (manualWaiter) manualWaiter('auto');
   }
 
@@ -698,16 +703,16 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
       await play(b.events.slice(evPtr)); evPtr = b.events.length; syncAll(); renderLog();
       let guard = 0;
       while (b.state === 'running' && !timers.dead && guard++ < 5000) {
-        if (skipping) { b.auto = true; let g = 0; while (b.state === 'running' && g++ < 100000) stepTurn(b); break; }
+        if (skipping) { setBattleAuto(true); let g = 0; while (b.state === 'running' && g++ < 100000) stepTurn(b); break; }
         if (b.pendingId && !b.auto) {
           const u = getActiveUnit(b);
-          if (!u) { b.auto = true; continue; }
+          if (!u) { setBattleAuto(true); continue; }
           const a = await waitForPlayer(u);
           if (timers.dead) return;
-          if (a === 'auto') { if (!b.auto) b.auto = true; continue; }
+          if (a === 'auto') { setBattleAuto(true); continue; }
           usedManual = true; root.dataset.acted = '1';
           let evs: BattleEvent[];
-          try { evs = performAction(b, a.index, a.target); } catch (err) { console.error(err); b.auto = true; continue; }
+          try { const n = b.events.length; evs = performAction(b, a.index, a.target); ops.push({ n, s: a.index, ...(a.target ? { t: a.target } : {}) }); } catch (err) { console.error(err); setBattleAuto(true); continue; }
           renderLog(); await play(evs); evPtr = b.events.length; syncAll(); continue;
         }
         const evs = stepTurn(b);
@@ -745,7 +750,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     type BossRes = { damage: number; tier: number; tierName: string | null; paidTiers: number[]; grants: { item: RewardItem }[] };
     let res = null as BossRes | null;
     try {
-      const t = ctx.economy.bossSettle(ctx.getSave(), dmg); ctx.update(() => t.save);
+      const t = ctx.economy.bossSettle(ctx.getSave(), dmg, recordOps ? { seed, squad: members.map((m) => m.inst.uid), ops, upTo: b.events.length } : undefined); ctx.update(() => t.save);
       res = t.txn.result as BossRes;
     } catch (err) { ctx.toast(err instanceof Error ? err.message : 'Could not record the trial.', 'bad'); }
     const tier = res?.tier ?? bossTierFor(dmg);
@@ -788,7 +793,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     music(null); sfx('victory');
     const before = ctx.getSave();
     const first = !(st.id in before.progress.clearedStages);
-    const claim: BattleClaim = { stageId: st.id, seed, squad: members.map((m) => m.inst.uid), auto: !usedManual, won: true, turns: b.turn, stars };
+    const claim: BattleClaim = { stageId: st.id, seed, squad: members.map((m) => m.inst.uid), auto: !usedManual, won: true, turns: b.turn, stars, ...(recordOps ? { ops } : {}) };
     let items: RewardItem[] = (first ? st.firstClear : st.repeat).items;
     let levelUps: { uid: string; to: number }[] = [];
     let after: PlayerSave = before;

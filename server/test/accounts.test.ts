@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bearer, guestSave, makeApp, PASSWORD, registerUser } from './helpers';
 import { LOGIN_MAX_FAILURES, LOGIN_WINDOW_MS, SESSION_TTL_MS } from '../src/auth';
 import { PBKDF2_ITERATIONS } from '../src/crypto';
+import { diffProtected } from '../../src/engine/ledgerGuard';
 
 const rows = (app: ReturnType<typeof makeApp>, sql: string, ...p: unknown[]) => (app.env.DB as any).raw.prepare(sql).all(...p) as any[];
 
@@ -109,7 +110,10 @@ describe('guest upgrade', () => {
     const got = await app.call('GET', '/v1/save', undefined, bearer(r.token));
     expect(got.status).toBe(200);
     expect(got.body.revision).toBe('1');
-    expect(got.body.save).toEqual(JSON.parse(JSON.stringify(guest)));
+    expect(diffProtected(got.body.save, guest)).toEqual([]);                          // gems, heroes, gear, progress: nothing lost
+    expect(got.body.save.progress.clearedStages).toEqual({ c1s1: 3, c1s2: 2 });
+    expect(got.body.save.rngNonce).toBe(42);
+    expect(got.body.save.accountId).toBe(guest.accountId);
   });
   it('refuses a guest id already claimed by another account', async () => {
     const app = makeApp();
