@@ -130,7 +130,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   const cloud = services.cloud ?? null;
   const cloudPill = h('button', 'ef-cloudpill ef-hidden'); cloudPill.type = 'button';
   cloudPill.addEventListener('click', () => ctx.navigate('settings'));
-  tools.append(cloudPill, mailBtn, settingsBtn);
+  tools.append(...(cloud ? [cloudPill] : []), mailBtn, settingsBtn);
   // Role is re-checked by src/admin in every cheat call; this is only visibility.
   if (ADMIN_ON && session.role === 'admin') tools.prepend(toolBtn('admin', 'Admin panel', 'admin', 'ef-topbar__btn--admin'));
 
