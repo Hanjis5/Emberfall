@@ -72,7 +72,9 @@ export function openEnergyRefill(ctx: AppContext, opts: { reason?: string; onDon
       const t = ctx.economy.buyEnergy(ctx.getSave(), pack);
       ctx.update(() => t.save);
       ctx.toast(`+${pack === 'full' ? REFILL_FULL_ENERGY : REFILL_SMALL_ENERGY} energy`, 'good');
+      m?.close(); clearInterval(timer);
       opts.onDone?.();
+      return;
     } catch (err) { ctx.toast(err instanceof Error ? err.message : 'Refill failed.', 'bad'); }
     paint();
   }
@@ -81,7 +83,9 @@ export function openEnergyRefill(ctx: AppContext, opts: { reason?: string; onDon
       const t = ctx.economy.claimFreeEnergy(ctx.getSave(), tzOffsetMin());
       ctx.update(() => t.save);
       ctx.toast(`+${FREE_REFILL_ENERGY} free energy`, 'good');
+      m?.close(); clearInterval(timer);
       opts.onDone?.();
+      return;
     } catch (err) { ctx.toast(err instanceof Error ? err.message : 'Not ready yet.', 'bad'); }
     paint();
   }

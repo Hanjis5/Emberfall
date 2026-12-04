@@ -103,7 +103,7 @@ const CSS = `
 .fx-wind .p { left: -28px; top: -2px; width: 56px; height: 4px; border-radius: 3px; background: linear-gradient(90deg, transparent, #eaffee, transparent); rotate: var(--r); animation: fx-swirl .6s ease-out both; animation-delay: calc(var(--n) * .05s); }
 .fx-dark .g { width: 170px; height: 170px; left: -85px; top: -85px; background: radial-gradient(circle, rgba(20,6,40,.95) 0%, var(--c) 36%, transparent 70%); }
 .fx-dark .p { left: -12px; top: -12px; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle, #e0b0ff 0%, #7a3cc0 45%, transparent 72%); animation: fx-implode .7s ease-in both; animation-delay: calc(var(--n) * .04s); }
-.fx-holy .b { left: -22px; top: -210px; width: 44px; height: 210px; background: linear-gradient(180deg, transparent, rgba(255,246,190,.95) 80%, #fff); transform-origin: 50% 100%; animation: fx-beam .7s ease-out both; }
+.fx-holy .b { left: -34px; top: -210px; width: 68px; height: 210px; -webkit-mask: linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent); mask: linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent); background: linear-gradient(180deg, transparent, rgba(255,246,190,.9) 70%, rgba(255,255,255,.95)); transform-origin: 50% 100%; animation: fx-beam .7s ease-out both; }
 .fx-holy .p, .fx-heal .p { left: -5px; top: -5px; width: 10px; height: 10px; background: #fff6c0; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); translate: calc(var(--dx) * 1px) 0; animation: fx-sparkle .85s ease-out both; animation-delay: calc(var(--n) * .05s); }
 .fx-heal .p { background: linear-gradient(#8dff9f, #8dff9f) center / 3px 100% no-repeat, linear-gradient(#8dff9f, #8dff9f) center / 100% 3px no-repeat; clip-path: none; }
 .efb-proj { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(circle, #fff 0%, var(--c) 45%, transparent 72%); will-change: transform; }
@@ -439,7 +439,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     let f = floatFree.pop();
     if (!f) { f = h('div', 'efb-float'); fxl.appendChild(f); }
     f.className = `efb-float ${cls}`; f.innerHTML = html;
-    f.style.translate = `${a.x + (k - 1) * 18}px ${a.y - 8 + k * 12}px`;
+    f.style.translate = `${a.x + (k - 1) * 18}px ${a.y - 8 + k * 12 - (cls.includes('is-heal') ? 38 : 0)}px`;
     restart(f);
     const el = f;
     timers.timeout(() => { el.style.display = 'none'; floatFree.push(el); }, 1100);

@@ -193,7 +193,7 @@ body { overflow: hidden; }
 .ef-seat__inner { height: var(--uh, 34cqh); }
 .ef-seat__img { height: 100%; width: auto; display: block; filter: drop-shadow(0 0 1px rgba(255,244,220,.95)) drop-shadow(0 0 5px rgba(255,190,120,.35)) drop-shadow(0 3px 3px rgba(0,0,0,.5)); pointer-events: none; }
 .ef-seat__img.efb-u__fallback { width: 60px; }
-.ef-seat__name { margin-top: 2px; font-size: 10px; font-weight: 800; color: #fff3d6; text-shadow: 0 1px 3px #000, 0 0 6px #000; white-space: nowrap; }
+.ef-seat__name { margin-top: 2px; max-width: 88px; text-align: center; line-height: 1.1; font-size: 10px; font-weight: 800; color: #fff3d6; text-shadow: 0 1px 3px #000, 0 0 6px #000; white-space: normal; }
 @keyframes ef-seat-in { from { opacity: 0; transform: translate(-50%, -85%) scale(.9); } to { opacity: 1; transform: translate(-50%, -100%); } }
 .ef-hearth__hud { padding: 8px 12px; background: none; }
 .ef-hearth__name .ef-h2 { font-size: 18px; text-shadow: 0 2px 6px #000; }
@@ -221,6 +221,7 @@ body { overflow: hidden; }
 @media (orientation: landscape) {
   .ef-settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; align-content: start; }
   .ef-settings > .ef-h1, .ef-settings > .ef-caption { grid-column: 1 / -1; }
+  .ef-settings > .ef-h1 { position: sticky; top: -10px; z-index: 5; margin: 0 -14px; padding: 10px 14px 6px; background: linear-gradient(180deg, #0b1222 88%, rgba(11,18,34,0)); }
 }
 
 /* login + intro, landscape */

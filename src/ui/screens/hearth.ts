@@ -18,7 +18,7 @@ export function quipFor(heroName: string, rng: () => number, quipsIn: string[] =
   return pool[Math.floor(rng() * pool.length) % pool.length] ?? '...';
 }
 
-const SEATS = [{ x: 0.17, y: 0.66 }, { x: 0.33, y: 0.86 }, { x: 0.68, y: 0.86 }, { x: 0.84, y: 0.66 }] as const;
+const SEATS = [{ x: 0.17, y: 0.66 }, { x: 0.33, y: 0.86 }, { x: 0.68, y: 0.86 }, { x: 0.8, y: 0.66 }] as const;
 
 export const hearthScreen: ScreenFactory = (c): Screen => {
   const ctx = c as ShellContext;

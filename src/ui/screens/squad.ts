@@ -150,7 +150,9 @@ export const squadScreen: ScreenFactory = (c): Screen => {
     for (const m of members) { const d = getDef(m.defId); if (d) total += statsPower(computeStats(d, m, heroGear(save, m), bonus)); }
     return { total, bonusNames: act.map((b) => b.name) };
   }
+  let dirty = false;
   const commit = () => {
+    dirty = true;
     ctx.update((s) => ({ ...s, squad: [...slots] }));
     paintStage(); refreshRail(); paintPresets();
   };
@@ -272,7 +274,7 @@ export const squadScreen: ScreenFactory = (c): Screen => {
     const same = saved.length === slots.length && saved.every((u, k) => u === slots[k]);
     const empty = !saved.length && !slots.length;
     st.className = `efq-status${same && saved.length ? ' is-ok' : ' is-warn'}`;
-    st.textContent = empty ? `Team ${activePreset + 1} is empty` : same ? `Team ${activePreset + 1} saved` : 'Unsaved changes';
+    st.textContent = empty ? `Team ${activePreset + 1} is empty` : same ? `Team ${activePreset + 1} saved` : dirty ? 'Unsaved changes' : '';
   }
   q('[data-auto]').addEventListener('click', autoFill);
   el.querySelectorAll<HTMLElement>('[data-pre]').forEach((b) => b.addEventListener('click', () => {
@@ -281,10 +283,10 @@ export const squadScreen: ScreenFactory = (c): Screen => {
     const have = new Set(ctx.getSave().heroes.map((x) => x.uid));
     const list = (presets[i] ?? []).filter((u) => have.has(u)).slice(0, MAX);
     if (!list.length) { paintPresets(); return; }
-    slots = list; commit();
+    slots = list; commit(); dirty = false; paintPresets();
   }));
   q('[data-save]').addEventListener('click', () => {
-    presets[activePreset] = [...slots]; savePresets(); paintPresets();
+    presets[activePreset] = [...slots]; dirty = false; savePresets(); paintPresets();
   });
 
   // ---------------------------------------------------------------- filters

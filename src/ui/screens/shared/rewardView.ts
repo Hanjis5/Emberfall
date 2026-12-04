@@ -49,8 +49,8 @@ injectStyles('efx-shared-css', `
 .efx-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .efx-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px 0 4px; border-radius: 999px; background: rgba(0,0,0,.45); border: 1px solid var(--ef-line-soft); font-size: 12px; font-weight: 800; color: var(--ef-gold-hi); font-variant-numeric: tabular-nums; text-transform: capitalize; }
 .efx-chip--rare { border-color: var(--ef-rare); } .efx-chip--ultra_rare { border-color: var(--ef-ultra_rare); box-shadow: 0 0 8px rgba(255,200,87,.5); } .efx-chip--uncommon { border-color: var(--ef-uncommon); }
-.efx-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; }
-.efx-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px 8px; border-radius: 12px; background: linear-gradient(180deg, rgba(30,46,80,.8), rgba(8,14,28,.85)); border: 1px solid var(--ef-line); text-align: center; }
+.efx-tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.efx-tile { flex: 0 1 92px; min-width: 76px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px 8px; border-radius: 12px; background: linear-gradient(180deg, rgba(30,46,80,.8), rgba(8,14,28,.85)); border: 1px solid var(--ef-line); text-align: center; }
 .efx-tile b { font-size: 15px; color: var(--ef-gold-hi); font-variant-numeric: tabular-nums; text-transform: capitalize; }
 .efx-tile small { font-size: 10.5px; color: var(--ef-text-dim); text-transform: capitalize; }
 .efx-tile--rare { border-color: var(--ef-rare); box-shadow: 0 0 12px rgba(79,155,255,.4); } .efx-tile--ultra_rare { border-color: var(--ef-ultra_rare); box-shadow: 0 0 16px rgba(255,200,87,.6); }
