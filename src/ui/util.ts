@@ -51,8 +51,10 @@ export function pickStarterSquad(pool: HeroDef[], rng: () => number): string[] {
   const eligible = pool.filter((d) => d.rarity === 'common' || d.rarity === 'uncommon');
   const slots: Role[][] = [['warden'], ['striker'], ['mystic', 'ranger'], ['support']];
   const out: HeroDef[] = [];
-  for (const roles of slots) {
-    let cands = eligible.filter((d) => roles.includes(d.role) && !out.includes(d));
+  for (const [si, roles] of slots.entries()) {
+    // The striker slot is a guaranteed Rare so a new player has a strong hero from minute one.
+    const from = si === 1 && pool.some((d) => d.rarity === 'rare' && d.role === 'striker') ? pool.filter((d) => d.rarity === 'rare') : eligible;
+    let cands = from.filter((d) => roles.includes(d.role) && !out.includes(d));
     const fresh = cands.filter((d) => !out.some((o) => o.faction === d.faction));
     if (fresh.length) cands = fresh;
     if (!cands.length) continue;

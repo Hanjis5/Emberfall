@@ -9,6 +9,8 @@ import { regenEnergy, msToNextEnergy, energyCap, syncQuests } from '../engine/re
 import { CONFIG } from '../core/config';
 import { mergeMail, unreadCount } from '../engine/mail';
 import { startFpsMeter } from './fpsMeter';
+import { startCoach } from './coach';
+import { evaluateFtue, isUnlocked, LOCK_HINT, routeFeature, skipFtue, unlockedSet } from '../engine/ftue';
 import type { MailProvider } from '../services/mail';
 import type { PromoProvider } from '../services/promo';
 import { openEnergyRefill } from './screens/shared/energyRefill';
@@ -72,7 +74,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
 
   // ----- bookkeeping
   services.bindSave(() => save);
-  const bookkeep = (s: PlayerSave): PlayerSave => syncQuests({ ...s, lastSeen: now() }, quests);
+  const bookkeep = (s: PlayerSave): PlayerSave => evaluateFtue(syncQuests({ ...s, lastSeen: now() }, quests));
   save = bookkeep(applyDailyLogin(save, now(), DAILY_IDS));
 
   // Debounced autosave (service-layer SaveService does the actual write).
@@ -137,6 +139,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     const unread = unreadCount(save, now());
     mailBadge.textContent = unread > 9 ? '9+' : String(unread);
     mailBadge.classList.toggle('ef-hidden', unread === 0);
+    mailBtn.classList.toggle('ef-hidden', !isUnlocked(save, 'inbox'));
     vRegen.textContent = e.value >= cap ? '' : fmtCountdown(msToNextEnergy(save.energy, now(), cap));
     const sig = `${save.currencies.gold}|${save.currencies.diamonds}`;
     if (sig !== lastCur) {
@@ -151,10 +154,11 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     const claim = claimableCount(save, quests);
     tabbar.innerHTML = '';
     for (const t of TABS) {
-      const b = h('button', `ef-tab${t.route === activeRoute ? ' is-active' : ''}`);
-      b.type = 'button';
+      const feat = routeFeature(t.route), locked = feat !== null && !isUnlocked(save, feat);
+      const b = h('button', `ef-tab${t.route === activeRoute ? ' is-active' : ''}${locked ? ' is-locked' : ''}`);
+      b.type = 'button'; b.dataset.coachTab = t.route;
       b.innerHTML = `<span class="ef-tab__icon">${icon(t.icon, 28)}</span><span class="ef-tab__label">${t.label}</span>` +
-        (t.route === 'hearth' && claim > 0 ? '<span class="ef-tab__dot"></span>' : '');
+        (t.route === 'hearth' && claim > 0 && isUnlocked(save, 'quests') ? '<span class="ef-tab__dot"></span>' : '') + (locked ? `<span class="ef-tab__lock">${icon('lock', 14)}</span>` : '');
       if (t.route === activeRoute) b.setAttribute('aria-current', 'page');
       b.addEventListener('click', () => { if (route !== t.route) ctx.navigate(t.route); });
       tabbar.append(b);
@@ -249,6 +253,8 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   function navigate(r: Route, p: Record<string, string> = {}): void {
     if (destroyed) return;
     if (r === 'admin' && !ADMIN_ON) r = 'hearth';
+    const feat = routeFeature(r);
+    if (feat && !isUnlocked(save, feat)) { toast(LOCK_HINT[feat]); return; }
     route = r; params = p;
     mountRoute();
   }
@@ -269,7 +275,9 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     now,
     getSave: () => save,
     update(fn) {
+      const had = new Set(unlockedSet(save));
       try { save = bookkeep(fn(save)); } catch (e) { toast(`Update failed: ${(e as Error).message}`, 'bad'); console.error(e); return; }
+      for (const f of unlockedSet(save)) if (!had.has(f) && save.flags.ftue && !save.flags.ftue.skipped) toast(`${f === 'quests' ? 'Daily Quests' : f[0]!.toUpperCase() + f.slice(1)} unlocked!`, 'good');
       autosaver.schedule();
       chrome();
     },
@@ -317,7 +325,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   function destroy(): void {
     if (destroyed) return;
     destroyed = true;
-    clearInterval(secondTimer); clearInterval(minuteTimer); clearInterval(mailTimer); stopFps?.();
+    clearInterval(secondTimer); clearInterval(minuteTimer); clearInterval(mailTimer); stopFps?.(); stopCoach?.();
     document.removeEventListener('visibilitychange', onVis);
     document.removeEventListener('keydown', onKey);
     window.removeEventListener('pagehide', flush);
@@ -331,6 +339,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   function exit(): void { destroy(); opts.onExit(); }
 
   saveUiSettings(loadUiSettings());
+  const stopCoach = save.flags.ftue && save.flags.ftue.step !== 'done' ? startCoach({ getSave: () => save, getRoute: () => route, skip: () => { ctx.update((s) => skipFtue(s)); toast('Tutorial skipped. Everything is unlocked.'); } }) : null;
   navigate('hearth');
   return { destroy };
 }

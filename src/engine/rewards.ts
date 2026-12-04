@@ -390,7 +390,7 @@ export function newSave(accountId: string, displayName: string, now: number, sta
     progress: { clearedStages: {}, chapterUnlocked: 1 },
     quests: { completed: [], claimed: [], counters: { [ITEM.scrollPremium]: 2, [ITEM.scrollStandard]: 3, [ITEM.shards]: 0, [ITEM.heroXp]: 1000 }, dailyResetAt: startOfUtcDay(now) },
     summon: { pityRare: 0, pityUltra: 0, totalSummons: 0 },
-    purchases: [], flags: { isAdmin: false, tutorialDone: false }, rngNonce: 0, identities: [], ledger: [],
+    purchases: [], flags: { isAdmin: false, tutorialDone: false, ftue: { step: 'fight' } }, rngNonce: 0, identities: [], ledger: [],
   };
 }
 export type { RewardItem };

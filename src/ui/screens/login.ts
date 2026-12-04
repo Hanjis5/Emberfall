@@ -136,7 +136,7 @@ export function mountLogin(opts: LoginOptions): void {
 
   async function firstRun(session: Session): Promise<void> {
     const ids = pickStarterSquad(services.content.heroes, mulberry32(hashSeed(session.accountId, 'starter')));
-    const save = newSave(session.accountId, session.username, services.clock.now(), ids);
+    let save = newSave(session.accountId, session.username, services.clock.now(), ids);
     await services.saves.save(session.accountId, save);
     const lines = chapterIntros[1] ?? [];
     let i = 0;
@@ -144,12 +144,26 @@ export function mountLogin(opts: LoginOptions): void {
     ui.innerHTML = '';
     ui.append(stage);
     const renderLine = () => {
-      if (i >= lines.length) return renderSquad();
+      if (i >= lines.length) return renderName();
       stage.innerHTML = `<div class="ef-intro__moth ef-bob">${mothSVG()}</div><div class="ef-panel ef-panel--glow ef-intro__bubble ef-pop-in"><div class="ef-label ef-gold-text">${i === 0 ? 'Prologue' : 'Wick the lantern-moth'}</div><p class="ef-intro__text">${esc(lines[i])}</p><div class="ef-caption">Tap to continue</div></div>`;
       stage.onclick = () => { i++; renderLine(); };
       const skip = button('Skip', 'ef-btn--ghost ef-btn--sm ef-intro__skip', () => { i = lines.length; renderLine(); });
       skip.addEventListener('click', (e) => e.stopPropagation());
       stage.append(skip);
+    };
+    const renderName = () => {
+      stage.onclick = null;
+      stage.innerHTML = `<div class="ef-intro__moth ef-bob">${mothSVG()}</div><div class="ef-panel ef-panel--glow ef-intro__bubble ef-pop-in"><div class="ef-label ef-gold-text">Wick the lantern-moth</div><p class="ef-intro__text">What shall the lanterns call you, Lantern-Bearer?</p><input class="ef-input" data-name maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Your name" value="${session.guest ? "" : esc(session.username.slice(0, 16))}" style="width:100%;min-height:44px;margin-top:6px;border-radius:10px;background:#0d1628;color:#fff;border:1px solid var(--ef-line);padding:0 12px;font-size:16px"/><div class="ef-caption" data-nerr style="min-height:16px;color:var(--ef-warn)"></div></div>`;
+      const input = stage.querySelector<HTMLInputElement>('[data-name]')!;
+      const go = () => {
+        const name = input.value.trim().replace(/\s+/g, ' ');
+        if (name.length < 2 || !/^[\p{L}\p{N} '_-]+$/u.test(name)) { stage.querySelector('[data-nerr]')!.textContent = 'Use 2 to 16 letters or numbers.'; return; }
+        save = { ...save, displayName: name };
+        void services.saves.save(session.accountId, save).then(renderSquad);
+      };
+      stage.append(button('Continue', 'ef-btn--primary ef-btn--block', go));
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+      input.focus(); input.select();
     };
     const renderSquad = () => {
       stage.onclick = null;

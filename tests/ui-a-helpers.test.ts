@@ -10,7 +10,7 @@ const pack = buildBundledPack();
 const day = 86_400_000;
 
 describe('ui-a helpers', () => {
-  it('pickStarterSquad: 4 heroes, one per role slot, common/uncommon only, deterministic', () => {
+  it('pickStarterSquad: 4 heroes, one per role slot, a guaranteed Rare striker, deterministic', () => {
     const ids = pickStarterSquad(pack.heroes, mulberry32(7));
     const defs = ids.map((id) => pack.heroes.find((h) => h.id === id)!);
     expect(defs).toHaveLength(4);
@@ -18,7 +18,8 @@ describe('ui-a helpers', () => {
     expect(defs[1].role).toBe('striker');
     expect(['mystic', 'ranger']).toContain(defs[2].role);
     expect(defs[3].role).toBe('support');
-    expect(defs.every((d) => d.rarity === 'common' || d.rarity === 'uncommon')).toBe(true);
+    expect(defs[1].rarity).toBe('rare');
+    expect([defs[0], defs[2], defs[3]].every((d) => d.rarity === 'common' || d.rarity === 'uncommon')).toBe(true);
     expect(pickStarterSquad(pack.heroes, mulberry32(7))).toEqual(ids);
   });
   it('toggleSquad respects max 4', () => {

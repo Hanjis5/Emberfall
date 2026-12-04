@@ -13,6 +13,7 @@ import { bondLabel, buildSquad, findStageById, isEliteStage, mergeItems, powerTo
 import { describeTarget, effectiveSpeed, nextSpeed, predictQueue, starCriteria, statusIconHTML, STATUS_UI } from './shared/battleView';
 import { showDialogue } from './shared/dialogue';
 import { getGraphics, GFX } from '../graphics';
+import { ftueStep } from '../../engine/ftue';
 import { bindContent, tilesHTML } from './shared/rewardView';
 import { btn, esc, fmt, h, injectStyles, Timers } from './shared/ui';
 
@@ -239,7 +240,8 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   // ---------- engine ----------
   const seed = ctx.newSeed('battle');
   const waves = st.waves.map((w) => w.map((id) => enemyDef(id)).filter((e): e is NonNullable<typeof e> => !!e));
-  let auto = ls(PREF_AUTO) !== '0';
+  // Tutorial fight: start in manual so the coach can teach turns and skills before Auto.
+  let auto = ftueStep(save0) === 'fight' ? false : ls(PREF_AUTO) !== '0';
   let uiSpeed = Number(ls(PREF_SPEED)) || 1;
   let usedManual = false;
   const b: Battle = createBattle(members, waves, { rng: mulberry32(seed), auto, godMode: ctx.adminState.godMode });
@@ -262,6 +264,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   const title = h('div', 'efb-title', `<b>${esc(st.name)}</b><small data-w>Wave 1 / ${waves.length} &middot; Turn 0</small>`);
   const speedBtn = btn('x1', 'ef-btn--sm ef-btn--secondary efb-ctl', () => { uiSpeed = nextSpeed(uiSpeed); lsSet(PREF_SPEED, String(uiSpeed)); refreshControls(); });
   const autoBtn = btn('AUTO', 'ef-btn--sm ef-btn--secondary efb-ctl', () => setAuto(!auto));
+  autoBtn.dataset.coach = 'auto';
   const skipBtn = btn('Skip', 'ef-btn--sm ef-btn--gold efb-ctl', () => doSkip());
   const queue = h('div', 'efb-queue');
   const queueLbl = h('span', 'efb-queue__lbl', 'TURNS');
@@ -677,7 +680,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
           const a = await waitForPlayer(u);
           if (timers.dead) return;
           if (a === 'auto') { if (!b.auto) b.auto = true; continue; }
-          usedManual = true;
+          usedManual = true; root.dataset.acted = '1';
           let evs: BattleEvent[];
           try { evs = performAction(b, a.index, a.target); } catch (err) { console.error(err); b.auto = true; continue; }
           renderLog(); await play(evs); evPtr = b.events.length; syncAll(); continue;

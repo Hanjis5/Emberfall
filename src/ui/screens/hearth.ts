@@ -1,4 +1,5 @@
 // The Hearth: living campfire home screen.
+import { isUnlocked } from '../../engine/ftue';
 import type { Screen, ScreenFactory } from '../context';
 import type { ShellContext } from '../app';
 import { mountSprite, spriteUrl, SPRITE_SCALE } from '../../art/sprites';
@@ -78,10 +79,13 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
     'ef-btn--primary ef-btn--lg ef-btn--block',
     () => ctx.navigate('campaign', stage ? { stage: stage.id, stageId: stage.id, chapter: String(stage.chapter) } : {}),
   );
+  cont.dataset.coach = 'continue';
   actions.append(cont);
 
   const row = h('div', 'ef-flex ef-gap-2');
   const dq = button(`${icon('quest', 18)} Daily Quests${claim > 0 ? ` <span class="ef-badge ef-badge--count">${claim}</span>` : ''}`, 'ef-btn--secondary ef-grow', () => ctx.navigate('quests'));
+  dq.dataset.coach = 'quests';
+  if (!isUnlocked(save, 'quests')) dq.classList.add('is-locked');
   row.append(dq);
 
   const chest = shopCatalog.find((i) => i.kind === 'daily_chest');
@@ -94,7 +98,7 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
     chestBtn.classList.toggle('ef-btn--gold', wait <= 0);
     chestBtn.classList.toggle('ef-btn--secondary', wait > 0); // secondary overrides gold's gradient but not its dark text
   };
-  if (chest) {
+  if (chest && isUnlocked(save, 'shop')) {
     chestBtn = button('', 'ef-btn--secondary ef-grow', () => {
       try {
         const before = ctx.getSave().currencies;

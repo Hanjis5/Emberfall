@@ -1,4 +1,5 @@
 // Full-screen squad editor: arena with full-body art on top, windowed horizontal roster below.
+import { markSquadDone } from '../../engine/ftue';
 import type { Element, HeroDef, HeroInstance, Rarity, Role } from '../../core/types';
 import type { Screen, ScreenFactory } from '../context';
 import type { ShellContext } from '../app';
@@ -382,5 +383,5 @@ export const squadScreen: ScreenFactory = (c): Screen => {
 
   paintFilters(); relist(); paintStage(); paintPresets(); preload();
   window.addEventListener('resize', onScroll); listeners.push(() => window.removeEventListener('resize', onScroll));
-  return { el, destroy() { dead.v = true; listeners.forEach((f) => f()); if (raf) cancelAnimationFrame(raf); } };
+  return { el, destroy() { ctx.update((s) => markSquadDone(s)); dead.v = true; listeners.forEach((f) => f()); if (raf) cancelAnimationFrame(raf); } };
 };

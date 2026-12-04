@@ -136,7 +136,9 @@ export class LocalEconomyService implements EconomyService {
       const owned = s.quests.counters[key] ?? 0;
       if (payWith === 'scroll' && owned < count) throw new EconomyError('not_enough_scrolls');
       // 'currency' pays with gold/diamonds only: hide scrolls from the engine, then restore them.
-      const hidden = payWith === 'currency' ? addCounter(s, key, -owned) : s;
+      let hidden = payWith === 'currency' ? addCounter(s, key, -owned) : s;
+      // Tutorial: the very first summon is guaranteed Rare or better.
+      if (s.flags.ftue && s.summon.totalSummons === 0) hidden = { ...hidden, summon: { ...hidden.summon, pityRare: 999 } };
       const r = performSummon(hidden, tier, count, this.deps.content.heroes, rng, now);
       if (!r.ok) throw new EconomyError(r.reason);
       const out = payWith === 'currency' ? addCounter(r.save, key, owned) : r.save;

@@ -81,7 +81,7 @@ export interface PlayerSave {
   progress: { clearedStages: Record<string, number>; chapterUnlocked: number };
   quests: { completed: string[]; claimed: string[]; counters: Record<string, number>; dailyResetAt: number };
   summon: { pityRare: number; pityUltra: number; totalSummons: number };
-  purchases: { id: string; at: number; }[]; flags: { isAdmin: boolean; tutorialDone: boolean };
+  purchases: { id: string; at: number; }[]; flags: { isAdmin: boolean; tutorialDone: boolean; ftue?: Ftue };
   /** v2: per-save transaction counter; seeds = txnSeed(accountId, kind, rngNonce). Only the EconomyService increments it. */
   rngNonce: number;
   /** v2: sign-in methods linked to this account (accountId never changes). */
@@ -91,3 +91,7 @@ export interface PlayerSave {
   /** Inbox (optional for older saves; read through getMail). */
   mail?: MailState;
 }
+
+/** First-time player experience progress. Absent on older saves = tutorial finished, everything unlocked. */
+export type FtueStep = 'fight' | 'summon' | 'squad' | 'quest' | 'done';
+export interface Ftue { step: FtueStep; squadDone?: boolean; skipped?: boolean }
