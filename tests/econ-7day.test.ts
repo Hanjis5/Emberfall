@@ -1,4 +1,3 @@
-import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { simulate } from './econ-sim';
 
@@ -14,6 +13,5 @@ describe('free player first 7 days', () => {
       out[name] = { ch1Days: ch1, days: Array.from({ length: 7 }, (_, d) => Object.fromEntries((Object.keys(runs[0]!.rows[0]!) as (keyof (typeof runs)[0]['rows'][0])[]).map(k => [k, Math.round(avg(runs.map(r => r.rows[d]![k])))]))) };
       expect(ch1.every(d => d !== null && d <= 3)).toBe(true);
     }
-    writeFileSync('/tmp/econ-runs.json', JSON.stringify(out, null, 1));
   });
 }, 120000);
