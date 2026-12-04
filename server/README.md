@@ -25,8 +25,8 @@ After a schema change, delete `server/.wrangler` and re-run `db:local` (the loca
 
 ## Endpoints
 Implemented: `POST /v1/auth/register|login|logout`, `GET /v1/profile`, `PUT /v1/profile/name`, `GET|PUT|DELETE /v1/save`, `GET /v1/save/backups`,
-`POST /v1/save/backups/:slot/restore`, `POST /v1/boss/start`, `POST|GET /v1/leaderboard/boss`, `GET /v1/mail`.
-Still 501: `POST /v1/auth/google`, `POST /v1/economy/claim`, `POST /v1/purchases/verify`, `GET /v1/content/manifest`.
+`POST /v1/save/backups/:slot/restore`, `POST /v1/economy/claim`, `POST /v1/boss/start`, `POST|GET /v1/leaderboard/boss`, `GET /v1/mail`.
+Still 501: `POST /v1/auth/google`, `POST /v1/purchases/verify`, `GET /v1/content/manifest`. Transactions of kind `purchase`, `promo_redeem` and `admin` are refused by `/v1/economy/claim` until their server-side tables exist.
 Client counterparts: `src/services/remote/*` (`cloud.ts` is the online client), `src/ui/screens/cloudPanel.ts`, `bossBoard.ts`.
 
 ## Content publishing (also local until approved)

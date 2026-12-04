@@ -26,6 +26,7 @@ bucket_name = "emberfall-files"    # placeholder
 "import.meta.env.VITE_TEST_BUILD" = "undefined"
 
 [vars]
+LB_REWARDS = "1"                  # daily boss rank rewards (approved once the economy ledger closed the save trust gap)
 ALLOWED_ORIGINS = "https://localhost,capacitor://localhost,http://localhost:5173"
 CONTENT_PREFIX = "content/"
 # Secrets are set with `wrangler secret put` at deploy time (never committed):

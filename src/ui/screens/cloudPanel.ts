@@ -90,7 +90,7 @@ export function buildCloudPanel(ctx: ShellContext, cloud: CloudService, p: HTMLE
     try {
       const items = await cloud.listBackups();
       list.innerHTML = '';
-      if (!items.length) list.append(h('p', 'ef-small ef-dim', 'No backups yet. The server keeps your last 3 saves.'));
+      if (!items.length) list.append(h('p', 'ef-small ef-dim', 'No backups yet. The server keeps your last 3 saves. Restoring brings back your squad and name; gems, heroes and progress are the server\'s record and are never rolled back.'));
       for (const it of items) {
         const row = h('div', 'ef-row', `<div class="ef-row__body"><div class="ef-row__title">${esc(new Date(it.savedAt).toLocaleString())}</div><div class="ef-row__sub">${it.reason === 'conflict_loser' ? 'Kept after a sync conflict' : it.reason === 'restore' ? 'Before a restore' : 'Previous save'}</div></div>`);
         const end = h('div', 'ef-row__end');

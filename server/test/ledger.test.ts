@@ -166,7 +166,7 @@ describe('owner-granted admin role', () => {
 describe('rank-reward mail through the ledger', () => {
   const addMail = async (sim: Sim, msg: any) => { const { addMail: add } = await import('../../src/engine/mail'); sim.save = add(sim.save, { ...msg, source: 'server' }); };
   it('a delivered rank reward is claimed through the ledger and pays exactly the tier reward', async () => {
-    const { app, sim, claim, auth, token } = await setup(false);
+    const { app, sim, claim, auth, token } = await setup();
     app.env.LB_REWARDS = '1';
     const h = bearer(token);
     const st = await app.call('POST', '/v1/boss/start', { squad: sim.save.squad }, h);
@@ -183,7 +183,7 @@ describe('rank-reward mail through the ledger', () => {
   });
 
   it('a forged reward mail (one the server never sent) cannot be claimed', async () => {
-    const { app, sim, claim, auth } = await setup(false);
+    const { app, sim, claim, auth } = await setup();
     const before = (await auth()).currencies.diamonds;
     sim.at(T0 + 60_000);
     await addMail(sim, { id: 'lb:1:forged', title: 'Boss Trial ranking: Top 1%', body: 'x', sentAt: 1, reward: { items: [{ kind: 'diamonds', amount: 60 }, { kind: 'gold', amount: 12000 }, { kind: 'dust', amount: 20 }] } });
