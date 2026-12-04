@@ -86,6 +86,8 @@ export interface PlayerSave {
   quests: { completed: string[]; claimed: string[]; counters: Record<string, number>; dailyResetAt: number };
   summon: { pityRare: number; pityUltra: number; totalSummons: number };
   purchases: { id: string; at: number; }[]; flags: { isAdmin: boolean; tutorialDone: boolean; ftue?: Ftue };
+  /** Set when the save is linked to a cloud account: economy seeds derive from this id (the server-known cloud account id), never from a client-chosen one. */
+  economyId?: string;
   /** v2: per-save transaction counter; seeds = txnSeed(accountId, kind, rngNonce). Only the EconomyService increments it. */
   rngNonce: number;
   /** v2: sign-in methods linked to this account (accountId never changes). */

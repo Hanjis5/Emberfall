@@ -83,17 +83,7 @@ export function claimableCount(save: PlayerSave, quests: Quest[]): number {
   return quests.filter((q) => isQuestComplete(save, q) && !save.quests.claimed.includes(q.id)).length;
 }
 
-export const LAST_LOGIN_KEY = 'stat:last_login_day';
-/** Daily reset plus a once-per-UTC-day login_days increment. Returns same object when nothing changed. */
-export function applyDailyLogin(save: PlayerSave, now: number, dailyIds: string[]): PlayerSave {
-  let s = dailyReset(save, now, dailyIds);
-  const today = startOfUtcDay(now);
-  if (getCounter(s, LAST_LOGIN_KEY) < today) {
-    s = addMetric(s, 'login_days', 1);
-    s = { ...s, quests: { ...s.quests, counters: { ...s.quests.counters, [LAST_LOGIN_KEY]: today } } };
-  }
-  return s;
-}
+export { LAST_LOGIN_KEY, applyDailyLogin } from '../engine/bookkeep';
 
 // ---------- bonds ----------
 export function activeBonds(bonds: Bond[], squadDefIds: string[]): Bond[] {

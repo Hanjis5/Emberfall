@@ -1,17 +1,17 @@
 /**
  * LocalEconomyService: the ONLY code allowed to mutate currencies, scroll/shard counters or apply rewards.
- * Every mutation is a transaction: deterministic seed = txnSeed(accountId, kind, save.rngNonce), result summary,
+ * Every mutation is a transaction: deterministic seed = txnSeed(economyId ?? accountId, kind, save.rngNonce), result summary,
  * appended to the capped `save.ledger` ring. A server can replay any txn from (save_before, txn.input, txn.seed)
  * with the same pure engine functions and compare `result`/`deltas` (see replayTxn).
  * Failures throw EconomyError / StoreError and leave the save (and nonce) untouched.
  */
-import type { PlayerSave, Reward, Stage, Quest } from '../core/types';
-import type { BattleClaim, EconomyService, EconomyTxn, PromoGrant, TxnKind, TxnResult, VerifiedReceipt } from '../core/economy';
+import type { GearSlot, PlayerSave, Reward, Stage, Quest } from '../core/types';
+import type { BattleClaim, BossProof, EconomyService, EconomyTxn, PromoGrant, TxnKind, TxnResult, VerifiedReceipt } from '../core/economy';
 import type { ContentPack } from '../core/content';
 import { CONFIG } from '../core/config';
 import { FakeClock, type Clock } from '../core/clock';
 import { mulberry32, txnSeed, type Rng } from '../core/rng';
-import { ITEM, addCounter, dailyReset, getCounter, addEnergy, buyEnergyRefill, claimFreeEnergy, ascendHero, applyReward, claimQuest, completeStage, enhanceGear, levelUpHero, performSummon, salvageGear, startStage, starUpHero } from '../engine/rewards';
+import { ITEM, addCounter, addMetric, equip, unequip, dailyReset, getCounter, addEnergy, buyEnergyRefill, claimFreeEnergy, ascendHero, applyReward, claimQuest, completeStage, enhanceGear, levelUpHero, performSummon, salvageGear, startStage, starUpHero } from '../engine/rewards';
 import { BOSS_ATTEMPTS_KEY, BOSS_DAMAGE_CAP, BOSS_SETTLED_KEY, BOSS_STAT_REF, BOSS_TIERS, bossOfDay, findAnyStage, runBossTrial, settleBossTrial, startBossTrial } from '../engine/modes';
 import { buildSquadMembers } from '../engine/squad';
 import type { BattleResult } from '../engine/types';
@@ -46,7 +46,7 @@ export class LocalEconomyService implements EconomyService {
 
   private commit(save: PlayerSave, kind: TxnKind, input: unknown, work: (s: PlayerSave, rng: Rng, now: number) => Work): TxnResult {
     const now = this.deps.clock.now();
-    const nonce = save.rngNonce, seed = txnSeed(save.accountId, kind, nonce);
+    const nonce = save.rngNonce, seed = txnSeed(save.economyId ?? save.accountId, kind, nonce);
     const r = work(save, this.rngFor(seed, kind), now);
     const txn: EconomyTxn = {
       id: `${save.accountId}:${nonce}`, kind, at: now, nonce, seed, input,
@@ -161,9 +161,9 @@ export class LocalEconomyService implements EconomyService {
       return { save: st.save, result: { bossId: bossOfDay(now) } };
     });
   }
-  bossSettle(save: PlayerSave, damage: number): TxnResult {
+  bossSettle(save: PlayerSave, damage: number, proof?: BossProof): TxnResult {
     const dmg = Math.max(0, Math.min(BOSS_DAMAGE_CAP, Math.floor(Number.isFinite(damage) ? damage : 0)));
-    return this.commit(save, 'boss_settle', { damage: dmg }, (s0, rng, now) => {
+    return this.commit(save, 'boss_settle', { damage: dmg, ...(proof ? { proof } : {}) }, (s0, rng, now) => {
       const s = dailyReset(s0, now);
       if (getCounter(s, BOSS_ATTEMPTS_KEY) <= getCounter(s, BOSS_SETTLED_KEY)) throw new EconomyError('no_open_attempt');
       const r = settleBossTrial(s, dmg, rng, { now, heroRarity: this.heroRarity });
@@ -241,6 +241,25 @@ export class LocalEconomyService implements EconomyService {
       if (!done) throw new EconomyError(why || 'failed');
       return { save: cur, result: { applied: done, hero: cur.heroes.find((h) => h.uid === a.heroUid) } };
     });
+  }
+
+  // ---- gear equipping + shop visits (transactions so the server's replayed state matches) ----
+  equipGear(save: PlayerSave, heroUid: string, gearUid: string): TxnResult {
+    return this.commit(save, 'equip', { op: 'equip', heroUid, gearUid }, (s) => {
+      const r = equip(s, heroUid, gearUid);
+      if (!r.ok) throw new EconomyError(r.reason);
+      return { save: r.save, result: { heroUid, gearUid } };
+    });
+  }
+  unequipGear(save: PlayerSave, heroUid: string, slot: GearSlot): TxnResult {
+    return this.commit(save, 'equip', { op: 'unequip', heroUid, slot }, (s) => {
+      const r = unequip(s, heroUid, slot);
+      if (!r.ok) throw new EconomyError(r.reason);
+      return { save: r.save, result: { heroUid, slot } };
+    });
+  }
+  visitShop(save: PlayerSave): TxnResult {
+    return this.commit(save, 'shop_visit', {}, (s) => ({ save: addMetric(s, 'shop_visits', 1), result: {} }));
   }
 
   // ---- shop ---------------------------------------------------------------------
@@ -334,11 +353,13 @@ function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSa
     case 'quest_claim': { const q = content.quests.find((x) => x.id === inp.questId); if (!q) throw new EconomyError('unknown_quest'); return e.claimQuest(before, q); }
     case 'summon': return e.summon(before, inp.tier, inp.count, inp.payWith);
     case 'level_up': case 'star_up': case 'ascend': return e.spendOnHero(before, { kind: txn.kind, heroUid: inp.heroUid, levels: inp.levels });
+    case 'equip': return inp.op === 'unequip' ? e.unequipGear(before, inp.heroUid, inp.slot) : e.equipGear(before, inp.heroUid, inp.gearUid);
+    case 'shop_visit': return e.visitShop(before);
     case 'gear_enhance': return e.enhanceGear(before, inp.gearUid);
     case 'gear_salvage': return e.salvageGear(before, inp.gearUid);
     case 'boss_trial': return e.bossTrial(before);
     case 'boss_start': return e.bossStart(before);
-    case 'boss_settle': return e.bossSettle(before, inp.damage);
+    case 'boss_settle': return e.bossSettle(before, inp.damage, inp.proof);
     case 'shop_convert': return e.convertDiamondsToGold(before, inp.packId);
     case 'daily_chest': return inp.sku === 'daily_chest' ? e.claimDailyChest(before) : e.claimPassDaily(before, inp.sku);
     case 'energy_refill': return e.buyEnergy(before, inp.pack);
@@ -355,7 +376,7 @@ function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSa
 /** Re-executes `txn` against the pre-transaction save and reports whether seed, deltas and result all match. */
 export function replayTxnDetailed(saveBefore: PlayerSave, txn: EconomyTxn, content: ContentPack): ReplayReport {
   if (saveBefore.rngNonce !== txn.nonce) return { match: false, reason: 'nonce_mismatch' };
-  if (txn.seed !== txnSeed(saveBefore.accountId, txn.kind, txn.nonce)) return { match: false, reason: 'seed_mismatch' };
+  if (txn.seed !== txnSeed(saveBefore.economyId ?? saveBefore.accountId, txn.kind, txn.nonce)) return { match: false, reason: 'seed_mismatch' };
   try {
     const e = new LocalEconomyService({ clock: new FakeClock(txn.at), content });
     const r = dispatch(e, content, saveBefore, txn);

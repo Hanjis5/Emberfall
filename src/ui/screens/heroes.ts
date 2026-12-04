@@ -6,7 +6,7 @@ import { heroCardHTML, RARITY_LABEL, starRowHTML } from '../../art/frames';
 import { icon, ELEMENT_COLORS, FACTION_COLORS, RARITY_COLORS } from '../../art/icons';
 import { computeStats, gearMainValue, levelCap, MAX_STARS, SET_BONUS, statsPower, xpToNext } from '../../engine/stats';
 import {
-  ASCEND_COST_GOLD, ITEM, STAR_COSTS, enhanceCost, equip, GEAR_LEVEL_CAP, getCounter, GEAR_SLOTS, heroGear, levelUpCost, unequip,
+  ASCEND_COST_GOLD, ITEM, STAR_COSTS, enhanceCost, GEAR_LEVEL_CAP, getCounter, GEAR_SLOTS, heroGear, levelUpCost,
 } from '../../engine/rewards';
 import { sfx } from '../audio';
 import type { StatBonus } from '../../engine/types';
@@ -290,8 +290,9 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
         const ownerName = owner ? getHero(owner.defId)?.name : '';
         const row = h('div', 'ef-gearpick', gearRow(g, ownerName ? `<div class="ef-caption">Worn by ${esc(ownerName)}</div>` : ''));
         const b = button(cur === g.uid ? 'Unequip' : 'Equip', cur === g.uid ? 'ef-btn--danger ef-btn--sm' : 'ef-btn--primary ef-btn--sm', () => {
-          const r = cur === g.uid ? unequip(ctx.getSave(), uid, slot) : equip(ctx.getSave(), uid, g.uid);
-          if (!r.ok) return ctx.toast(REASON_TEXT[r.reason] ?? r.reason, 'bad');
+          let r: ReturnType<typeof ctx.economy.equipGear>;
+          try { r = cur === g.uid ? ctx.economy.unequipGear(ctx.getSave(), uid, slot) : ctx.economy.equipGear(ctx.getSave(), uid, g.uid); }
+          catch (e) { return ctx.toast(REASON_TEXT[(e as { code?: string }).code ?? ''] ?? (e as Error).message, 'bad'); }
           ctx.update(() => r.save); afterChange();
           if (cur === g.uid) paint(); else handle?.close();
         });

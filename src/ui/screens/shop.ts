@@ -1,7 +1,6 @@
 // Shop: Gems (real-money packs, test mode), Gold (diamonds -> gold + gold packs), Offers (bundle, pass, daily chest).
 import type { PlayerSave } from '../../core/types';
 import { icon } from '../../art/icons';
-import { addMetric } from '../../engine/rewards';
 import { cooldownRemaining, emberPassActive, energyPassActive, findItem, owns, shopCatalog, type ShopItem } from '../../services/catalog';
 import { localOffsetMin } from '../../core/clock';
 import { FREE_REFILL_ENERGY, msToFreeRefill } from '../../engine/rewards';
@@ -49,7 +48,7 @@ export const shopScreen: ScreenFactory = (ctx: AppContext): Screen => {
   let tickers: (() => void)[] = [];
 
   // quest metric (not currency): "visit the shop"
-  ctx.update((s) => addMetric(s, 'shop_visits', 1));
+  try { const v = ctx.economy.visitShop(ctx.getSave()); ctx.update(() => v.save); } catch { /* counting a visit is never worth an error */ }
 
   const items = (k: ShopItem['kind']) => shopCatalog.filter((i) => i.kind === k);
   const gainText = (it: ShopItem, s: PlayerSave): { main: string; bonus: string } => {

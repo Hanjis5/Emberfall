@@ -137,3 +137,25 @@ CREATE TABLE admin_roles (                    -- the real admin gate: role is ch
 CREATE TABLE admin_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT, detail TEXT
 );
+
+-- Phase 2: server-authoritative economy ---------------------------------------------------------------------------
+CREATE TABLE auth_state (                     -- the server's own copy of each player's economic state, rebuilt only by replaying txns
+  account_id    TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
+  nonce         INTEGER NOT NULL,            -- == json.rngNonce; the next txn the server accepts has exactly this nonce
+  last_at       INTEGER NOT NULL,            -- timestamp of the last accepted txn (client clocks may never go backwards)
+  baseline_json TEXT NOT NULL,               -- the state the ledger starts from (the one trusted import; see baseline.ts)
+  json          TEXT NOT NULL,               -- baseline + every txn in `txns`, replayed
+  updated_at    INTEGER NOT NULL
+);
+CREATE TABLE claim_seeds (                    -- battle seeds a txn has used; a seed can back one claim only
+  account_id TEXT NOT NULL, seed INTEGER NOT NULL, kind TEXT NOT NULL, used_at INTEGER NOT NULL,
+  PRIMARY KEY (account_id, seed, kind)
+);
+CREATE TABLE battle_tickets (                 -- one per accepted stage-start (energy) txn; a stage clear consumes one for that stage
+  id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL, stage_id TEXT NOT NULL, nonce INTEGER NOT NULL
+);
+CREATE INDEX idx_battle_tickets ON battle_tickets(account_id, stage_id);
+CREATE TABLE security_log (                   -- rejected txns, tampered saves, baseline clamps, admin rebaselines
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, account_id TEXT, kind TEXT NOT NULL, detail TEXT NOT NULL
+);
+CREATE INDEX idx_security_log ON security_log(account_id, at);

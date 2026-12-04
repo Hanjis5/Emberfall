@@ -1,8 +1,8 @@
 // ECONOMY CONTRACT. Gold, diamonds, shards, scrolls, loot and quest rewards change ONLY through an EconomyService.
 // Local implementation runs in-app; the same interface later calls the Worker, which re-runs the pure engine with `txn.seed` and compares `txn.result`.
-import type { MailMsg, PlayerSave, Reward, Stage, Quest } from './types';
+import type { GearSlot, MailMsg, PlayerSave, Reward, Stage, Quest } from './types';
 
-export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep' | 'gear_enhance' | 'gear_salvage' | 'boss_trial' | 'boss_start' | 'boss_settle';
+export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep' | 'gear_enhance' | 'gear_salvage' | 'boss_trial' | 'boss_start' | 'boss_settle' | 'shop_visit';
 export interface EconomyTxn {
   id: string;            // `${accountId}:${nonce}`
   kind: TxnKind; at: number; nonce: number; seed: number;
@@ -12,9 +12,14 @@ export interface EconomyTxn {
 }
 export interface TxnResult { save: PlayerSave; txn: EconomyTxn }
 
-export interface BattleClaim {   // what the client reports; server replays createBattle(squad snapshot, waves, seed)
+/** One player decision in a battle, keyed by how many battle events existed when it happened, so a server can replay it exactly. */
+export type BattleOp = { n: number; a?: 0 | 1; s?: number; t?: string };   // a: auto off/on; s,t: manual skill index and target id
+export interface BattleClaim {   // what the client reports; the server replays createBattle(squad from its own state, waves, seed) with `ops`
   stageId: string; seed: number; squad: string[]; auto: boolean; won: boolean; turns: number; stars: number;
+  ops?: BattleOp[];
 }
+/** Evidence for a boss fight: the server replays it from its own state and requires the same damage. */
+export interface BossProof { seed: number; squad: string[]; ops: BattleOp[]; upTo: number }
 export interface EconomyService {
   completeStage(save: PlayerSave, stage: Stage, claim: BattleClaim): TxnResult;
   sweepStage(save: PlayerSave, stage: Stage, times: number): TxnResult;
@@ -33,7 +38,12 @@ export interface EconomyService {
   /** Spends today's next boss attempt (free first, then energy) before a live fight. Throws like bossTrial. result: { bossId }. */
   bossStart(save: PlayerSave): TxnResult;
   /** Pays the damage tier for a fight begun with bossStart; the damage is reported by the client (clamped), so online play must verify it server-side. Throws EconomyError('no_open_attempt'). */
-  bossSettle(save: PlayerSave, damage: number): TxnResult;
+  bossSettle(save: PlayerSave, damage: number, proof?: BossProof): TxnResult;
+  /** Puts a piece of gear on a hero (taking it off whoever wore it). kind 'equip'. Throws EconomyError(reason). */
+  equipGear(save: PlayerSave, heroUid: string, gearUid: string): TxnResult;
+  unequipGear(save: PlayerSave, heroUid: string, slot: GearSlot): TxnResult;
+  /** Opening the shop counts toward the 'visit the shop' quests; a transaction so a server replays the same quest state. */
+  visitShop(save: PlayerSave): TxnResult;
   spendOnHero(save: PlayerSave, action: { kind: 'level_up' | 'star_up' | 'ascend'; heroUid: string; levels?: number }): TxnResult;
   adminGrant(save: PlayerSave, reward: Reward, reason: string): TxnResult;
   // --- additions (architecture engineer) ---

@@ -12,7 +12,8 @@ import { compareProgress } from '../engine/progress';
 import { startFpsMeter } from './fpsMeter';
 import { startCoach } from './coach';
 import type { CloudService } from '../services/remote/cloud';
-import { evaluateFtue, isUnlocked, LOCK_HINT, routeFeature, skipFtue, unlockedSet } from '../engine/ftue';
+import { bookkeep as sharedBookkeep, dailyIdsOf } from '../engine/bookkeep';
+import { isUnlocked, LOCK_HINT, routeFeature, skipFtue, unlockedSet } from '../engine/ftue';
 import type { MailProvider } from '../services/mail';
 import type { PromoProvider } from '../services/promo';
 import { openEnergyRefill } from './screens/shared/energyRefill';
@@ -73,11 +74,11 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   let navToken = 0;
   const now = () => services.clock.now();
   const quests = services.content.quests;
-  const DAILY_IDS = quests.filter((q) => q.kind === 'daily').map((q) => q.id);
+  const DAILY_IDS = dailyIdsOf(quests);
 
   // ----- bookkeeping
   services.bindSave(() => save);
-  const bookkeep = (s: PlayerSave): PlayerSave => evaluateFtue(syncQuests({ ...s, lastSeen: now() }, quests));
+  const bookkeep = (s: PlayerSave): PlayerSave => sharedBookkeep(s, now(), quests);
   save = bookkeep(applyDailyLogin(save, now(), DAILY_IDS));
 
   // Debounced autosave (service-layer SaveService does the actual write).
