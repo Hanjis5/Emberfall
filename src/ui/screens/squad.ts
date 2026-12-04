@@ -270,8 +270,9 @@ export const squadScreen: ScreenFactory = (c): Screen => {
     });
     const st = q('[data-status]'), saved = presets[activePreset] ?? [];
     const same = saved.length === slots.length && saved.every((u, k) => u === slots[k]);
-    st.className = `efq-status${!saved.length || !same ? ' is-warn' : ' is-ok'}`;
-    st.textContent = !saved.length ? `Team ${activePreset + 1} is empty` : same ? `Team ${activePreset + 1} saved` : 'Unsaved changes';
+    const empty = !saved.length && !slots.length;
+    st.className = `efq-status${same && saved.length ? ' is-ok' : ' is-warn'}`;
+    st.textContent = empty ? `Team ${activePreset + 1} is empty` : same ? `Team ${activePreset + 1} saved` : 'Unsaved changes';
   }
   q('[data-auto]').addEventListener('click', autoFill);
   el.querySelectorAll<HTMLElement>('[data-pre]').forEach((b) => b.addEventListener('click', () => {

@@ -78,7 +78,7 @@ export const inboxScreen: ScreenFactory = (ctx: AppContext): Screen => {
       const done = st === 'claimed' || st === 'read' || st === 'expired';
       const card = h('div', `efm-msg${!done ? ' is-new' : ' is-done'}`);
       const left = hasReward(m) && m.reward ? `<div class="efm-rew">${chipsHTML(m.reward.items)}</div>` : '';
-      const exp = m.expiresAt !== undefined && st !== 'expired' && !done ? ` &middot; expires in ${countdown(m.expiresAt - now)}` : '';
+      const exp = m.expiresAt !== undefined && st !== 'expired' && !done ? ` &middot; expires in ${m.expiresAt - now > 2 * 86_400_000 ? `${Math.ceil((m.expiresAt - now) / 86_400_000)} days` : countdown(m.expiresAt - now)}` : '';
       card.innerHTML = `<div class="efm-title">${esc(m.title)}</div><div class="efm-body">${esc(m.body)}</div>${left}<div class="efm-meta">${new Date(m.sentAt).toISOString().slice(0, 10)}${exp}</div>`;
       const act = h('div', 'efm-act');
       if (st === 'claimable') act.append(btn('Claim', 'ef-btn--primary ef-btn--sm ef-btn--block', () => claim(m.id)));
