@@ -151,7 +151,7 @@ export const shopScreen: ScreenFactory = (ctx: AppContext): Screen => {
       p.innerHTML = `<h3 class="ef-h3">${icon('ember', 22)} ${esc(pass.name)} ${active ? '<span class="ef-badge ef-badge--ok">ACTIVE</span>' : ''}</h3><p>${esc(pass.desc)}</p>`;
       if (active && daily) {
         const wait = cooldownRemaining(s, daily.sku, now);
-        const b = btn(wait > 0 ? `Daily reward in ${countdown(wait)}` : 'Claim daily 100 diamonds + 10,000 gold', 'ef-btn--primary ef-btn--block', () => claimFree(() => ctx.economy.claimPassDaily(ctx.getSave()), 'Ember Pass reward claimed!'));
+        const b = btn(wait > 0 ? `Daily reward in ${countdown(wait)}` : 'Claim daily 80 diamonds + 10,000 gold', 'ef-btn--primary ef-btn--block', () => claimFree(() => ctx.economy.claimPassDaily(ctx.getSave()), 'Ember Pass reward claimed!'));
         if (wait > 0) { b.setAttribute('disabled', ''); tickers.push(() => { const w = cooldownRemaining(ctx.getSave(), daily.sku, ctx.now()); if (w <= 0) render(); else b.textContent = `Daily reward in ${countdown(w)}`; }); }
         p.appendChild(b);
       } else p.appendChild(btn(`Get ${pass.displayPrice}`, 'ef-btn--primary ef-btn--block', () => confirmReal(pass)));
@@ -178,7 +178,7 @@ export const shopScreen: ScreenFactory = (ctx: AppContext): Screen => {
       q2.innerHTML = `<h3 class="ef-h3">${icon('energy', 22)} ${esc(pass.name)} ${active ? '<span class="ef-badge ef-badge--ok">ACTIVE</span>' : ''}</h3><p>${esc(pass.desc)}</p>`;
       if (active) {
         const wait = cooldownRemaining(s, daily.sku, now);
-        const c = btn(wait > 0 ? `Daily reward in ${countdown(wait)}` : 'Claim daily 60 energy + 50 diamonds', 'ef-btn--primary ef-btn--block', () => claimFree(() => ctx.economy.claimPassDaily(ctx.getSave(), daily.sku), 'Energy Pass reward claimed!'));
+        const c = btn(wait > 0 ? `Daily reward in ${countdown(wait)}` : 'Claim daily 60 energy + 30 diamonds', 'ef-btn--primary ef-btn--block', () => claimFree(() => ctx.economy.claimPassDaily(ctx.getSave(), daily.sku), 'Energy Pass reward claimed!'));
         if (wait > 0) { c.setAttribute('disabled', ''); tickers.push(() => { const w = cooldownRemaining(ctx.getSave(), daily.sku, ctx.now()); if (w <= 0) render(); else c.textContent = `Daily reward in ${countdown(w)}`; }); }
         q2.appendChild(c);
       } else q2.appendChild(btn(`Get ${pass.displayPrice}`, 'ef-btn--primary ef-btn--block', () => confirmReal(pass)));

@@ -9,7 +9,7 @@ Screenshots are in `docs/screens/`.
 - Campaign map, stage sheet, AUTO and MANUAL (skill and target), wave transitions, speed x2/x3, victory, defeat, sweep, elite fight.
 - Summon x1 and x10 (premium and standard, scroll and currency), odds modal, pity counters.
   Currency math verified against the ledger (premium x10 = -3000 diamonds, standard x10 = -80000 gold, totalSummons consistent).
-- Shop: test purchase (first-purchase bonus gives +160 for the 80 pack), diamonds to gold (-50 diamonds, +10,000 gold), daily chest (+5000 gold and +10 diamonds), Ember Pass (+500 diamonds, daily claim +100 diamonds and +10,000 gold, then cooldown).
+- Shop: test purchase (first-purchase bonus gives +160 for the 80 pack), diamonds to gold (-50 diamonds, +10,000 gold), daily chest (+5000 gold and +10 diamonds), Ember Pass (+500 diamonds, daily claim +80 diamonds and +10,000 gold, then cooldown).
 - Quests: single claim, claim all (totals match the sum of rewards), daily reset (setting dailyResetAt to the past clears daily claims on reload).
 - Settings: export, import (valid, invalid JSON, tampered checksum rejected with inline message).
 - Persistence: reload keeps progress; a simulated v1 save (no rngNonce, identities or ledger) migrates to version 2 with progress and currencies intact.

@@ -62,3 +62,13 @@ describe('store', () => {
     expect(() => applyPurchase(makeSave(), 'nope', 1)).toThrow(StoreError);
   });
 });
+
+describe('shop value vs free income', () => {
+  it('passes stay worth less than 5x their price and a month of both stays under free monthly gems', async () => {
+    const { findItem, EMBER_PASS_DAYS } = await import('../src/services/catalog');
+    const ember = findItem('ember_pass_daily')!.grants.diamonds! * EMBER_PASS_DAYS + findItem('ember_pass')!.grants.diamonds!;
+    const energy = findItem('energy_pass_daily')!.grants.diamonds! * EMBER_PASS_DAYS;
+    expect(ember).toBeLessThanOrEqual(3000);
+    expect(energy).toBeLessThanOrEqual(1000);
+  });
+});
