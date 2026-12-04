@@ -120,3 +120,23 @@ Week-one effect (`npx vite-node tests/econ-arena.ts 4 14`; the simulated player 
 | dedicated | day 3 | 35 | -0.2% (noise) | +2.0% |
 
 A player gets at most one weekly payout inside week one, and only if a Monday falls inside it. The worst case is therefore the tier reward as a share of week-one gems (about 1,850 for a regular player): Bronze 20 = 1.1%, Silver 35 = 1.9%, Gold 60 = 3.2%, Platinum 100 = 5.4%, Ember 150 = 8.1%. The median player finishes Bronze or Silver, so the median effect stays under about 2%, inside the 3% target. Reaching Gold or better in week one takes a squad well above the median, and Ember only a long-lived strong one. Summon counts do not move beyond simulation noise.
+
+## Live events, batch 1 (proposed amounts, rewards OFF)
+
+| Event | Proposed amounts |
+|---|---|
+| Login calendar (28 days) | Normal days 1,000-2,000 gold (800 + 200 x day-in-week); days 3 and 5 of each week add 3-4 Gear Dust and a wheel token; day 6 adds 30 energy. Day 7: 6,000 gold, 15 gems, 10 dust, 1 token. Day 14: 10,000 gold, 40 gems, 15 dust, 2 tokens. Day 21: 14,000 gold, 55 gems, 20 dust, 2 tokens. Day 28: 20,000 gold, 100 gems, 30 dust, 1 Premium Scroll, 3 tokens |
+| Weekend double | Gold and Gear Dust from story stages x2 on Saturday and Sunday UTC. No gem or summon change |
+| Ember Wheel (tokens only) | 4,000 gold 31.2%, 8,000 gold 15%, 10 dust 18%, 25 dust 9%, 10 shards 12%, Standard Scroll 8%, 30 energy 4%, 10 gems 2.2%, 30 gems 0.6%. Expected 0.4 gems per spin |
+| Wandering Merchant | 4 of 8 items at 60% of base price, gold or dust only (scroll, shards, dust pack, energy, rare/uncommon gear, hero XP). Tue/Fri/Sun 16:00-20:00 UTC |
+| Lantern Chest | 1,000-3,000 gold, 3-6 Gear Dust, 3% chance of 3 gems; every 4 hours, 2 stored |
+
+Week-one gem effect (`npx vite-node tests/econ-events.ts 20 7`, 20 seeds, all events combined; weekend double and merchant add no gems):
+
+| Profile | Base gems days 1-7 | Extra | Of which calendar / wheel / lantern |
+|---|---|---|---|
+| casual | 1,637 | +5.8% | 15 / 11 / 1 gems |
+| regular (median) | 1,822 | +4.1% | 15 / 15 / 3 gems |
+| dedicated | 2,036 | +2.6% | 15 / 5 / 4 gems |
+
+The median player is under the 5% target. The casual profile lands slightly above it because the wheel tokens come from daily quests and the 15-gem day 7 is a bigger share of a smaller base. The sim noise is about +/-1.5 points.
