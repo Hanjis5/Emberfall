@@ -1,13 +1,12 @@
 // Title / login screen (shown before the shell exists) + first-run starter squad & intro dialogue.
 import type { PlayerSave } from '../../core/types';
 import { AuthError, type Session } from '../../services/auth';
-import { newSave } from '../../engine/rewards';
-import { hashSeed, mulberry32 } from '../../core/rng';
+import { genesisSave } from '../../engine/genesis';
 import { prologue } from '../../data/story';
 import { sfx } from '../audio';
 import { heroCardHTML } from '../../art/frames';
 import type { Services } from '../app';
-import { button, esc, h, pickStarterSquad, validateCredentials } from '../util';
+import { button, esc, h, validateCredentials } from '../util';
 
 export interface LoginOptions {
   root: HTMLElement;
@@ -136,9 +135,9 @@ export function mountLogin(opts: LoginOptions): void {
   }
 
   async function firstRun(session: Session): Promise<void> {
-    const ids = pickStarterSquad(services.content.heroes, mulberry32(hashSeed(session.accountId, 'starter')));
-    let save = newSave(session.accountId, session.username, services.clock.now(), ids);
+    let save = genesisSave(session.accountId, services.clock.now(), session.username, services.content.heroes);   // the same fixed baseline the server derives
     await services.saves.save(session.accountId, save);
+    await services.history?.(session.accountId).begin(save.createdAt);
     const lines = prologue;
     let i = 0;
     const stage = h('div', 'ef-intro ef-fade-in');

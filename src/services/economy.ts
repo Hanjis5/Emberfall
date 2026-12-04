@@ -14,6 +14,7 @@ import { mulberry32, txnSeed, type Rng } from '../core/rng';
 import { ITEM, addCounter, addMetric, equip, unequip, dailyReset, getCounter, addEnergy, buyEnergyRefill, claimFreeEnergy, ascendHero, applyReward, claimQuest, completeStage, enhanceGear, levelUpHero, performSummon, salvageGear, startStage, starUpHero } from '../engine/rewards';
 import { BOSS_ATTEMPTS_KEY, BOSS_DAMAGE_CAP, BOSS_SETTLED_KEY, BOSS_STAT_REF, BOSS_TIERS, bossOfDay, findAnyStage, runBossTrial, settleBossTrial, startBossTrial } from '../engine/modes';
 import { buildSquadMembers } from '../engine/squad';
+import { skipFtue } from '../engine/ftue';
 import type { BattleResult } from '../engine/types';
 import { addMail, claimAllMail, claimMail, getMail } from '../engine/mail';
 import { StoreError, cooldownRemaining, findItem, owns, passActive, type FullGrants, type Receipt, type ShopItem } from './catalog';
@@ -258,6 +259,13 @@ export class LocalEconomyService implements EconomyService {
       return { save: r.save, result: { heroUid, slot } };
     });
   }
+  skipTutorial(save: PlayerSave): TxnResult {
+    return this.commit(save, 'ftue_skip', {}, (s) => {
+      const out = skipFtue(s);
+      if (out === s) throw new EconomyError('nothing_to_skip');
+      return { save: out, result: {} };
+    });
+  }
   visitShop(save: PlayerSave): TxnResult {
     return this.commit(save, 'shop_visit', {}, (s) => ({ save: addMetric(s, 'shop_visits', 1), result: {} }));
   }
@@ -355,6 +363,7 @@ function dispatch(e: LocalEconomyService, content: ContentPack, before: PlayerSa
     case 'level_up': case 'star_up': case 'ascend': return e.spendOnHero(before, { kind: txn.kind, heroUid: inp.heroUid, levels: inp.levels });
     case 'equip': return inp.op === 'unequip' ? e.unequipGear(before, inp.heroUid, inp.slot) : e.equipGear(before, inp.heroUid, inp.gearUid);
     case 'shop_visit': return e.visitShop(before);
+    case 'ftue_skip': return e.skipTutorial(before);
     case 'gear_enhance': return e.enhanceGear(before, inp.gearUid);
     case 'gear_salvage': return e.salvageGear(before, inp.gearUid);
     case 'boss_trial': return e.bossTrial(before);

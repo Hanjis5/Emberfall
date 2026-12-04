@@ -2,7 +2,7 @@
 // Local implementation runs in-app; the same interface later calls the Worker, which re-runs the pure engine with `txn.seed` and compares `txn.result`.
 import type { GearSlot, MailMsg, PlayerSave, Reward, Stage, Quest } from './types';
 
-export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep' | 'gear_enhance' | 'gear_salvage' | 'boss_trial' | 'boss_start' | 'boss_settle' | 'shop_visit';
+export type TxnKind = 'stage_clear' | 'quest_claim' | 'summon' | 'purchase' | 'shop_convert' | 'daily_chest' | 'level_up' | 'star_up' | 'ascend' | 'equip' | 'energy' | 'energy_refill' | 'energy_free' | 'mail_claim' | 'promo_redeem' | 'admin' | 'starter' | 'sweep' | 'gear_enhance' | 'gear_salvage' | 'boss_trial' | 'boss_start' | 'boss_settle' | 'shop_visit' | 'ftue_skip';
 export interface EconomyTxn {
   id: string;            // `${accountId}:${nonce}`
   kind: TxnKind; at: number; nonce: number; seed: number;
@@ -44,6 +44,8 @@ export interface EconomyService {
   unequipGear(save: PlayerSave, heroUid: string, slot: GearSlot): TxnResult;
   /** Opening the shop counts toward the 'visit the shop' quests; a transaction so a server replays the same quest state. */
   visitShop(save: PlayerSave): TxnResult;
+  /** The tutorial's Skip button. A transaction because skipping changes what the first summon gives. */
+  skipTutorial(save: PlayerSave): TxnResult;
   spendOnHero(save: PlayerSave, action: { kind: 'level_up' | 'star_up' | 'ascend'; heroUid: string; levels?: number }): TxnResult;
   adminGrant(save: PlayerSave, reward: Reward, reason: string): TxnResult;
   // --- additions (architecture engineer) ---

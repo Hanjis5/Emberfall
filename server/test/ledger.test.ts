@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bearer, makeApp, registerUser } from './helpers';
+import { bearer, makeApp, registerUser, seedAuth } from './helpers';
 import { Sim } from './sim';
 import { loadAuth, rebuildFromLedger, CLOCK_SKEW_MS } from '../src/ledger';
 import { diffProtected } from '../../src/engine/ledgerGuard';
@@ -20,6 +20,7 @@ async function setup(tweak?: ConstructorParameters<typeof Sim>[2]) {
   const sim = new Sim(newId(), T0, tweak);
   const r = await registerUser(app, `p${n}@example.com`, { displayName: `Player${n}`, guestSave: sim.save });
   if (r.status !== 201) throw new Error(JSON.stringify(r.body));
+  if (tweak) seedAuth(app, sim.save);                                               // fixture: a state the tests start from (no history needed)
   const claim = (txns: EconomyTxn[] = sim.txns, extra: Record<string, unknown> = {}) => app.call('POST', '/v1/economy/claim', { txns, ...extra }, bearer(r.token));
   const auth = async () => (await loadAuth(app.env, sim.id))!.save;
   return { app, sim, claim, auth, token: r.token };
@@ -97,7 +98,7 @@ describe('POST /v1/economy/claim: forgeries are rejected and logged', () => {
   it('a stage clear for a stage the squad cannot actually beat', async () => {
     await rejectedWith((t) => {
       const c = t.find((x) => x.kind === 'stage_clear')!;
-      c.input = { stageId: 'c1s10', claim: { ...(c.input as any).claim, stageId: 'c1s10' } }; return t;
+      c.input = { stageId: 'c6s10', claim: { ...(c.input as any).claim, stageId: 'c6s10' } }; return t;
     }, 'replay_not_won');
   });
   it('a stage clear with no stage start (no energy paid)', async () => {

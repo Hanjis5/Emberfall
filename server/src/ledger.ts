@@ -6,6 +6,7 @@ import { mergeMail } from '../../src/engine/mail';
 import { bossOfDay, findAnyStage } from '../../src/engine/modes';
 import { verifyBossProof, verifyStageClaim } from '../../src/engine/replay';
 import { replayTxnDetailed } from '../../src/services/economy';
+import { genesisSave } from '../../src/engine/genesis';
 import { sanitizeBaseline } from './baseline';
 import { CONTENT } from './content';
 import type { Env } from './env';
@@ -18,7 +19,7 @@ export const MAX_TXNS_PER_CLAIM = 200;
 
 /** Kinds the server will replay. Purchases and promo codes need server-side receipt/promo tables that do not exist yet; admin edits are not replayable. */
 const REPLAYABLE = new Set<TxnKind>(['stage_clear', 'sweep', 'energy', 'energy_refill', 'energy_free', 'quest_claim', 'summon', 'level_up', 'star_up', 'ascend', 'gear_enhance', 'gear_salvage',
-  'equip', 'shop_visit', 'boss_trial', 'boss_start', 'boss_settle', 'shop_convert', 'daily_chest', 'mail_claim']);
+  'equip', 'shop_visit', 'ftue_skip', 'boss_trial', 'boss_start', 'boss_settle', 'shop_convert', 'daily_chest', 'mail_claim']);
 export const UNSUPPORTED_ONLINE = new Set<TxnKind>(['purchase', 'promo_redeem', 'admin', 'starter']);
 
 export async function logSecurity(env: Env, accountId: string | null, kind: string, detail: unknown): Promise<void> {
@@ -31,12 +32,15 @@ export async function loadAuth(env: Env, accountId: string): Promise<{ save: Pla
   return r ? { save: JSON.parse(r.json) as PlayerSave, lastAt: r.last_at } : null;
 }
 
-/** Creates the account's authoritative state from an uploaded save (clamped; see baseline.ts). Returns the clamped state. */
-export async function importBaseline(env: Env, accountId: string, uploaded: PlayerSave, why: string): Promise<PlayerSave> {
-  const { save, notes } = sanitizeBaseline(uploaded, accountId);
-  const text = JSON.stringify(save), t = now(env);
-  await env.DB.prepare('INSERT INTO auth_state (account_id, nonce, last_at, baseline_json, json, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(accountId, save.rngNonce, 0, text, text, t).run();
-  await logSecurity(env, accountId, 'baseline_import', { why, nonce: save.rngNonce, heroes: save.heroes.length, gear: save.gear.length, gold: save.currencies.gold, diamonds: save.currencies.diamonds, clamped: notes });
+/**
+ * Creates an account's authoritative state: always the fixed new-player baseline (engine/genesis.ts), never an uploaded save.
+ * Whatever progress the player had offline has to be earned again by replaying their transaction history (see applyTxns).
+ */
+export async function createGenesis(env: Env, accountId: string, createdAt: number, why: string, detail: Record<string, unknown> = {}): Promise<PlayerSave> {
+  const save = genesisSave(accountId, createdAt, '', CONTENT.heroes);
+  const text = JSON.stringify(save);
+  await env.DB.prepare('INSERT INTO auth_state (account_id, nonce, last_at, baseline_json, json, updated_at) VALUES (?, 0, 0, ?, ?, ?)').bind(accountId, text, text, now(env)).run();
+  await logSecurity(env, accountId, 'genesis', { why, createdAt, ...detail });
   return save;
 }
 
@@ -181,9 +185,8 @@ export function composeSave(auth: PlayerSave, stored: PlayerSave | null, isAdmin
   if (!stored) return { ...auth, flags: { ...auth.flags, isAdmin } };
   const owned = new Set(auth.heroes.map((h) => h.uid));
   const squad = (Array.isArray(stored.squad) ? stored.squad : []).filter((u, i, a) => owned.has(u) && a.indexOf(u) === i).slice(0, 4);
-  const sFt = stored.flags?.ftue, aFt = auth.flags.ftue;
-  const ftue = aFt || sFt ? { ...(sFt ?? aFt!), ...(aFt ?? {}), squadDone: !!(aFt?.squadDone || sFt?.squadDone), skipped: !!(aFt?.skipped || sFt?.skipped), rareGiven: !!aFt?.rareGiven,
-    step: ((): NonNullable<PlayerSave['flags']['ftue']>['step'] => { const o = ['fight', 'summon', 'squad', 'quest', 'done'] as const; const a = o.indexOf(aFt?.step ?? 'fight'), b = o.indexOf(sFt?.step ?? 'fight'); return o[Math.max(a, b)]!; })() } : undefined;
+  const aFt = auth.flags.ftue;                       // the tutorial state is part of the ledger (skipping it is a txn); only squadDone is the player's
+  const ftue = aFt ? { ...aFt, squadDone: !!(aFt.squadDone || stored.flags?.ftue?.squadDone) } : undefined;
   return {
     ...auth, squad: squad.length ? squad : auth.squad,
     displayName: typeof stored.displayName === 'string' ? stored.displayName.slice(0, 40) : auth.displayName,

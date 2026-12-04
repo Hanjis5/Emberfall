@@ -1,15 +1,13 @@
 import { authenticate } from './auth';
 import type { Env } from './env';
-import { MAX_TXNS_PER_CLAIM, applyTxns, composeSave, importBaseline, loadAuth } from './ledger';
-import { adminSkipsReplay, err, json, readJson } from './util';
+import { MAX_TXNS_PER_CLAIM, applyTxns, composeSave, createGenesis, loadAuth } from './ledger';
+import { adminSkipsReplay, err, json, now, readJson } from './util';
 import type { PlayerSave } from '../../src/core/types';
 
-/** Makes sure the account has an authoritative state, importing the stored cloud save once if it predates the ledger. */
+/** Makes sure the account has an authoritative state (a fresh genesis for accounts that somehow have none). */
 export async function ensureAuth(env: Env, accountId: string): Promise<boolean> {
   if (await loadAuth(env, accountId)) return true;
-  const row = await env.DB.prepare('SELECT json FROM saves WHERE account_id = ?').bind(accountId).first<{ json: string }>();
-  if (!row) return false;
-  await importBaseline(env, accountId, JSON.parse(row.json) as PlayerSave, 'first_use');
+  await createGenesis(env, accountId, now(env), 'first_use');
   return true;
 }
 
@@ -23,7 +21,7 @@ export async function claim(req: Request, env: Env): Promise<Response> {
   if (!u) return err('unauthorized', 401);
   const body = await readJson(req, 3_000_000);
   if (!body || !Array.isArray(body.txns) || body.txns.length > MAX_TXNS_PER_CLAIM) return err('invalid_body', 400, { max: MAX_TXNS_PER_CLAIM });
-  if (!(await ensureAuth(env, u.accountId))) return err('no_baseline', 409);
+  await ensureAuth(env, u.accountId);
   const r = await applyTxns(env, u.accountId, body.txns, { squad: body.squad }, adminSkipsReplay(env, u.role));
   const stored = await env.DB.prepare('SELECT json FROM saves WHERE account_id = ?').bind(u.accountId).first<{ json: string }>();
   return json({ accepted: r.accepted, skipped: r.skipped, rejected: r.rejected, nonce: r.state.rngNonce, save: composeSave(r.state, stored ? JSON.parse(stored.json) as PlayerSave : null, adminSkipsReplay(env, u.role)) });

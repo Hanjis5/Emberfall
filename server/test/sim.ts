@@ -6,14 +6,13 @@ import type { PlayerSave, Stage } from '../../src/core/types';
 import { applyDailyLogin, bookkeep, dailyIdsOf } from '../../src/engine/bookkeep';
 import { createBattle, getActiveUnit, getLegalSkills, getResult, performAction, stepTurn } from '../../src/engine/battle';
 import { findAnyStage } from '../../src/engine/modes';
-import { newSave } from '../../src/engine/rewards';
+import { genesisSave } from '../../src/engine/genesis';
 import { stageWaves } from '../../src/engine/stage';
 import { buildSquadMembers } from '../../src/engine/squad';
 import { initialOp } from '../../src/engine/replay';
 import { LocalEconomyService, createLocalEconomy } from '../../src/services/economy';
 import { CONTENT } from '../src/content';
 
-export const HERO_IDS = CONTENT.heroes.slice(0, 4).map((h) => h.id);
 const DAILY = dailyIdsOf(CONTENT.quests);
 
 export class Sim {
@@ -21,7 +20,7 @@ export class Sim {
   constructor(public id: string, t: number, tweak?: (s: PlayerSave) => PlayerSave) {
     this.clock = new FakeClock(t);
     this.econ = createLocalEconomy({ clock: this.clock, content: CONTENT });
-    const base: PlayerSave = { ...newSave(id, 'Sim', t, HERO_IDS), economyId: id, flags: { isAdmin: false, tutorialDone: true } };
+    const base = genesisSave(id, t, 'Sim', CONTENT.heroes);                       // the same fixed baseline the app and the server use
     this.save = bookkeep(applyDailyLogin(tweak ? tweak(base) : base, t, DAILY), t, CONTENT.quests);
   }
   at(t: number): this { this.clock.t = t; this.save = bookkeep(applyDailyLogin(this.save, t, DAILY), t, CONTENT.quests); return this; }

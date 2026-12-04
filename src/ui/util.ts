@@ -46,22 +46,7 @@ export const titleCase = (s: string): string => s.replace(/_/g, ' ').replace(/\b
 const RARITY_RANK: Record<Rarity, number> = { common: 0, uncommon: 1, rare: 2, ultra_rare: 3 };
 export const rarityRank = (r: Rarity): number => RARITY_RANK[r];
 
-/** One hero per slot: warden, striker, mystic-or-ranger, support; commons/uncommons only; varied factions where possible. */
-export function pickStarterSquad(pool: HeroDef[], rng: () => number): string[] {
-  const eligible = pool.filter((d) => d.rarity === 'common' || d.rarity === 'uncommon');
-  const slots: Role[][] = [['warden'], ['striker'], ['mystic', 'ranger'], ['support']];
-  const out: HeroDef[] = [];
-  for (const [si, roles] of slots.entries()) {
-    // The striker slot is a guaranteed Rare so a new player has a strong hero from minute one.
-    const from = si === 1 && pool.some((d) => d.rarity === 'rare' && d.role === 'striker') ? pool.filter((d) => d.rarity === 'rare') : eligible;
-    let cands = from.filter((d) => roles.includes(d.role) && !out.includes(d));
-    const fresh = cands.filter((d) => !out.some((o) => o.faction === d.faction));
-    if (fresh.length) cands = fresh;
-    if (!cands.length) continue;
-    out.push(cands[Math.floor(rng() * cands.length) % cands.length]);
-  }
-  return out.map((d) => d.id);
-}
+export { pickStarterSquad } from '../engine/genesis';
 
 // ---------- progression helpers ----------
 export function nextUnclearedStage(save: PlayerSave, chapters: Chapter[]): Stage | null {

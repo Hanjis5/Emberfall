@@ -12,8 +12,9 @@ import { diffProtected } from '../engine/ledgerGuard';
 import { startFpsMeter } from './fpsMeter';
 import { startCoach } from './coach';
 import type { CloudService } from '../services/remote/cloud';
+import type { TxnHistory } from '../services/history';
 import { bookkeep as sharedBookkeep, dailyIdsOf } from '../engine/bookkeep';
-import { isUnlocked, LOCK_HINT, routeFeature, skipFtue, unlockedSet } from '../engine/ftue';
+import { isUnlocked, LOCK_HINT, routeFeature, unlockedSet } from '../engine/ftue';
 import type { MailProvider } from '../services/mail';
 import type { PromoProvider } from '../services/promo';
 import { openEnergyRefill } from './screens/shared/energyRefill';
@@ -28,7 +29,7 @@ import { applyDailyLogin, claimableCount, esc, fmtCompact, fmtCountdown, fmtNum,
 
 export interface AdminStateShape { godMode: boolean; speedMultiplier: number; infiniteEnergy: boolean; skipBattles: boolean }
 /** Subset of GameServices (src/services/bootstrap.ts) that the shell needs. */
-export interface Services { cloud?: CloudService | null; mail: MailProvider; promos: PromoProvider; purchaseProvider: PurchaseProvider; verifier: ReceiptVerifier; clock: Clock; auth: AuthService; saves: SaveService; economy: EconomyService; content: ContentPack; newSeed(kind: string): number; bindSave(getSave: () => PlayerSave | null): void }
+export interface Services { history?: (accountId: string) => TxnHistory; cloud?: CloudService | null; mail: MailProvider; promos: PromoProvider; purchaseProvider: PurchaseProvider; verifier: ReceiptVerifier; clock: Clock; auth: AuthService; saves: SaveService; economy: EconomyService; content: ContentPack; newSeed(kind: string): number; bindSave(getSave: () => PlayerSave | null): void }
 
 /** AppContext plus shell-only capabilities used by settings/admin/login flows. */
 export interface ShellContext extends AppContext {
@@ -344,6 +345,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
       try { save = bookkeep(fn(save)); } catch (e) { toast(`Update failed: ${(e as Error).message}`, 'bad'); console.error(e); return; }
       for (const f of unlockedSet(save)) if (!had.has(f) && save.flags.ftue && !save.flags.ftue.skipped) { sfx('unlock'); const msg = `${f === 'quests' ? 'Daily Quests' : f[0]!.toUpperCase() + f.slice(1)} unlocked!`; if (route === 'battle') pendingToasts.push(msg); else toast(msg, 'good'); }
       autosaver.schedule();
+      if (save.rngNonce !== nonceBefore) void services.history?.(save.accountId).append(save.ledger.filter((t) => t.nonce >= nonceBefore));   // the complete history, from the first txn
       if (save.rngNonce !== nonceBefore && cloud?.session) {
         const added = save.ledger.filter((t) => t.nonce >= nonceBefore);
         void cloud.noteTxns(added);                                     // the server replays these; everything else just waits for the next push
@@ -410,7 +412,7 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
   function exit(): void { destroy(); opts.onExit(); }
 
   saveUiSettings(loadUiSettings());
-  const stopCoach = (save.flags.ftue ? !save.flags.ftue.skipped && (save.flags.ftue.step !== 'done' || !save.progress.clearedStages['c1s2']) : !!save.progress.clearedStages['c1s1'] && !save.progress.clearedStages['c1s2']) ? startCoach({ getSave: () => save, getRoute: () => route, skip: () => { ctx.update((s) => skipFtue(s)); toast('Tutorial skipped. Everything is unlocked.'); } }) : null;
+  const stopCoach = (save.flags.ftue ? !save.flags.ftue.skipped && (save.flags.ftue.step !== 'done' || !save.progress.clearedStages['c1s2']) : !!save.progress.clearedStages['c1s1'] && !save.progress.clearedStages['c1s2']) ? startCoach({ getSave: () => save, getRoute: () => route, skip: () => { try { const r = services.economy.skipTutorial(save); ctx.update(() => r.save); toast('Tutorial skipped. Everything is unlocked.'); } catch { /* already skipped */ } } }) : null;
   navigate('hearth');
   return { destroy };
 }

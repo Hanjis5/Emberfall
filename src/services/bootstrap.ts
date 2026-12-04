@@ -19,6 +19,7 @@ import { ApiClient, KeyValueOfflineQueue } from './remote/api';
 import { CloudService } from './remote/cloud';
 import { LocalFileMailProvider, RemoteMailProvider, type MailProvider } from './mail';
 import { LocalHashedPromoProvider, RemotePromoProvider, type PromoProvider } from './promo';
+import { TxnHistory } from './history';
 import { LocalSaveService, type SaveService } from './save';
 import { getDefaultStore, type KeyValueStore } from './storage';
 
@@ -37,6 +38,8 @@ export interface GameServices {
   newSeed(kind: string): number;
   /** Tells the seeder where the current save lives (UI: `bindSave(() => currentSave)`). */
   bindSave(getSave: () => PlayerSave | null): void;
+  /** The complete txn log of a local account (what a new cloud account is built from). One instance per account. */
+  history(accountId: string): TxnHistory;
   /** null when running locally. */
   api: ApiClient | null;
   /** Online account + cloud save; null when running locally (VITE_ONLINE=0). */
@@ -76,10 +79,12 @@ export async function createGameServices(opts: BootOptions = {}): Promise<GameSe
   const content = await provider.load().catch(() => buildBundledPack());
   setActiveContent(content);
 
+  const histories = new Map<string, TxnHistory>();
   let getSave = opts.getSave ?? (() => null);
   const seed = createSeeder(() => getSave());
   return {
     clock, store, auth, saves, api, cloud, content,
+    history: (id) => (histories.get(id) ?? histories.set(id, new TxnHistory(store, id)).get(id)!),
     economy: createLocalEconomy({ clock, content }),
     purchaseProvider: online ? new GooglePlayBillingProvider() : CONFIG.testBuild ? new LocalMockPurchaseProvider() : new UnavailablePurchaseProvider(),
     verifier: api ? new RemoteReceiptVerifier(api) : new LocalPlaceholderVerifier(clock),

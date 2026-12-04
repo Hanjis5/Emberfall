@@ -7,6 +7,7 @@
 import type { EconomyTxn } from '../../core/economy';
 import type { PlayerSave } from '../../core/types';
 import { localOffsetMin } from '../../core/clock';
+import type { TxnHistoryData } from '../history';
 import type { KeyValueStore } from '../storage';
 import { ApiClient, ApiError } from './api';
 
@@ -18,13 +19,19 @@ export type PushResult = { kind: 'ok' } | { kind: 'remote_won'; save: PlayerSave
 export interface BossStartResult { seed: number; expiresAt: number; day: number; bossId: string; attemptsLeft: number }
 export interface BossSubmitResult { day: number; bossId: string; damage: number; best: number; improved: boolean; rank: number; total: number }
 export interface BossBoard { day: number; bossId: string; resetsAt: number; total: number; rewards: boolean; top: { rank: number; name: string; damage: number; you: boolean }[]; me: { rank: number; damage: number; name: string | null } | null }
-/** Logging in always takes the cloud save when there is one: a device save cannot prove its history. */
-export type LoginOutcome = { kind: 'adopted_cloud'; save: PlayerSave } | { kind: 'created'; save: PlayerSave };
+/** Logging in always takes the cloud save: a device save that was not replayed by the server proves nothing. */
+export type LoginOutcome = { kind: 'adopted_cloud'; save: PlayerSave };
+export interface RegisterOutcome {
+  /** The server's state after replaying the history. Keep playing from this. */
+  save: PlayerSave;
+  replay: { total: number; accepted: number; rejected: { nonce: number; kind: string; reason: string } | null; freshStart: boolean };
+}
 
 const SESSION_KEY = 'cloud:session';
 const revKey = (id: string) => `cloud:rev:${id}`;
 const outboxKey = (id: string) => `cloud:outbox:${id}`;
 const OUTBOX_CAP = 5000;
+const CLAIM_BATCH = 200;
 
 export class CloudService {
   private sess: CloudSession | null = null;
@@ -76,17 +83,26 @@ export class CloudService {
   private setOutbox(txns: EconomyTxn[]): Promise<void> { return this.store.set(outboxKey(this.sess!.accountId), JSON.stringify(txns)); }
 
   /**
-   * Creates the online account; the current device save becomes its baseline (the server clamps it). Returns the save to keep using:
-   * from now on its economy seeds derive from the cloud account id, which is the one the server checks.
+   * Creates the online account from the fixed new-player baseline and, when the device kept its complete transaction history, replays
+   * that history on the server (batches of POST /v1/economy/claim). Nothing in the device save is trusted: the account ends where the
+   * replay ends. A history that stops replaying (a forged or unsupported txn) leaves the account at the last valid state. Without a
+   * complete history the account starts fresh. Returns the server's state; the caller must keep playing from it.
    */
-  async register(email: string, password: string, displayName: string | undefined, local: PlayerSave): Promise<PlayerSave> {
-    const r = await this.api.post<{ token: string; accountId: string; expiresAt: number; displayName: string | null; tzOffsetMin?: number; save?: PlayerSave }>('/v1/auth/register', { email, password, tzOffsetMin: localOffsetMin(), ...(displayName ? { displayName } : {}), guestSave: local }, { idempotent: false });
+  async register(email: string, password: string, displayName: string | undefined, local: PlayerSave, history: TxnHistoryData | null = null): Promise<RegisterOutcome> {
+    const r = await this.api.post<{ token: string; accountId: string; expiresAt: number; displayName: string | null; tzOffsetMin?: number; save: PlayerSave; freshStart: boolean }>('/v1/auth/register',
+      { email, password, tzOffsetMin: localOffsetMin(), ...(displayName ? { displayName } : {}), guestSave: local, genesis: history ? { createdAt: history.createdAt } : null }, { idempotent: false });
     await this.adopt(r, email.trim().toLowerCase());
     await this.store.set(revKey(r.accountId), '1');
     await this.setOutbox([]);
+    let save = r.save, accepted = 0, rejected: RegisterOutcome['replay']['rejected'] = null;
+    const txns = history?.txns ?? [];
+    for (let i = 0; i < txns.length && !rejected; i += CLAIM_BATCH) {
+      const c = await this.api.post<{ accepted: number[]; skipped: number; rejected: { nonce: number; kind: string; reason: string } | null; save: PlayerSave }>(
+        '/v1/economy/claim', { txns: txns.slice(i, i + CLAIM_BATCH) }, { idempotent: false });
+      accepted += c.accepted.length + c.skipped; rejected = c.rejected; save = c.save;
+    }
     this.lastSavedAt = this.now(); this.set('saved');
-    // The server clamps the baseline to what the game can produce; keep playing from its version so both sides start identical.
-    return r.save ? this.fromCloud(r.save, local.accountId) : { ...local, economyId: r.accountId };
+    return { save: this.fromCloud(save, local.accountId), replay: { total: txns.length, accepted, rejected, freshStart: r.freshStart } };
   }
 
   /** Logs in and takes the cloud save. A device save cannot prove how it got its gems and heroes, so it never replaces the cloud copy. */
@@ -94,12 +110,7 @@ export class CloudService {
     const r = await this.api.post<{ token: string; accountId: string; expiresAt: number; displayName: string | null; tzOffsetMin?: number }>('/v1/auth/login', { email, password }, { idempotent: false });
     await this.adopt(r, email.trim().toLowerCase());
     await this.setOutbox([]);
-    const cloud = await this.pull();
-    if (!cloud) {                                              // an account with no save yet: this device's save becomes its baseline
-      const linked = { ...local, economyId: r.accountId };
-      await this.push(linked);
-      return { kind: 'created', save: linked };
-    }
+    const cloud = (await this.pull())!;
     this.lastSavedAt = this.now(); this.set('saved');
     return { kind: 'adopted_cloud', save: this.fromCloud(cloud.save, local.accountId) };
   }

@@ -33,6 +33,14 @@ Client counterparts: `src/services/remote/*` (`cloud.ts` is the online client), 
 `npm run content:build` writes `dist-content/content-v<N>.json` + `manifest.json`. Upload to R2 under `content/`
 (pack first, `manifest.json` last).
 
-## Before any deploy (checklist for the owner)
-Approve resource creation, create D1/R2, fill `wrangler.toml` ids, `wrangler secret put` the secrets listed there,
-apply `schema.sql`, enable the route, then flip `VITE_ONLINE=1` in the app build. See `docs/ARCHITECTURE.md`.
+## Before any deploy (checklist for the owner; none of this has been done)
+1. Approve resource creation: the D1 database and, if wanted, the R2 bucket; put the real ids in `wrangler.toml`.
+2. Apply `schema.sql` (a fresh database needs no migration). Later schema changes need real migrations.
+3. **Set `ENVIRONMENT = "production"` (or remove it) in the deployed vars.** It is `"local"` in the repo for wrangler dev only.
+4. **Confirm `SKIP_REPLAY_FOR_ADMIN` is `"0"` or absent.** If it is `"1"` outside a local environment the Worker refuses every request (500 `misconfigured`); do not rely on that, check it. Admin accounts must never skip replay in production.
+5. Keep `LB_REWARDS = "1"` only if rank rewards should be live.
+6. Set `ALLOWED_ORIGINS` to the real app origins; add edge rate limits for login and register.
+7. Add the route and DNS for `api.hemiller.com` (only after you confirm the zone).
+8. Check the Workers CPU limit against a long registration replay (each `claim` batch is at most 200 txns).
+9. Build the app with `VITE_ONLINE=1` and `VITE_API_BASE` set to the API; flip it only after a preview deployment passes.
+10. `wrangler secret put` any secrets added later (Google sign-in, purchase verification). None exist yet.

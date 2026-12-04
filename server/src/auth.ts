@@ -1,8 +1,7 @@
-import type { PlayerSave } from '../../src/core/types';
 import { displayNameProblem } from '../../src/core/displayName';
 import { hashPassword, newAccountId, newToken, pbkdf2, sha256Hex, timingSafeEqual, PBKDF2_ITERATIONS } from './crypto';
 import type { Env } from './env';
-import { composeSave, importBaseline, logSecurity } from './ledger';
+import { CLOCK_SKEW_MS, composeSave, createGenesis, logSecurity } from './ledger';
 import { insertFirstSave, parseSaveBody } from './save';
 import { DAY_MS, clientIp, err, json, now, readJson } from './util';
 
@@ -88,14 +87,16 @@ export async function register(req: Request, env: Env): Promise<Response> {
     ]);
   } catch { return err('email_taken', 409); }
   await recordFailure(env, ip);
-  let registeredView: PlayerSave | null = null;
-  if (guestSave?.ok) {
-    const base = await importBaseline(env, accountId, guestSave.save, 'register');
-    registeredView = composeSave(base, guestSave.save, false);
-    await insertFirstSave(env, accountId, registeredView, JSON.stringify(registeredView));
-  }
+  // The account always starts from the fixed new-player baseline. A device that kept its complete transaction history says so by
+  // sending genesis.createdAt, and then uploads that history (POST /v1/economy/claim) to be replayed. Without it the account starts fresh.
+  const g = body.genesis as { createdAt?: unknown } | null | undefined;
+  const hasHistory = !!g && typeof g.createdAt === 'number' && Number.isFinite(g.createdAt) && g.createdAt <= t + CLOCK_SKEW_MS && g.createdAt > Date.UTC(2020, 0, 1);
+  const base = await createGenesis(env, accountId, hasHistory ? (g!.createdAt as number) : t,
+    hasHistory ? 'history_pending' : guestSave ? 'fresh_start_no_history' : 'new_account', guestSave?.ok ? { deviceNonce: guestSave.save.rngNonce } : {});
+  const registeredView = composeSave(base, guestSave?.ok ? guestSave.save : null, false);
+  await insertFirstSave(env, accountId, registeredView, JSON.stringify(registeredView));
   const s = await createSession(env, accountId);
-  return json({ token: s.token, expiresAt: s.expiresAt, accountId, role: 'player', displayName, tzOffsetMin: tz, upgraded: !!guestSave?.ok, ...(registeredView ? { save: registeredView } : {}) }, 201);
+  return json({ token: s.token, expiresAt: s.expiresAt, accountId, role: 'player', displayName, tzOffsetMin: tz, upgraded: !!guestSave?.ok, freshStart: !hasHistory, save: registeredView }, 201);
 }
 
 export async function login(req: Request, env: Env): Promise<Response> {

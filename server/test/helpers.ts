@@ -47,7 +47,9 @@ export const bearer = (token: string, extra: Record<string, string> = {}) => ({ 
 
 export const PASSWORD = 'correct horse battery';
 export async function registerUser(app: TestApp, email: string, extra: Record<string, unknown> = {}) {
-  const r = await app.call('POST', '/v1/auth/register', { email, password: PASSWORD, ...extra }, { 'CF-Connecting-IP': `10.0.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
+  const gs = extra.guestSave as PlayerSave | undefined;
+  const body = { email, password: PASSWORD, ...(gs && !('genesis' in extra) ? { genesis: { createdAt: gs.createdAt } } : {}), ...extra };
+  const r = await app.call('POST', '/v1/auth/register', body, { 'CF-Connecting-IP': `10.0.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
   return { ...r, token: r.body?.token as string, accountId: r.body?.accountId as string };
 }
 export function guestSave(accountId = 'acc_11111111-2222-3333-4444-555555555555', mutate?: (s: PlayerSave) => PlayerSave): PlayerSave {
@@ -62,4 +64,11 @@ export function workerFetch(app: TestApp, state: { offline?: boolean } = {}): ty
     const u = new URL(url);
     return worker.fetch(new Request(`https://api.test${u.pathname}${u.search}`, init), app.env);
   }) as unknown as typeof fetch;
+}
+
+/** Test seeding only: overwrite an account's server-side state directly (the way a database fixture would), so a test can start from a strong squad. */
+export function seedAuth(app: TestApp, save: PlayerSave): void {
+  const raw = (app.env.DB as any).raw, text = JSON.stringify(save);
+  raw.prepare('UPDATE auth_state SET nonce = ?, last_at = 0, baseline_json = ?, json = ? WHERE account_id = ?').run(save.rngNonce, text, text, save.accountId);
+  raw.prepare('UPDATE saves SET json = ? WHERE account_id = ?').run(text, save.accountId);
 }

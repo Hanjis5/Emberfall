@@ -40,16 +40,14 @@ describe('GET and PUT /v1/save', () => {
     expect(diffProtected(g.body.save, await auth())).toEqual([]);
   });
 
-  it('writes the first save with If-Match: * for an account that has none, as a clamped baseline', async () => {
+  it('a brand-new account starts from the fixed baseline; an uploaded save cannot inflate it', async () => {
     const app = makeApp(T0); const sim = new Sim(`acc_${String(++n).padStart(8, '0')}-5555-6666-7777-888888888888`, T0);
     const r = await registerUser(app, 'first@example.com');
-    expect((await app.call('GET', '/v1/save', undefined, bearer(r.token))).status).toBe(404);
-    const save = { ...sim.save, accountId: r.accountId, currencies: { gold: 1e12, diamonds: 1e9 } };
-    const p = await app.call('PUT', '/v1/save', { save }, bearer(r.token, { 'If-Match': '*' }));
-    expect(p.status).toBe(200); expect(p.body.revision).toBe('1');
     const g = await app.call('GET', '/v1/save', undefined, bearer(r.token));
-    expect(g.body.save.currencies.diamonds).toBeLessThanOrEqual(20_000);                       // clamped, and logged
-    expect(JSON.parse((app.env.DB as any).raw.prepare("SELECT detail FROM security_log WHERE kind = 'baseline_import'").get().detail).clamped.join(' ')).toContain('currencies clamped');
+    expect(g.status).toBe(200); expect(g.body.save.currencies).toEqual({ gold: 5000, diamonds: 600 }); expect(g.body.save.rngNonce).toBe(0);
+    const rich = { ...sim.save, accountId: r.accountId, currencies: { gold: 1e12, diamonds: 1e9 } };
+    const p = await app.call('PUT', '/v1/save', { save: rich }, bearer(r.token, { 'If-Match': g.body.revision }));
+    expect(p.status).toBe(409); expect(p.body.error).toBe('ledger_mismatch');                // no baseline import any more: nothing to clamp, just refused
   });
 });
 
@@ -162,9 +160,10 @@ describe('backups and restore', () => {
   it('DELETE removes the save, its backups and the ledger', async () => {
     const { app, h, sim } = await setup();
     expect((await app.call('DELETE', '/v1/save', undefined, h())).status).toBe(204);
-    expect((await app.call('GET', '/v1/save', undefined, h())).status).toBe(404);
-    expect((await loadAuth(app.env, sim.id))).toBeNull();
     expect((app.env.DB as any).raw.prepare('SELECT COUNT(*) n FROM txns').get().n).toBe(0);
+    expect((await loadAuth(app.env, sim.id))).toBeNull();
+    const fresh = await app.call('GET', '/v1/save', undefined, h());                        // the account itself stays; its game starts over from the baseline
+    expect(fresh.status).toBe(200); expect(fresh.body.save.rngNonce).toBe(0); expect(fresh.body.save.currencies).toEqual({ gold: 5000, diamonds: 600 });
   });
 });
 

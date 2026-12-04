@@ -52,20 +52,32 @@ export function buildCloudPanel(ctx: ShellContext, cloud: CloudService, p: HTMLE
       return null;
     };
     const busy = async (b: HTMLElement, run: () => Promise<void>) => { b.classList.add('is-busy'); try { await run(); } catch (e) { fail(cloudError(e)); } b.classList.remove('is-busy'); };
+    let warned = false;
+    const createBtn = button('Create online account', 'ef-btn--primary ef-btn--block', (b) => busy(b, async () => {
+      const bad = check(); if (bad) return fail(bad);
+      const name = val(nm);
+      if (name && displayNameProblem(name)) return fail(NAME_PROBLEM_TEXT[displayNameProblem(name)!]);
+      const history = await ctx.services.history?.(ctx.getSave().accountId).read() ?? null;
+      if (!history && !warned) {                                   // an older save that cannot prove how it got here
+        warned = true;
+        createBtn.textContent = 'Start a fresh online account';
+        return fail('This save has no complete history, so it cannot be verified. The online account starts from the beginning and replaces this device\'s progress. Tap again to continue.');
+      }
+      const out = await cloud.register(val(email), pw.querySelector('input')!.value, name || undefined, ctx.getSave(), history);
+      ctx.replaceSave(out.save);
+      const { replay } = out;
+      ctx.toast(replay.freshStart ? 'Online account created. It starts from the beginning.'
+        : replay.rejected ? `Online account created. ${replay.accepted} of ${replay.total} actions were verified; the rest did not check out and were dropped.`
+        : `Online account created. All ${replay.total} actions were verified.`, replay.rejected ? 'info' : 'good');
+      again();
+    }));
     p.append(email, pw, nm, msg,
-      button('Create online account', 'ef-btn--primary ef-btn--block', (b) => busy(b, async () => {
-        const bad = check(); if (bad) return fail(bad);
-        const name = val(nm);
-        if (name && displayNameProblem(name)) return fail(NAME_PROBLEM_TEXT[displayNameProblem(name)!]);
-        const linked = await cloud.register(val(email), pw.querySelector('input')!.value, name || undefined, ctx.getSave());
-        ctx.replaceSave(linked);
-        ctx.toast('Online account created. Your progress is saved to the cloud.', 'good'); again();
-      })),
+      createBtn,
       button('Log in', 'ef-btn--secondary ef-btn--block', (b) => busy(b, async () => {
         const bad = check(); if (bad) return fail(bad);
         const r = await cloud.login(val(email), pw.querySelector('input')!.value, ctx.getSave());
         ctx.replaceSave(r.save);
-        ctx.toast(r.kind === 'adopted_cloud' ? 'Loaded your cloud save.' : 'Logged in. This device\'s save is now your cloud save.', 'good');
+        ctx.toast('Loaded your cloud save.', 'good');
         again();
       })));
     return;

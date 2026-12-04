@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { bearer, guestSave, makeApp, PASSWORD, registerUser } from './helpers';
 import { LOGIN_MAX_FAILURES, LOGIN_WINDOW_MS, SESSION_TTL_MS } from '../src/auth';
 import { PBKDF2_ITERATIONS } from '../src/crypto';
-import { diffProtected } from '../../src/engine/ledgerGuard';
 
 const rows = (app: ReturnType<typeof makeApp>, sql: string, ...p: unknown[]) => (app.env.DB as any).raw.prepare(sql).all(...p) as any[];
 
@@ -100,20 +99,18 @@ describe('sessions', () => {
 });
 
 describe('guest upgrade', () => {
-  it('turns the guest save into the first cloud save with the same accountId and no lost progress', async () => {
+  it('starts from the fixed new-player baseline: a device save with no history proves nothing, so the account starts fresh (and it is logged)', async () => {
     const app = makeApp();
     const guest = guestSave('acc_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', (s) => ({ ...s, rngNonce: 42, progress: { ...s.progress, clearedStages: { c1s1: 3, c1s2: 2 } }, currencies: { ...s.currencies, diamonds: 777 } }));
-    const r = await registerUser(app, 'a@example.com', { guestSave: guest });
+    const r = await registerUser(app, 'a@example.com', { guestSave: guest, genesis: null });
     expect(r.status).toBe(201);
-    expect(r.body.accountId).toBe(guest.accountId);
-    expect(r.body.upgraded).toBe(true);
+    expect(r.body.accountId).toBe(guest.accountId);                                   // the id (and so the seed stream) is kept
+    expect(r.body.freshStart).toBe(true);
     const got = await app.call('GET', '/v1/save', undefined, bearer(r.token));
-    expect(got.status).toBe(200);
-    expect(got.body.revision).toBe('1');
-    expect(diffProtected(got.body.save, guest)).toEqual([]);                          // gems, heroes, gear, progress: nothing lost
-    expect(got.body.save.progress.clearedStages).toEqual({ c1s1: 3, c1s2: 2 });
-    expect(got.body.save.rngNonce).toBe(42);
-    expect(got.body.save.accountId).toBe(guest.accountId);
+    expect(got.body.save.rngNonce).toBe(0); expect(got.body.save.progress.clearedStages).toEqual({});
+    expect(got.body.save.currencies).toEqual({ gold: 5000, diamonds: 600 });
+    const log = JSON.parse((app.env.DB as any).raw.prepare("SELECT detail FROM security_log WHERE kind = 'genesis'").get().detail);
+    expect(log).toMatchObject({ why: 'fresh_start_no_history', deviceNonce: 42 });
   });
   it('refuses a guest id already claimed by another account', async () => {
     const app = makeApp();

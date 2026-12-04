@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bearer, makeApp, registerUser, type TestApp } from './helpers';
+import { bearer, makeApp, registerUser, seedAuth, type TestApp } from './helpers';
 import { newSave } from '../../src/engine/rewards';
 import { allHeroes } from '../../src/data/heroes';
 import { bossOfDay, BOSS_STAT_REF, BOSS_TRIAL, runBossTrial, BOSS_DAMAGE_CAP } from '../../src/engine/modes';
@@ -24,6 +24,7 @@ async function player(app: TestApp, name: string, save?: PlayerSave) {
   const sv = save ?? strongSave(id);
   const r = await registerUser(app, `${name.toLowerCase()}@example.com`, { displayName: name, guestSave: { ...sv, accountId: id } });
   if (r.status !== 201) throw new Error(JSON.stringify(r.body));
+  seedAuth(app, { ...sv, accountId: id });                                  // fixture: start this player from a chosen squad
   return { ...r, id, save: { ...sv, accountId: id }, h: bearer(r.token) };
 }
 /** Asks the server for a seed (what the client does when an attempt starts), locking in the squad. */
@@ -231,10 +232,12 @@ describe('server-issued seeds', () => {
     expect(next.status).toBe(200);
   });
 
-  it('needs a cloud save to start', async () => {
+  it('a brand-new account can start an attempt with its own starter heroes, and not with anyone else\'s', async () => {
     const app = makeApp(T0);
-    const r = await registerUser(app, 'nosave@example.com', { displayName: 'Nosave' });
-    expect((await app.call('POST', '/v1/boss/start', { squad: ['h_start1'] }, bearer(r.token))).body.error).toBe('no_cloud_save');
+    const r = await registerUser(app, 'fresh@example.com', { displayName: 'Freshy' });
+    const view = (await app.call('GET', '/v1/save', undefined, bearer(r.token))).body.save;
+    expect((await app.call('POST', '/v1/boss/start', { squad: [view.squad[0]] }, bearer(r.token))).status).toBe(200);
+    expect((await app.call('POST', '/v1/boss/start', { squad: ['h_somebody_else'] }, bearer(r.token))).body.error).toBe('invalid_squad');
   });
 
   it('the replayed damage uses the issued seed: the same save and a different seed can differ, the same seed never does', async () => {
