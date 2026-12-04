@@ -29,7 +29,7 @@ import { applyDailyLogin, claimableCount, esc, fmtCompact, fmtCountdown, fmtNum,
 
 export interface AdminStateShape { godMode: boolean; speedMultiplier: number; infiniteEnergy: boolean; skipBattles: boolean }
 /** Subset of GameServices (src/services/bootstrap.ts) that the shell needs. */
-export interface Services { contentCheck?: Promise<import('../services/content').ServerContentCheck> | null; history?: (accountId: string) => TxnHistory; cloud?: CloudService | null; mail: MailProvider; promos: PromoProvider; purchaseProvider: PurchaseProvider; verifier: ReceiptVerifier; clock: Clock; auth: AuthService; saves: SaveService; economy: EconomyService; content: ContentPack; newSeed(kind: string): number; bindSave(getSave: () => PlayerSave | null): void }
+export interface Services { googleSignIn?: import('../services/googleSignIn').GoogleSignInService; contentCheck?: Promise<import('../services/content').ServerContentCheck> | null; history?: (accountId: string) => TxnHistory; cloud?: CloudService | null; mail: MailProvider; promos: PromoProvider; purchaseProvider: PurchaseProvider; verifier: ReceiptVerifier; clock: Clock; auth: AuthService; saves: SaveService; economy: EconomyService; content: ContentPack; newSeed(kind: string): number; bindSave(getSave: () => PlayerSave | null): void }
 
 /** AppContext plus shell-only capabilities used by settings/admin/login flows. */
 export interface ShellContext extends AppContext {

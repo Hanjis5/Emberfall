@@ -39,9 +39,10 @@ describe('register', () => {
     expect((await registerUser(app, 'e@example.com', { displayName: 'has space' })).body.error).toBe('invalid_display_name');
     expect((await registerUser(app, 'f@example.com', { displayName: 'Sh1tlord' })).body.error).toBe('invalid_display_name');
   });
-  it('keeps Google sign-in as 501', async () => {
+  it('Google sign-in answers 503 not_configured while GOOGLE_CLIENT_ID is empty', async () => {
     const app = makeApp();
-    expect((await app.call('POST', '/v1/auth/google', {})).status).toBe(501);
+    const r = await app.call('POST', '/v1/auth/google', {});
+    expect(r.status).toBe(503); expect(r.body.error).toBe('not_configured');
   });
 });
 

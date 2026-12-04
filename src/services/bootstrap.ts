@@ -16,6 +16,7 @@ import { BundledContentProvider, RemoteContentProvider, buildBundledPack, checkS
 import { createLocalEconomy, type LocalEconomyService } from './economy';
 import { GooglePlayBillingProvider, LocalMockPurchaseProvider, UnavailablePurchaseProvider, LocalPlaceholderVerifier, RemoteReceiptVerifier, type PurchaseProvider, type ReceiptVerifier } from './purchases';
 import { ApiClient, KeyValueOfflineQueue } from './remote/api';
+import { createGoogleSignIn, UnavailableGoogleSignIn, type GoogleSignInService } from './googleSignIn';
 import { CloudService } from './remote/cloud';
 import { LocalFileMailProvider, RemoteMailProvider, type MailProvider } from './mail';
 import { LocalHashedPromoProvider, RemotePromoProvider, type PromoProvider } from './promo';
@@ -35,6 +36,8 @@ export interface GameServices {
   purchaseProvider: PurchaseProvider;
   verifier: ReceiptVerifier;
   mail: MailProvider;
+  /** Google sign-in (native + online + VITE_GOOGLE_CLIENT_ID only; otherwise `available` is false and the UI hides it). */
+  googleSignIn: GoogleSignInService;
   promos: PromoProvider;
   /** Seed for a battle/summon claim, derived from the active save's nonce. Call bindSave first. */
   newSeed(kind: string): number;
@@ -87,6 +90,7 @@ export async function createGameServices(opts: BootOptions = {}): Promise<GameSe
   return {
     clock, store, auth, saves, api, cloud, content,
     contentCheck: api ? checkServerContent(api, content) : null,
+    googleSignIn: online ? createGoogleSignIn({ online }) : new UnavailableGoogleSignIn(),
     history: (id) => (histories.get(id) ?? histories.set(id, new TxnHistory(store, id)).get(id)!),
     economy: createLocalEconomy({ clock, content }),
     purchaseProvider: online ? new GooglePlayBillingProvider() : CONFIG.testBuild ? new LocalMockPurchaseProvider() : new UnavailablePurchaseProvider(),

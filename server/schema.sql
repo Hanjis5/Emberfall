@@ -16,8 +16,8 @@ CREATE TABLE accounts (
 );
 
 CREATE TABLE identities (                     -- sign-in methods attached to an account
-  provider     TEXT NOT NULL CHECK (provider IN ('local_password','guest','google_play_games')),
-  external_id  TEXT NOT NULL,                -- lowercase email | guest token id | Play Games player id
+  provider     TEXT NOT NULL CHECK (provider IN ('local_password','guest','google_play_games','google')),
+  external_id  TEXT NOT NULL,                -- lowercase email | guest token id | Play Games player id | Google account `sub`
   account_id   TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
   linked_at    INTEGER NOT NULL,
   PRIMARY KEY (provider, external_id)        -- an identity maps to exactly one account

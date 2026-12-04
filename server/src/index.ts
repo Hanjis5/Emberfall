@@ -10,7 +10,7 @@
  *  - Roles (admin/support) are read from D1 `admin_roles` per request - the real admin gate.
  */
 import type { Env } from './env';
-import { getProfile, login, logout, register, setDisplayName, setTimeZone } from './auth';
+import { getProfile, googleSignIn, login, logout, register, setDisplayName, setTimeZone } from './auth';
 import { deleteSave, getSave, listBackups, putSave, restoreBackup } from './save';
 import { claim } from './economy';
 import { getManifest } from './content';
@@ -35,8 +35,8 @@ export const routes: Route[] = [
   { method: 'GET', pattern: '/v1/profile', contract: '-> {accountId,email,displayName,role}', handler: (req, env) => getProfile(req, env) },
   { method: 'PUT', pattern: '/v1/profile/name', contract: 'body {displayName} 3-16 letters/digits, filtered -> {displayName} | 400 | 409 display_name_taken', handler: (req, env) => setDisplayName(req, env) },
   { method: 'PUT', pattern: '/v1/profile/tz', contract: 'body {tzOffsetMin} -> {tzOffsetMin,tzChangeAllowedAt} | 429 tz_change_too_soon. Free-energy windows use the stored zone; it can change once every 7 days (registration counts), each change is logged.', handler: (req, env) => setTimeZone(req, env) },
-  { method: 'POST', pattern: '/v1/auth/google', contract: 'body {playerId, serverAuthCode, accountId?} -> 200 {token, accountId}. Exchange serverAuthCode with Google (never trust playerId alone); map identities(google_play_games, playerId) -> account; link to accountId if given and free, else create.',
-    handler: notImplemented('POST /v1/auth/google  {playerId,serverAuthCode,accountId?} -> {token,accountId}') },
+  { method: 'POST', pattern: '/v1/auth/google', contract: 'body {idToken, guestSave?, genesis?, tzOffsetMin?, displayName?} (+ optional Bearer = link to the signed-in account) -> 200 {token,expiresAt,accountId,role,displayName,tzOffsetMin,created:false,linked} | 201 (new account, same reply as register, created:true) | 401 invalid_token{reason}|email_not_verified | 409 link_required|google_linked_elsewhere|google_already_linked | 503 not_configured (GOOGLE_CLIENT_ID empty). The ID token is verified against Google\'s JWKS (RS256), iss, aud, exp/iat.',
+    handler: (req, env) => googleSignIn(req, env) },
   { method: 'GET', pattern: '/v1/save', contract: '-> 200 {save, revision} | 404', handler: (req, env) => getSave(req, env) },
   { method: 'PUT', pattern: '/v1/save', contract: 'If-Match: <revision>|* body {save} -> 200 {revision} | 409 {save,revision,conflict} (the save with more progress is kept; the other is backed up)', handler: (req, env) => putSave(req, env) },
   { method: 'GET', pattern: '/v1/save/backups', contract: '-> 200 {backups:[{slot,savedAt,reason}]} (last 3, slot 0 newest)', handler: (req, env) => listBackups(req, env) },

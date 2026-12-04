@@ -141,6 +141,43 @@ export class CloudService {
     return { kind: 'adopted_cloud', save: this.fromCloud(cloud.save, local.accountId) };
   }
 
+  /**
+   * Google sign-in with an ID token from the device (services/googleSignIn.ts). The server verifies it. A Google account already linked
+   * signs in like login (the cloud save is taken); a new one creates an account like register (the device history is replayed).
+   */
+  async googleSignIn(idToken: string, local: PlayerSave, history: TxnHistoryData | null = null): Promise<RegisterOutcome & { created: boolean }> {
+    const r = await this.api.request<{ token: string; accountId: string; expiresAt: number; displayName: string | null; tzOffsetMin?: number; save?: PlayerSave; freshStart?: boolean; created: boolean }>('POST', '/v1/auth/google',
+      { idToken, tzOffsetMin: localOffsetMin(), guestSave: local, genesis: history ? { createdAt: history.createdAt } : null }, { idempotent: false });
+    await this.adopt(r.data, '');
+    const p = await this.api.get<{ email: string | null }>('/v1/profile').catch(() => ({ email: null })) as { email: string | null };
+    if (this.sess) { this.sess = { ...this.sess, email: p.email ?? 'Google account' }; await this.store.set(SESSION_KEY, JSON.stringify(this.sess)); }
+    if (!r.data.created) {
+      await this.setOutbox([]);
+      const cloud = (await this.pull())!;
+      this.lastSavedAt = this.now(); this.set('saved');
+      return { created: false, save: this.fromCloud(cloud.save, local.accountId), replay: { total: 0, accepted: 0, rejected: null, freshStart: false } };
+    }
+    await this.store.set(revKey(r.data.accountId), '1');
+    await this.setOutbox([]);
+    const out = await this.replayHistory(r.data.save!, history);
+    this.lastSavedAt = this.now(); this.set('saved');
+    return { created: true, save: this.fromCloud(out.save, local.accountId), replay: { ...out.replay, freshStart: !!r.data.freshStart } };
+  }
+  /** Links a Google account to the signed-in account (one per account). */
+  async linkGoogle(idToken: string): Promise<void> {
+    await this.api.post('/v1/auth/google', { idToken }, { idempotent: false });
+  }
+  private async replayHistory(start: PlayerSave, history: TxnHistoryData | null): Promise<{ save: PlayerSave; replay: { total: number; accepted: number; rejected: { nonce: number; kind: string; reason: string } | null } }> {
+    let save = start, accepted = 0, rejected: RegisterOutcome['replay']['rejected'] = null;
+    const txns = history?.txns ?? [];
+    for (let i = 0; i < txns.length && !rejected; i += CLAIM_BATCH) {
+      const c = await this.api.post<{ accepted: number[]; skipped: number; rejected: { nonce: number; kind: string; reason: string } | null; save: PlayerSave }>(
+        '/v1/economy/claim', { txns: txns.slice(i, i + CLAIM_BATCH) }, { idempotent: false });
+      accepted += c.accepted.length + c.skipped; rejected = c.rejected; save = c.save;
+    }
+    return { save, replay: { total: txns.length, accepted, rejected } };
+  }
+
   async logout(): Promise<void> {
     try { await this.api.post('/v1/auth/logout', undefined, { idempotent: false }); } catch { /* token expires on its own */ }
     this.sess = null; await this.store.remove(SESSION_KEY); this.set('signed_out');

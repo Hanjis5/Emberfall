@@ -39,12 +39,12 @@ The Worker/D1/R2 are **local skeleton code only** (`server/`); nothing is deploy
 |---|---|---|
 | `POST /v1/auth/register` | `{username,password,guestAccountId?}` | `{token,accountId,role}` |
 | `POST /v1/auth/login` | `{username,password}` | `{token,accountId,role}` |
-| `POST /v1/auth/google` | `{playerId,serverAuthCode,accountId?}` | `{token,accountId}` |
+| `POST /v1/auth/google` | `{idToken,guestSave?,genesis?,tzOffsetMin?}` (+ Bearer to link) | `{token,accountId,created,linked}`; 503 `not_configured` while `GOOGLE_CLIENT_ID` is empty |
 | `GET /v1/save` | - | `{save,revision}` / 404 |
 | `PUT /v1/save` | `If-Match: rev\|*`, `{save}` | `{revision}` / 409 `{save,revision}` |
 | `POST /v1/economy/claim` | `{txns}` | `{accepted,rejected,save}` (server replays seeds with the shared engine) |
 | `POST /v1/purchases/verify` | `{sku,purchaseToken,accountId}` | `VerifiedReceipt` |
-| `GET /v1/content/manifest` | - | `{version,url,sha256,minAppVersion}` |
+| `GET /v1/content/manifest` | `?appVersion&contentVersion&sha256` | `{version,url,sha256,minAppVersion,parts,action}`; 426 `update_required` |
 
 Conflict policy (409): `lastWriteWins` on `lastSeen`, optional `onConflict` hook; loser is kept in the local backup ring.
 

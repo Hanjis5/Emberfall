@@ -20,6 +20,13 @@ const TEXT: Record<string, string> = {
   tz_change_too_soon: 'The time zone can only be changed once every 7 days.',
   invalid_tz: 'That time zone is not valid.',
   network: 'Cannot reach the server right now. Your progress is safe on this device.',
+  link_required: 'That Google account\'s email already has an online account. Log in with its password, then link Google in Settings.',
+  google_linked_elsewhere: 'That Google account is linked to a different online account.',
+  google_already_linked: 'This account is already linked to a Google account.',
+  invalid_token: 'Google sign-in could not be verified. Try again.',
+  email_not_verified: 'That Google account\'s email is not verified.',
+  not_configured: 'Google sign-in is not available yet.',
+  google_unavailable: 'Google is not reachable right now. Try again later.',
 };
 export function cloudError(e: unknown): string {
   if (e instanceof ApiError) {
@@ -71,6 +78,16 @@ export function buildCloudPanel(ctx: ShellContext, cloud: CloudService, p: HTMLE
         : `Online account created. All ${replay.total} actions were verified.`, replay.rejected ? 'info' : 'good');
       again();
     }));
+    const google = ctx.services.googleSignIn;
+    const googleBtn = google?.available ? [button('Continue with Google', 'ef-btn--secondary ef-btn--block', (b) => busy(b, async () => {
+      const tok = await google.signIn();
+      const history = await ctx.services.history?.(ctx.getSave().accountId).read() ?? null;
+      const out = await cloud.googleSignIn(tok.idToken, ctx.getSave(), history);
+      ctx.replaceSave(out.save);
+      ctx.toast(!out.created ? 'Signed in with Google. Loaded your cloud save.' : out.replay.freshStart ? 'Online account created with Google. It starts from the beginning.'
+        : `Online account created with Google. ${out.replay.accepted} of ${out.replay.total} actions were verified.`, 'good');
+      again();
+    }))] : [];
     p.append(email, pw, nm, msg,
       createBtn,
       button('Log in', 'ef-btn--secondary ef-btn--block', (b) => busy(b, async () => {
@@ -79,7 +96,7 @@ export function buildCloudPanel(ctx: ShellContext, cloud: CloudService, p: HTMLE
         ctx.replaceSave(r.save);
         ctx.toast('Loaded your cloud save.', 'good');
         again();
-      })));
+      })), ...googleBtn);
     return;
   }
 
@@ -132,5 +149,11 @@ export function buildCloudPanel(ctx: ShellContext, cloud: CloudService, p: HTMLE
     } catch (e) { fail(cloudError(e)); }
     b.classList.remove('is-busy');
   });
+  const g = ctx.services.googleSignIn;
+  if (g?.available) p.append(button('Link Google account', 'ef-btn--ghost ef-btn--block', async (b) => {
+    b.classList.add('is-busy');
+    try { await cloud.linkGoogle((await g.signIn()).idToken); ok('Google account linked. You can now sign in with Google.'); } catch (e) { fail(cloudError(e)); }
+    b.classList.remove('is-busy');
+  }));
   p.append(bk, list, button('Log out of cloud save', 'ef-btn--danger ef-btn--block', async () => { await cloud.logout(); ctx.toast('Logged out of cloud save. Your progress stays on this device.', 'info'); again(); }));
 }

@@ -24,6 +24,8 @@ bucket_name = "emberfall-files"    # placeholder
 "import.meta.env.VITE_ONLINE" = "undefined"
 "import.meta.env.VITE_ENABLE_ADMIN" = "undefined"
 "import.meta.env.VITE_TEST_BUILD" = "undefined"
+"import.meta.env.VITE_GOOGLE_CLIENT_ID" = "undefined"
+"import.meta.env.VITE_BILLING_MODE" = "undefined"
 
 [vars]
 ENVIRONMENT = "local"              # GO-LIVE: must be "production" (or removed) on the real deployment
