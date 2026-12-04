@@ -33,10 +33,10 @@ const on = (app: TestApp) => { app.env.EVENT_REWARDS = '1'; app.env.FEATURED_BAN
 const gems = (k: number) => (s: PlayerSave): PlayerSave => addCounter({ ...s, currencies: { ...s.currencies, diamonds: k } }, ITEM.scrollPremium, -999);
 const pull = (p: P, e: EventInstance, count: 1 | 10 = 10, hero = featuredHeroId(e)!) => p.sim.do((x, s) => x.featuredSummon(s, e, hero, count, 'currency'));
 
-describe('Featured banner: the switch (FEATURED_BANNER, "0" in wrangler.toml until the owner approves)', () => {
-  it('is "0" in wrangler.toml, and the approved switches are unchanged', () => {
+describe('Featured banner: the switch (FEATURED_BANNER, "1" in wrangler.toml, approved 2026-12-04)', () => {
+  it('is "1" in wrangler.toml, and the approved switches are unchanged', () => {
     const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-    expect(toml).toMatch(/^FEATURED_BANNER = "0"/m);
+    expect(toml).toMatch(/^FEATURED_BANNER = "1"/m);
     expect(toml).toMatch(/^EVENT_REWARDS = "1"/m); expect(toml).toMatch(/^EVENT_SHOP_REWARDS = "1"/m); expect(toml).toMatch(/^ARENA_REWARDS = "1"/m); expect(toml).toMatch(/^LB_REWARDS = "1"/m);
   });
   it('while off: the banner is listed (with its hero and countdown) but pulls are refused in the app and on the server (banner_off)', async () => {

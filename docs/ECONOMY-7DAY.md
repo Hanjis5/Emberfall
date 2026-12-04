@@ -185,7 +185,7 @@ At most 20 gems or 1 Premium Scroll per week can come from the shop.
 
 The regular (median) player stays under the +8% week-one target in the worst case (a gems rotation). The shop adds about 1-2 summons a week for a regular player (Standard Scrolls, plus gold that turns into gold summons, or the Premium Scroll). In a Premium week the casual player in the sim is still saving for the 200-Cinder scroll at day 7 and buys nothing. Points vs "all on" differ slightly from 20/1,786 because extra gems shift later pulls; sim noise is about +/-1.5 points.
 
-## Events batch 2, part 2: Featured Ultra banner (PROPOSED, `FEATURED_BANNER = "0"`, pulls OFF)
+## Events batch 2, part 2: Featured Ultra banner (APPROVED 2026-12-04, `FEATURED_BANNER = "1"`, pulls ON)
 
 A limited-time rate-up banner. It is a **gem sink, never a gem source**: it pays no gems, scrolls or Cinders, and it costs exactly what the premium banner costs. Nothing below is live until the owner approves it and sets `FEATURED_BANNER = "1"` (it also needs `EVENT_REWARDS = "1"`). While `"0"` the banner is shown on the Summon screen (online builds) with its hero and countdown, but every pull is refused (`banner_off`).
 
