@@ -16,7 +16,7 @@ export const PITY: Record<SummonTier, { rare: number; ultra: number; softStart: 
 };
 export const SUMMON_COST = {
   premium: { diamonds: 300, scrolls: 1 },
-  standard: { gold: 8000, scrolls: 1 },
+  standard: { gold: 30000, scrolls: 1 },
 } as const;
 export const SHARDS_BY_RARITY: Record<Rarity, number> = { common: 10, uncommon: 20, rare: 50, ultra_rare: 150 };
 export const TEN_PULL = 10;

@@ -106,7 +106,7 @@ function buildStage(c: ChapterSpec, i: number, spec: StageSpec): Stage {
   const base = 4 * (274 * (1 + (level - 1) * 0.06) * (1 + (stars - 1) * 0.2) + 215);
   const waves = buildWaves(`c${c.id}s${i}`);
   return {
-    id: `c${c.id}s${i}`, chapter: c.id, index: i, name: spec[0], energy: boss ? 10 : 6, waves,
+    id: `c${c.id}s${i}`, chapter: c.id, index: i, name: spec[0], energy: (boss ? 10 : 6) + Math.floor((c.id - 1) / 2), waves,
     firstClear: { items }, repeat, recommendedPower: Math.round((boss ? base * 1.08 : base) / 10) * 10, story: spec[1],
   };
 }
