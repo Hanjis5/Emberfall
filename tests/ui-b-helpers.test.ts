@@ -3,7 +3,7 @@ import { buildBundledPack } from '../src/services/content';
 import { createBattle } from '../src/engine/battle';
 import { mulberry32 } from '../src/core/rng';
 import { activeBondsFor, bondStatBonus, eliteStage, findStageById, mergeItems, parseLine, powerTone, stageOpen, chaptersLit } from '../src/ui/screens/shared/game';
-import { compactNum, effectiveSpeed, nextSpeed, predictQueue } from '../src/ui/screens/shared/battleView';
+import { attackStyleFor, compactNum, effectiveSpeed, nextSpeed, predictQueue } from '../src/ui/screens/shared/battleView';
 import { makeSave } from './services-fixtures';
 
 const pack = buildBundledPack();
@@ -50,5 +50,22 @@ describe('ui-b helpers', () => {
     const q = predictQueue(b, 6);
     expect(q).toHaveLength(6);
     expect(new Set(q)).toEqual(new Set(['h1', b.enemies[0].id]));
+  });
+  it('classifies attack styles by hero weapon, enemy role, and support intent', () => {
+    expect(attackStyleFor('sword', 'striker', false)).toBe('melee');
+    expect(attackStyleFor('axe', 'warden', false)).toBe('melee');
+    expect(attackStyleFor('dagger', 'striker', false)).toBe('melee');
+    expect(attackStyleFor('spear', 'warden', false)).toBe('melee');
+    expect(attackStyleFor('bow', 'ranger', false)).toBe('ranged');
+    expect(attackStyleFor('staff', 'mystic', false)).toBe('caster');
+    expect(attackStyleFor('orb', 'mystic', false)).toBe('caster');
+    expect(attackStyleFor('tome', 'mystic', false)).toBe('caster');
+    expect(attackStyleFor('', 'ranger', false)).toBe('ranged');
+    expect(attackStyleFor('', 'mystic', false)).toBe('caster');
+    expect(attackStyleFor('', 'support', false)).toBe('support');
+    expect(attackStyleFor('', 'warden', false)).toBe('melee');
+    expect(attackStyleFor('', 'striker', false)).toBe('melee');
+    expect(attackStyleFor('sword', 'warden', true)).toBe('support');
+    expect(attackStyleFor('staff', 'mystic', true)).toBe('support');
   });
 });

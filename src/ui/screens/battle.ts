@@ -16,7 +16,7 @@ import { chapterOutros } from '../../data/story/dialogue';
 import type { AppContext, Screen, ScreenFactory } from '../context';
 import type { ShellContext } from '../app';
 import { bondLabel, buildSquad, findStageById, isEliteStage, mergeItems, powerTone, squadPower, stageCleared, stageOpen } from './shared/game';
-import { describeTarget, effectiveSpeed, nextSpeed, predictQueue, starCriteria, statusIconHTML, STATUS_UI } from './shared/battleView';
+import { attackStyleFor, describeTarget, effectiveSpeed, nextSpeed, predictQueue, starCriteria, statusIconHTML, STATUS_UI } from './shared/battleView';
 import { showDialogue } from './shared/dialogue';
 import { getGraphics, GFX } from '../graphics';
 import { music, sfx } from '../audio';
@@ -114,7 +114,18 @@ const CSS = `
 .fx-holy .b { left: -34px; top: -210px; width: 68px; height: 210px; -webkit-mask: linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent); mask: linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent); background: linear-gradient(180deg, transparent, rgba(255,246,190,.9) 70%, rgba(255,255,255,.95)); transform-origin: 50% 100%; animation: fx-beam .7s ease-out both; }
 .fx-holy .p, .fx-heal .p { left: -5px; top: -5px; width: 10px; height: 10px; background: #fff6c0; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); translate: calc(var(--dx) * 1px) 0; animation: fx-sparkle .85s ease-out both; animation-delay: calc(var(--n) * .05s); }
 .fx-heal .p { background: linear-gradient(#8dff9f, #8dff9f) center / 3px 100% no-repeat, linear-gradient(#8dff9f, #8dff9f) center / 100% 3px no-repeat; clip-path: none; }
+.fx-arc i { left: -56px; top: -48px; width: 96px; height: 96px; border-radius: 50%; border: 7px solid transparent; border-right-color: #fff; border-top-color: var(--c); box-shadow: inset -6px 0 12px var(--c); transform-origin: 50% 50%; animation: fx-arc .34s var(--ef-ease) both; }
+.fx-arc.is-flip i { scale: -1 1; }
+.fx-tip .g { left: -34px; top: -34px; width: 68px; height: 68px; background: radial-gradient(circle, #fff 0%, var(--c) 38%, transparent 72%); animation: fx-tip .36s ease-out both; }
+.fx-tip .s { left: -16px; top: -16px; width: 32px; height: 32px; background: #fff; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); animation: fx-tip .36s ease-out both; }
+.fx-glow .g { left: -58px; top: -58px; width: 116px; height: 116px; background: radial-gradient(circle, rgba(255,255,255,.78) 0%, var(--c) 36%, transparent 70%); animation: fx-halo .52s ease-out both; }
+.fx-glow .r { left: -44px; top: -44px; width: 88px; height: 88px; border-radius: 50%; border: 2px solid var(--c); animation: fx-ring .48s ease-out both; }
 .efb-proj { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(circle, #fff 0%, var(--c) 45%, transparent 72%); will-change: transform; }
+.efb-proj--arrow { width: 42px; height: 6px; margin: -3px 0 0 -21px; border-radius: 3px; background: linear-gradient(90deg, transparent 0%, var(--c) 38%, #fff 88%, #fff 100%); box-shadow: 0 0 8px var(--c); }
+.efb-proj--spell { width: 46px; height: 18px; margin: -9px 0 0 -23px; border-radius: 999px; background: radial-gradient(ellipse at 72% 50%, #fff 0%, var(--c) 40%, transparent 76%); box-shadow: 0 0 12px var(--c); }
+@keyframes fx-arc { 0% { opacity: 0; transform: rotate(-68deg) scale(.65); } 25% { opacity: 1; } 65% { opacity: 1; transform: rotate(22deg) scale(1.08); } 100% { opacity: 0; transform: rotate(48deg) scale(1.16); } }
+@keyframes fx-tip { 0% { opacity: 0; transform: scale(.25); } 35% { opacity: 1; transform: scale(1.18); } 100% { opacity: 0; transform: scale(.5); } }
+@keyframes fx-halo { 0% { opacity: 0; transform: scale(.35); } 35% { opacity: .9; } 100% { opacity: 0; transform: scale(1.4); } }
 @keyframes efb-breath { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.014, 1.032); } }
 @keyframes efb-enter { from { opacity: 0; transform: translateX(var(--from)); } to { opacity: 1; transform: none; } }
 @keyframes efb-fl { from { opacity: .8; } to { opacity: 0; } }
@@ -385,7 +396,7 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     spr.insertAdjacentHTML('beforeend', '<i class="efb-u__fl efb-u__fl--hit"></i><i class="efb-u__fl efb-u__fl--heal"></i>');
     const v: UV = { id: u.id, side: u.side, name: u.name, maxHp: u.maxHp, hp: u.maxHp, alive: true, el, mv: el.querySelector('.efb-u__mv')!, spr,
       hpBar: el.querySelector('.efb-hp')!, hpFill: el.querySelector('.efb-hp i')!, st: el.querySelector('.efb-status')!, statuses: [],
-      boss: u.boss, weapon: def?.art.weapon ?? 'sword', element: u.element, floatN: 0, url, px: x, py: y, psc: 1, stHtml: '' };
+      boss: u.boss, weapon: def?.art.weapon ?? '', element: u.element, floatN: 0, url, px: x, py: y, psc: 1, stHtml: '' };
     placeUnit(v, x, y, (u.boss ? BOSS_SCALE : 1) * (SPRITE_SCALE[u.defId] ?? 1), idx * 0.7 + (u.side === 'enemy' ? 0.35 : 0));
     el.addEventListener('click', () => onUnitTap(v));
     views.set(u.id, v);
@@ -458,9 +469,13 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
   // Anchors are computed from the formation numbers and a cached stage size: no layout reads while fighting.
   let AW = 0, AH = 0;
   const measure = (): void => { const r = arena.getBoundingClientRect(); AW = r.width; AH = r.height; };
-  function anchor(v: UV, where: 'body' | 'head' | 'feet' = 'body'): { x: number; y: number } {
+  function anchor(v: UV, where: 'body' | 'head' | 'feet' | 'tip' = 'body'): { x: number; y: number } {
     if (!AW) measure();
     const hpx = 0.37 * AH * v.psc, feetY = (v.py / 100) * AH;
+    if (where === 'tip') {
+      const dir = v.side === 'player' ? 1 : -1;
+      return { x: (v.px / 100) * AW + dir * hpx * 0.24, y: feetY - hpx * 0.78 };
+    }
     return { x: (v.px / 100) * AW, y: feetY - hpx * (where === 'body' ? 0.5 : where === 'head' ? 0.95 : 0.05) };
   }
   // Reused effect elements: hidden with display:none, restarted by re-showing and replaying their CSS animations.
@@ -485,6 +500,9 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const el = h('div', `efb-fx fx-${kind}`);
     let inner = '';
     if (kind === 'slash') inner = '<i></i><i></i><i></i>';
+    else if (kind === 'arc') inner = '<i></i>';
+    else if (kind === 'tip') inner = '<i class="g"></i><i class="s"></i>';
+    else if (kind === 'glow') inner = '<i class="g"></i><i class="r"></i>';
     else {
       if (kind !== 'wind') inner += '<i class="g"></i>';
       if (kind === 'holy') inner += '<i class="b"></i>';
@@ -497,21 +515,31 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     el.innerHTML = inner; el.style.display = 'none'; fxl.appendChild(el);
     return el;
   }
-  function spawnFx(kind: string, color: string, x: number, y: number, scale = 1): void {
-    if (skipping || (fxLive >= G.maxFx && kind !== 'slash')) return;
+  function spawnFx(kind: string, color: string, x: number, y: number, scale = 1, flip = false): void {
+    if (skipping || (fxLive >= G.maxFx && kind !== 'slash' && kind !== 'arc' && kind !== 'tip')) return;
     const list = fxFree.get(kind) ?? []; fxFree.set(kind, list);
     const el = list.pop() ?? buildFx(kind);
+    el.classList.toggle('is-flip', flip);
     el.style.translate = `${x}px ${y}px`; el.style.scale = String(scale); el.style.setProperty('--c', color);
     restart(el); fxLive++;
     timers.timeout(() => { el.style.display = 'none'; list.push(el); fxLive--; }, 1000);
   }
-  function projectile(from: UV, to: UV, color: string, ms: number): void {
+  function projectile(from: UV, to: UV, color: string, ms: number, style: 'arrow' | 'spell' = 'spell'): void {
     if (skipping) return;
-    const a = anchor(from), c = anchor(to);
-    const p = h('div', 'efb-proj'); p.style.setProperty('--c', color); p.style.left = `${a.x}px`; p.style.top = `${a.y}px`;
+    const a = anchor(from, 'tip'), c = anchor(to, 'body');
+    const dx = c.x - a.x, dy = c.y - a.y;
+    const ang = Math.atan2(dy, dx) * (180 / Math.PI);
+    const p = h('div', `efb-proj efb-proj--${style}`);
+    p.style.setProperty('--c', color); p.style.left = `${a.x}px`; p.style.top = `${a.y}px`;
     fxl.appendChild(p);
-    p.animate([{ transform: 'translate(0,0) scale(.6)' }, { transform: `translate(${(c.x - a.x) * 0.5}px, ${(c.y - a.y) * 0.5 - 18}px) scale(1.2)`, offset: 0.5 }, { transform: `translate(${c.x - a.x}px, ${c.y - a.y}px) scale(.9)` }], { duration: ms, easing: 'ease-in' });
-    timers.timeout(() => p.remove(), ms - 10);
+    const lift = style === 'arrow' ? -10 : -18;
+    const angMid = Math.atan2(dy + lift, dx) * (180 / Math.PI);
+    p.animate([
+      { transform: `translate(0,0) rotate(${angMid.toFixed(1)}deg) scale(.75)`, opacity: 0.9 },
+      { transform: `translate(${(dx * 0.5).toFixed(1)}px, ${(dy * 0.5 + lift).toFixed(1)}px) rotate(${ang.toFixed(1)}deg) scale(1.12)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${ang.toFixed(1)}deg) scale(.95)`, opacity: 1 },
+    ], { duration: ms, easing: style === 'arrow' ? 'linear' : 'ease-in' });
+    timers.timeout(() => p.remove(), Math.max(0, ms - 8));
   }
   if (location.search.includes('efbdebug')) (window as unknown as Record<string, unknown>).__efb = { spawnFx, anchor, views, kill: (id: string) => { const v = views.get(id); if (v) { setAlive(v, false); b.players.concat(b.enemies).forEach((u) => { if (u.id === id) u.alive = false; }); renderQueue(); } } };
   const later = (ms: number, fn: () => void): void => { if (!skipping) timers.timeout(fn, ms / spd()); };
@@ -525,34 +553,111 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
     const ult = skillIdx >= 2 && !passive;
     const kind = FX_KIND[u.element] ?? 'fire';
     const heals = !!sk?.effects.some((e) => e.kind === 'heal');
-    const sc = ult ? 1.35 : 1;
-    const mvAnim = (frames: Keyframe[], ms: number) => v.mv.animate(frames, { duration: ms / spd(), easing: 'ease-in-out' });
-    if (passive || !hostile) {
-      const ms = passive ? 380 : 520;
-      mvAnim([{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-10px) scale(1.07)', offset: 0.4 }, { transform: 'translateY(0) scale(1)' }], ms);
-      const ca = anchor(v, 'body'); spawnFx('glow', color, ca.x, ca.y, 0.9);
-      for (const t of targets) { const a = anchor(t); later(220, () => spawnFx(heals ? 'heal' : 'glow', heals ? '#6fe08a' : color, a.x, a.y, 1)); }
-      return ms * 0.6;
-    }
-    const melee = ['sword', 'axe', 'dagger', 'spear'].includes(v.weapon) && targets.length === 1;
-    if (melee) {
-      const t = targets[0]!; const a = anchor(v), c = anchor(t);
-      const dx = (c.x - a.x) * 0.7, dy = (c.y - a.y) * 0.7;
-      const dur = ult ? 760 : 540;
-      v.el.classList.add('is-lunging'); timers.timeout(() => v.el.classList.remove('is-lunging'), (dur + 40) / spd());
-      mvAnim([{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${-dx * 0.08}px, ${-dy * 0.08}px) scale(1.02)`, offset: 0.12 },
-        { transform: `translate(${dx}px, ${dy}px) scale(1.1)`, offset: 0.4 }, { transform: `translate(${dx}px, ${dy}px) scale(1.1)`, offset: 0.55 }, { transform: 'translate(0,0) scale(1)' }], dur);
-      const hit = dur * 0.4;
-      later(hit - 30, () => { const p = anchor(t); spawnFx('slash', color, p.x, p.y, sc); spawnFx(kind, color, p.x, p.y, ult ? 1.1 : 0.7); });
+    const sc = ult ? 1.3 : 1;
+    const dir = v.side === 'player' ? 1 : -1;
+    const style = attackStyleFor(v.weapon, u.role, passive || !hostile);
+    const mvAnim = (frames: Keyframe[], ms: number, easing = 'ease-in-out') => v.mv.animate(frames, { duration: ms / spd(), easing });
+
+    if (style === 'support') {
+      const dur = passive ? 340 : 420;
+      const tip = anchor(v, 'tip');
+      mvAnim([
+        { transform: 'translate(0,0) rotate(0deg) scale(1,1)' },
+        { transform: `translate(0,-10px) rotate(${-5 * dir}deg) scale(1.04,1.03)`, offset: 0.42 },
+        { transform: 'translate(0,0) rotate(0deg) scale(1,1)' },
+      ], dur);
+      spawnFx('tip', heals ? '#8dff9f' : color, tip.x, tip.y, 0.85);
+      spawnFx('glow', heals ? '#6fe08a' : color, anchor(v, 'body').x, anchor(v, 'body').y, 0.85);
+      const hit = Math.round(dur * 0.6);
+      for (const t of targets) {
+        const a = anchor(t, 'body');
+        later(hit - 40, () => spawnFx(heals ? 'heal' : 'glow', heals ? '#6fe08a' : color, a.x, a.y, heals ? 1.05 : 0.95));
+      }
       return hit;
     }
-    // ranged / spell: rise, charge, projectile, impact
-    const pre = ult ? 420 : 280, fly = ult ? 260 : 220;
-    mvAnim([{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-12px) scale(1.07)', offset: 0.45 }, { transform: 'translateY(-12px) scale(1.07)', offset: 0.7 }, { transform: 'translateY(0) scale(1)' }], pre + fly + 160);
-    const ca = anchor(v, 'body'); spawnFx('glow', color, ca.x, ca.y, 0.9 * sc);
+
+    if (style === 'melee') {
+      const dur = ult ? 540 : 420;
+      const hit = Math.round(dur * 0.42);
+      const single = targets.length === 1;
+      v.el.classList.add('is-lunging');
+      timers.timeout(() => v.el.classList.remove('is-lunging'), (dur + 40) / spd());
+      if (single) {
+        const t = targets[0]!; const a = anchor(v); const c = anchor(t);
+        const dx = (c.x - a.x) * 0.68, dy = (c.y - a.y) * 0.68;
+        mvAnim([
+          { transform: 'translate(0,0) rotate(0deg) scale(1,1)' },
+          { transform: `translate(${(-dx * 0.14).toFixed(1)}px, ${(-dy * 0.06).toFixed(1)}px) rotate(${-10 * dir}deg) scale(1.02,0.96)`, offset: 0.18 },
+          { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${14 * dir}deg) scale(1.12,0.94)`, offset: 0.42 },
+          { transform: `translate(${(dx * 0.92).toFixed(1)}px, ${(dy * 0.92).toFixed(1)}px) rotate(${6 * dir}deg) scale(1.04,0.98)`, offset: 0.62 },
+          { transform: 'translate(0,0) rotate(0deg) scale(1,1)' },
+        ], dur);
+        later(hit - 45, () => {
+          const p = anchor(t);
+          spawnFx('arc', color, p.x, p.y, sc, dir < 0);
+          spawnFx('slash', color, p.x, p.y, sc);
+          spawnFx(kind, color, p.x, p.y, ult ? 1.05 : 0.65);
+        });
+      } else {
+        // Multi-target melee sweep: step forward with a wide lean and slash arc across each target.
+        const sx = 28 * dir;
+        mvAnim([
+          { transform: 'translate(0,0) rotate(0deg) scale(1,1)' },
+          { transform: `translate(${-8 * dir}px, 0) rotate(${-12 * dir}deg) scale(1.02,0.96)`, offset: 0.2 },
+          { transform: `translate(${sx}px, -4px) rotate(${15 * dir}deg) scale(1.1,0.95)`, offset: 0.44 },
+          { transform: `translate(${sx * 0.8}px, 0) rotate(${5 * dir}deg) scale(1.02,0.99)`, offset: 0.64 },
+          { transform: 'translate(0,0) rotate(0deg) scale(1,1)' },
+        ], dur);
+        later(hit - 45, () => {
+          for (const t of targets) {
+            const p = anchor(t);
+            spawnFx('arc', color, p.x, p.y, sc * 0.9, dir < 0);
+            spawnFx('slash', color, p.x, p.y, sc * 0.9);
+          }
+        });
+      }
+      return hit;
+    }
+
+    if (style === 'ranged') {
+      // Bow / ranger: pull back to draw, snap forward on release, sleek arrow streak to target.
+      const pre = ult ? 220 : 170, fly = ult ? 200 : 170;
+      const dur = pre + fly + 60;
+      mvAnim([
+        { transform: 'translate(0,0) rotate(0deg) scale(1,1)' },
+        { transform: `translate(${-9 * dir}px, 2px) rotate(${-6 * dir}deg) scale(0.95,1.03)`, offset: 0.34 },
+        { transform: `translate(${5 * dir}px, -2px) rotate(${4 * dir}deg) scale(1.04,0.97)`, offset: 0.5 },
+        { transform: `translate(${-3 * dir}px, 0) rotate(${-1 * dir}deg) scale(0.99,1.01)`, offset: 0.68 },
+        { transform: 'translate(0,0) rotate(0deg) scale(1,1)' },
+      ], dur);
+      const tip = anchor(v, 'tip');
+      later(pre - 30, () => spawnFx('tip', '#fff6d6', tip.x, tip.y, 0.55));
+      for (const t of targets) {
+        later(pre - 10, () => projectile(v, t, color, fly / spd(), 'arrow'));
+        later(pre + fly - 20, () => {
+          const p = anchor(t);
+          spawnFx('slash', color, p.x, p.y, ult ? 1.0 : 0.72);
+          spawnFx(kind, color, p.x, p.y, ult ? 0.95 : 0.62);
+        });
+      }
+      return pre + fly;
+    }
+
+    // caster (wand/staff/orb/tome/mystic): raise weapon, tip glow pulse, spell bolt, element burst.
+    const pre = ult ? 260 : 200, fly = ult ? 210 : 180;
+    const dur = pre + fly + 70;
+    mvAnim([
+      { transform: 'translate(0,0) rotate(0deg) scale(1,1)' },
+      { transform: `translate(${-4 * dir}px, -14px) rotate(${-7 * dir}deg) scale(1.06,1.04)`, offset: 0.38 },
+      { transform: `translate(${7 * dir}px, -10px) rotate(${6 * dir}deg) scale(1.08,1.0)`, offset: 0.56 },
+      { transform: 'translate(0,0) rotate(0deg) scale(1,1)' },
+    ], dur);
+    const tip = anchor(v, 'tip');
+    spawnFx('tip', color, tip.x, tip.y, 0.95 * sc);
+    spawnFx('glow', color, anchor(v, 'body').x, anchor(v, 'body').y, 0.78 * sc);
     const bulk = targets.length > 3;
     for (const t of targets) {
-      if (!bulk) later(pre - 80, () => projectile(v, t, color, fly / spd()));
+      if (!bulk) later(pre - 20, () => projectile(v, t, color, fly / spd(), 'spell'));
       later(pre + (bulk ? 0 : fly) - 20, () => { const p = anchor(t); spawnFx(kind, color, p.x, p.y, sc); });
     }
     return pre + (bulk ? 0 : fly);

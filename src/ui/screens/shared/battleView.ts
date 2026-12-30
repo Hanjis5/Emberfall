@@ -1,7 +1,25 @@
 // Pure helpers for the battle screen (no DOM) so they can be unit-tested.
-import type { Skill, StatusId, Target } from '../../../core/types';
+import type { Role, Skill, StatusId, Target } from '../../../core/types';
 import { effSpd } from '../../../engine/battle';
 import type { Battle, BattleResult } from '../../../engine/types';
+
+export type AttackStyle = 'melee' | 'ranged' | 'caster' | 'support';
+const MELEE_WEAPONS = new Set(['sword', 'axe', 'dagger', 'spear', 'mace', 'hammer', 'club', 'claw', 'claws', 'blade']);
+const RANGED_WEAPONS = new Set(['bow', 'crossbow', 'thrown', 'sling']);
+const CASTER_WEAPONS = new Set(['staff', 'wand', 'orb', 'tome', 'lantern', 'rod', 'scepter']);
+
+/** Pure classifier mapping a unit's weapon (heroes) or role (enemies) and action intent to its battle animation style. */
+export function attackStyleFor(weapon: string | undefined, role: Role, isSupportAction: boolean): AttackStyle {
+  if (isSupportAction) return 'support';
+  const w = weapon?.toLowerCase();
+  if (w && RANGED_WEAPONS.has(w)) return 'ranged';
+  if (w && CASTER_WEAPONS.has(w)) return 'caster';
+  if (w && MELEE_WEAPONS.has(w)) return 'melee';
+  if (role === 'ranger') return 'ranged';
+  if (role === 'mystic') return 'caster';
+  if (role === 'support') return 'support';
+  return 'melee';
+}
 
 export const SPEEDS = [1, 2, 3] as const;
 export const nextSpeed = (s: number): number => SPEEDS[(SPEEDS.indexOf(s as 1 | 2 | 3) + 1) % SPEEDS.length] ?? 1;
