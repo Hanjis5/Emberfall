@@ -9,7 +9,7 @@ export const SHOP_UNLOCK_CLEARS = 3;
 
 export const LOCK_HINT: Record<Feature, string> = {
   summon: 'Summon unlocks after your first victory.',
-  heroes: 'Heroes unlocks after your first summon.',
+  heroes: 'Heroes unlock after your first summon.',
   quests: 'Daily Quests unlock after you set your squad.',
   inbox: 'The Inbox unlocks after you claim your first quest.',
   shop: `The Shop unlocks after you clear ${SHOP_UNLOCK_CLEARS} stages.`,

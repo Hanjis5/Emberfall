@@ -28,6 +28,13 @@ export const campQuips: string[] = [
   'Wick: "Every lantern is brave. Even the broken ones. Especially the broken ones."',
   '"Do not let the fire go out. It has been a long road and it is a very small fire."',
   'Wick: "Whatever the sun costs, we will pay it together. Also, I am not paying for anything, I am a moth."',
+  'Wick: "I have flown into the lantern twice today. For science. It hurt both times."',
+  'Hesper Quill: "I have mapped three forests, two seas, and one very rude hedge. This road is the worst of them."',
+  '"The echoes hum when they are happy. Nobody knows the tune. They hum it anyway."',
+  'Wick: "If the sun comes back, I will miss the dark a little. Do not tell the dark."',
+  'Hesper Quill: "I asked the forest for directions. It gave me a riddle and a thorn. I consider that a win."',
+  '"Somebody should write down what the sun looked like. My hands are busy holding a lantern."',
+  'Wick: "I am not small. I am travel-sized."',
 ];
 
 /** Shown once before the first fight (new-account intro). Chapter 1's own intro below must not repeat these lines. */
@@ -43,7 +50,7 @@ export const chapterIntros: Record<number, string[]> = {
 };
 
 export const chapterOutros: Record<number, string[]> = {
-  1: ['Old Marrow dissolves, and the toll is paid in full. The road east is open.', 'Wick: "That went well. Nobody died. Mostly us."'],
+  1: ['Old Marrow dissolves, and the toll is paid in full. The road east is open.', 'Wick: "That went well. Nobody died. Us included — I checked twice."'],
   2: ['The first Cinder is yours. Freed at last, the Admiral\'s lamps drift up from the wreck and light the harbour on their own.', 'Captain Tarn: "The harbour will remember you. Please do not visit. It is awkward."'],
   3: ['Grandmother Bramblethorn lets you take the second Cinder. "Ask kindly next time," she says, and the forest blinks twice.', 'Wick sneezes spores for a week.'],
   4: ['The Duchess\'s mask falls away, and the Court exhales. The third Cinder warms your lantern.', 'Behind the throne, a music box finishes its tune for the first time in a hundred years.'],
