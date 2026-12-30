@@ -53,17 +53,33 @@ jobs:
           mkdir -p "$HOME/.android"
           printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
+          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
+          EXPECTED="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk -F'SHA256: ' '/SHA256:/{gsub(/:/,"",$2); print tolower($2)}')"
+          echo "EXPECTED_SHA256=$EXPECTED" >> "$GITHUB_ENV"
+          echo "Restored keystore SHA-256: $EXPECTED"
 
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          ./gradlew assembleDebug --no-daemon \
+            -Pandroid.injected.signing.store.file="$HOME/.android/debug.keystore" \
+            -Pandroid.injected.signing.store.password=android \
+            -Pandroid.injected.signing.key.alias=androiddebugkey \
+            -Pandroid.injected.signing.key.password=android
 
       - name: Verify APK signature and size
         run: |
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           ls -lh "$APK"
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
-          "$APKSIGNER" verify --print-certs "$APK"
+          OUT="$("$APKSIGNER" verify --print-certs "$APK")"
+          echo "$OUT"
+          ACTUAL="$(echo "$OUT" | awk -F'SHA-256 digest: ' '/SHA-256 digest:/{print tolower($2); exit}')"
+          if [ "$ACTUAL" != "$EXPECTED_SHA256" ]; then
+            echo "::error::APK SHA-256 ($ACTUAL) does not match restored keystore ($EXPECTED_SHA256)"
+            exit 1
+          fi
+          echo "Signature matches DEBUG_KEYSTORE_BASE64 ($ACTUAL)"
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
