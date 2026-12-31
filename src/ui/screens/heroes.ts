@@ -57,14 +57,15 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
       `<div class="ef-progress ef-progress--thin" style="margin-top:6px"><div class="ef-progress__fill" style="width:${(discovered / allHeroes.length) * 100}%"></div></div>`;
     el.append(head);
 
-    // squad strip
+    // squad strip (battle formation slot order 1..4)
     const strip = h('div', 'ef-squadstrip');
+    strip.title = 'Squad formation order (slot 1–4)';
     const members = save.squad.map((u) => save.heroes.find((x) => x.uid === u)).filter((x): x is HeroInstance => !!x);
     for (let i = 0; i < 4; i++) {
       const m = members[i]; const d = m && getHero(m.defId);
       const slot = h('button', `ef-squadslot${d ? '' : ' is-empty'}`);
       slot.type = 'button';
-      slot.innerHTML = d && m ? heroCardHTML(d, { width: 60, mini: true, lite: true, level: m.level }) : `<span class="ef-squadslot__plus">${icon('plus', 18)}</span>`;
+      slot.innerHTML = d && m ? heroCardHTML(d, { width: 60, mini: true, lite: true, level: m.level }) + `<span class="ef-squadslot__num">${i + 1}</span>` : `<span class="ef-squadslot__plus">${icon('plus', 18)}</span>`;
       slot.addEventListener('click', () => (d && m ? openDetail(m.uid) : openSquadEditor()));
       strip.append(slot);
     }
@@ -91,7 +92,7 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
 
     if (tab === 'roster') {
       const chips = h('div', 'ef-chips');
-      chips.innerHTML = `<span class="ef-label" style="align-self:center">Sort</span>` + (['power', 'level', 'rarity'] as HeroSort[]).map((k) => `<button class="ef-chip${sort === k ? ' is-active' : ''}" data-s="${k}">${titleCase(k)}</button>`).join('');
+      chips.innerHTML = `<span class="ef-label" style="align-self:center">Sort</span>` + (['power', 'level', 'rarity'] as HeroSort[]).map((k) => `<button class="ef-chip${sort === k ? ' is-active' : ''}" data-s="${k}">${titleCase(k)}</button>`).join('') + `<span class="ef-caption" style="margin-left:auto;align-self:center" title="Stars show Star Rank (1–6), upgraded separately with shards (+20% stats per star).">★ = Star Rank</span>`;
       chips.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => b.addEventListener('click', () => { sort = b.dataset.s as HeroSort; render(); }));
       el.append(chips);
       const rows = filterSortHeroes(heroRows(save, getHero, bonusFor), filter, sort);
@@ -183,6 +184,7 @@ export const heroesScreen: ScreenFactory = (c): Screen => {
           <span class="ef-pill" style="color:${FACTION_COLORS[def.faction]}">${icon(def.faction, 14)} ${FACTION_NAME[def.faction]}</span>
         </div>
         <div class="ef-detail__lvl"><span class="ef-num ef-gold-text" data-slot="lv">Lv ${inst.level}</span><span class="ef-dim ef-small"> / ${cap}${inst.ascension > 0 ? ' (ascended)' : ''}</span></div>
+        <div class="ef-caption" title="Upgraded separately from Level using shards (+20% HP/ATK/DEF per star).">Star Rank <b class="ef-num ef-gold-text">${inst.stars}/${MAX_STARS}</b>${inst.stars > 1 ? ` (+${(inst.stars - 1) * 20}% stats)` : ''}</div>
         <div class="ef-caption">POWER <b class="ef-num ef-gold-text" style="font-size:15px">${fmtNum(power)}</b></div>
       </div></div>`);
 

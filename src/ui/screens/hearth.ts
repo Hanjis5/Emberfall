@@ -57,10 +57,18 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
       b.classList.remove('is-talk'); void b.offsetWidth; b.classList.add('is-talk');
       const q = quipFor(def.name, mulberry32(ctx.newSeed('quip')));
       bubble.innerHTML = `<div class="ef-bubble__who">${esc(def.name)}</div><div>${esc(q)}</div>`;
-      bubble.classList.remove('ef-hidden', 'ef-pop-in'); void bubble.offsetWidth; bubble.classList.add('ef-pop-in');
-      const x = Math.min(0.78, Math.max(0.22, seat.x));
-      bubble.style.left = `${x * 100}%`;
-      bubble.style.top = `${Math.max(0.04, seat.y - 0.5) * 100}%`;
+      bubble.classList.remove('ef-hidden', 'ef-pop-in'); void bubble.offsetWidth;
+      const sw = scene.clientWidth, sh = scene.clientHeight;
+      const bw = bubble.offsetWidth, bh = bubble.offsetHeight;
+      const anchorX = seat.x * sw;
+      const leftPx = Math.max(10, Math.min(sw - bw - 10, anchorX - bw / 2));
+      const tailX = Math.max(18, Math.min(bw - 18, anchorX - leftPx));
+      const spriteH = sh * 0.34 * (SPRITE_SCALE[def.id] ?? 1);
+      const topPx = Math.max(48, Math.min(sh - bh - 12, seat.y * sh - spriteH - bh - 12));
+      bubble.style.left = `${leftPx}px`;
+      bubble.style.top = `${topPx}px`;
+      bubble.style.setProperty('--tail-x', `${tailX}px`);
+      bubble.classList.add('ef-pop-in');
       clearTimeout(bubbleTimer);
       bubbleTimer = setTimeout(() => bubble.classList.add('ef-hidden'), 5200);
     });
@@ -68,7 +76,6 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
   });
 
   // ----- overlays on the scene
-  const claim = claimableCount(save, quests);
   const hud = h('div', 'ef-hearth__hud');
   hud.innerHTML = `<div class="ef-hearth__name"><div class="ef-label">Lantern-Bearer</div><div class="ef-h2">${esc(save.displayName)}</div>` +
     `<div class="ef-caption">Hearth fire: ${level}/6</div></div>`;
@@ -86,7 +93,7 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
   actions.append(cont);
 
   const row = h('div', 'ef-flex ef-gap-2');
-  const dq = button(`${icon('quest', 18)} Daily Quests${claim > 0 ? ` <span class="ef-badge ef-badge--count">${claim}</span>` : ''}`, 'ef-btn--secondary ef-grow', () => ctx.navigate('quests'));
+  const dq = button(`${icon('quest', 18)} Daily Quests`, 'ef-btn--secondary ef-grow', () => ctx.navigate('quests'));
   dq.dataset.coach = 'quests';
   if (!isUnlocked(save, 'quests')) dq.classList.add('is-locked');
   row.append(dq);
@@ -94,12 +101,22 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
   let trialsBtn: HTMLButtonElement | null = null;
   if (!inTutorial(save)) {
     const open = trialsUnlocked(save);
-    const ready = open && bossAttemptsLeft(save) >= 3;
-    const tr = button(`${icon('weapon', 18)} Trials${ready ? ' <span class="ef-badge ef-badge--count">!</span>' : ''}`, 'ef-btn--secondary ef-btn--block', () => (open ? ctx.navigate('trials') : ctx.toast('Trials open after you defeat the boss of Chapter 2.')));
+    const tr = button(`${icon('weapon', 18)} Trials`, 'ef-btn--secondary ef-btn--block', () => (open ? ctx.navigate('trials') : ctx.toast('Trials open after you defeat the boss of Chapter 2.')));
     tr.dataset.coach = 'trials';
     if (!open) tr.classList.add('is-locked');
     trialsBtn = tr;
   }
+
+  const paintBadges = () => {
+    const s = ctx.getSave();
+    const claim = claimableCount(s, quests);
+    dq.innerHTML = `${icon('quest', 18)} Daily Quests${claim > 0 ? ` <span class="ef-badge ef-badge--count">${claim}</span>` : ''}`;
+    if (trialsBtn) {
+      const ready = trialsUnlocked(s) && bossAttemptsLeft(s) >= 3;
+      trialsBtn.innerHTML = `${icon('weapon', 18)} Trials${ready ? ' <span class="ef-badge ef-badge--count">!</span>' : ''}`;
+    }
+  };
+  paintBadges();
 
   const chest = shopCatalog.find((i) => i.kind === 'daily_chest');
   let chestBtn: HTMLButtonElement | null = null;
@@ -119,6 +136,7 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
         ctx.update(() => r.save);
         ctx.toast(`Hearth chest: +${(r.save.currencies.gold - before.gold).toLocaleString('en-US')} gold, +${r.save.currencies.diamonds - before.diamonds} gems`, 'good');
         paintChest();
+        paintBadges();
       } catch (e) { ctx.toast((e as Error).message ?? String(e), 'bad'); }
     });
     row.append(chestBtn);
@@ -154,6 +172,6 @@ export const hearthScreen: ScreenFactory = (c): Screen => {
   actions.append(streak);
 
   el.append(scene, actions);
-  const timer = setInterval(paintChest, 1000);
+  const timer = setInterval(() => { paintChest(); paintBadges(); }, 1000);
   return { el, destroy() { clearInterval(timer); clearTimeout(bubbleTimer); } };
 };

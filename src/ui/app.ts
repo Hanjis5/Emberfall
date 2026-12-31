@@ -142,13 +142,17 @@ export function mountShell(opts: ShellOptions): { destroy(): void } {
     const e = regenEnergy(save.energy, now(), cap);
     vGold.textContent = fmtCompact(save.currencies.gold);
     vGem.textContent = fmtCompact(save.currencies.diamonds);
+    const over = e.value > cap;
     vEnergy.textContent = `${opts.adminState.infiniteEnergy && session.role === 'admin' ? '∞' : e.value}/${cap}`;
-    vEnergy.classList.toggle('is-over', e.value > cap);
+    vEnergy.classList.toggle('is-over', over);
+    const eCur = q('[data-cur=energy]');
+    eCur.classList.toggle('is-over', over);
+    eCur.title = over ? `Energy (${e.value}/${cap} — bonus overflow; regen paused until below ${cap})` : `Energy (${e.value}/${cap})`;
     const unread = unreadCount(save, now());
     mailBadge.textContent = unread > 9 ? '9+' : String(unread);
     mailBadge.classList.toggle('ef-hidden', unread === 0);
     mailBtn.classList.toggle('ef-hidden', !isUnlocked(save, 'inbox'));
-    vRegen.textContent = e.value >= cap ? '' : fmtCountdown(msToNextEnergy(save.energy, now(), cap));
+    vRegen.textContent = over ? 'OVER' : e.value >= cap ? '' : fmtCountdown(msToNextEnergy(save.energy, now(), cap));
     const sig = `${save.currencies.gold}|${save.currencies.diamonds}`;
     if (sig !== lastCur) {
       if (lastCur) for (const el of [vGold, vGem]) { el.classList.remove('ef-pop-in'); void el.offsetWidth; el.classList.add('ef-pop-in'); }

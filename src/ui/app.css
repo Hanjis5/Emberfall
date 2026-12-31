@@ -74,8 +74,8 @@ body { overflow: hidden; }
 @keyframes ef-hbreath { 0%,100% { transform: scale(1, 1); } 50% { transform: scale(1.025, 1.04); } }
 @keyframes ef-hop { 0% { transform: translateY(0); } 40% { transform: translateY(-10px) scale(1.05); } 100% { transform: translateY(0); } }
 @keyframes ef-seat-in { from { opacity: 0; transform: translate(-50%, -40%) scale(.8); } to { opacity: 1; transform: translate(-50%, -62%); } }
-.ef-bubble { position: absolute; z-index: 6; transform: translateX(-50%); width: min(260px, 72%); padding: 10px 14px; border-radius: 16px; background: #fff6df; color: #2a1a0a; font-size: 13px; line-height: 1.35; font-weight: 600; border: 2px solid var(--ef-ink); box-shadow: 0 6px 16px rgba(0,0,0,.5); pointer-events: none; }
-.ef-bubble::after { content: ''; position: absolute; left: 50%; bottom: -9px; width: 16px; height: 16px; background: inherit; border-right: 2px solid var(--ef-ink); border-bottom: 2px solid var(--ef-ink); transform: translateX(-50%) rotate(45deg); }
+.ef-bubble { position: absolute; z-index: 6; width: min(260px, calc(100% - 20px)); padding: 10px 14px; border-radius: 16px; background: #fff6df; color: #2a1a0a; font-size: 13px; line-height: 1.35; font-weight: 600; border: 2px solid var(--ef-ink); box-shadow: 0 6px 16px rgba(0,0,0,.5); pointer-events: none; }
+.ef-bubble::after { content: ''; position: absolute; left: var(--tail-x, 50%); bottom: -9px; width: 16px; height: 16px; background: inherit; border-right: 2px solid var(--ef-ink); border-bottom: 2px solid var(--ef-ink); transform: translateX(-50%) rotate(45deg); }
 .ef-bubble__who { font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: #a8741a; margin-bottom: 2px; }
 .ef-hearth__hud { position: absolute; z-index: 5; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 12px; background: linear-gradient(180deg, rgba(5,8,16,.7), transparent); pointer-events: none; }
 .ef-hearth__hud > * { pointer-events: auto; }
@@ -242,7 +242,12 @@ body { overflow: hidden; }
   .ef-intro__bubble { padding: 12px; }
 }
 .ef-currency--energy .ef-currency__value.is-over { color: #9bf0b0; }
+.ef-currency--energy.is-over { border-color: rgba(155, 240, 176, .55); box-shadow: 0 0 8px rgba(111, 207, 127, .25); }
+.ef-currency--energy.is-over .ef-currency__sub { color: #9bf0b0; font-weight: 800; letter-spacing: .04em; }
 .ef-currency--energy { cursor: pointer; }
+.ef-seat__name { background: rgba(6, 10, 20, .74); padding: 1px 6px; border-radius: 6px; }
+.ef-squadslot { position: relative; }
+.ef-squadslot__num { position: absolute; top: 2px; left: 2px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 4px; background: rgba(6, 10, 20, .86); border: 1px solid rgba(255, 210, 90, .65); color: #ffe49a; font-size: 9px; font-weight: 900; line-height: 13px; text-align: center; pointer-events: none; }
 .ef-topbar__badge { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #e2483b; color: #fff; font-size: 10px; font-weight: 900; line-height: 16px; text-align: center; border: 1.5px solid #0b0710; pointer-events: none; }
 
 .ef-tab.is-locked { opacity: .45; } .ef-tab__lock { position: absolute; top: 6px; right: calc(50% - 22px); display: grid; place-items: center; }
