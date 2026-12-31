@@ -14,6 +14,22 @@ export const SPRITE_SCALE: Record<string, number> = {
 };
 export const BOSS_SCALE = 1.3;
 
+export interface ArmLayer { file: string; ox: number; oy: number; windup: number; strike: number }
+
+/** Seam-verified selective pseudo-layer melee heroes (body.webp + rotatable arm layer(s)). Other heroes stay flat. */
+export const LAYERED_HEROES: Record<string, ArmLayer[]> = {
+  ct_vesper_kilnblade: [{ file: 'arm', ox: 41.54, oy: 22.33, windup: 38, strike: -48 }],
+  do_dame_ysolde_kettle: [{ file: 'arm', ox: 46.67, oy: 28.0, windup: 36, strike: -48 }],
+  do_sister_pell: [{ file: 'arm', ox: 30.92, oy: 35.33, windup: -30, strike: 42 }],
+  hc_chamberlain_brass: [{ file: 'arm', ox: 77.81, oy: 41.67, windup: -40, strike: 24 }],
+  hc_sabine_nightfall: [
+    { file: 'arm_l', ox: 37.76, oy: 25.67, windup: -26, strike: 42 },
+    { file: 'arm_r', ox: 63.87, oy: 34.33, windup: 30, strike: -38 },
+  ],
+  wr_rhea_skyfang: [{ file: 'arm', ox: 63.13, oy: 36.67, windup: -32, strike: 38 }],
+};
+export const layerUrl = (id: string, file: string): string => `${BASE}art/heroes/layers/${id}/${file}.webp`;
+
 /** Mounts a sprite <img> in `host`; on 404 swaps in `fallbackSvg` (feathered portrait). */
 export function mountSprite(host: HTMLElement, url: string, fallbackSvg: string, cls: string): void {
   const img = new Image();

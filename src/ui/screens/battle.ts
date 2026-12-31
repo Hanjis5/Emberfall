@@ -7,7 +7,7 @@ import { initialOp } from '../../engine/replay';
 import { mulberry32 } from '../../core/rng';
 import { enemyPortraitSVG, heroPortraitSVG } from '../../art/portrait';
 import { icon, ELEMENT_COLORS } from '../../art/icons';
-import { arenaUrl, BOSS_SCALE, mountSprite, SPRITE_SCALE, spriteUrl } from '../../art/sprites';
+import { arenaUrl, BOSS_SCALE, LAYERED_HEROES, layerUrl, mountSprite, SPRITE_SCALE, spriteUrl } from '../../art/sprites';
 import { createBattle, getActiveUnit, getLegalSkills, getResult, getUnit, performAction, stepTurn } from '../../engine/battle';
 import { stageWaves } from '../../engine/stage';
 import { BOSS_STAT_REF, BOSS_TIERS, BOSS_TRIAL, bossDamage, bossTierFor, bossTrialDef, parseBossId, parseDungeonId, parseStageId, variantStage } from '../../engine/modes';
@@ -76,6 +76,7 @@ const CSS = `
 .efb-u__spr { position: relative; height: var(--h); display: flex; align-items: flex-end; justify-content: center; transform-origin: 50% 100%; animation: efb-breath 3.4s ease-in-out infinite; animation-delay: var(--d, 0s); will-change: transform; }
 .efb-u__img { display: block; height: var(--h); width: auto; max-width: calc(var(--h) * 1.5); object-fit: contain; user-select: none; -webkit-user-drag: none; pointer-events: none; }
 .efb-u__img--baked { height: calc(var(--h) * 1.2); width: auto; max-width: none; margin: calc(var(--h) * -.1); }
+.efb-u__arm { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; will-change: transform; }
 .efb-u__fl { position: absolute; inset: 0; opacity: 0; pointer-events: none; -webkit-mask: var(--m) center / 100% 100% no-repeat; mask: var(--m) center / 100% 100% no-repeat; }
 .efb-u__fl--hit { background: #ffd0c4; } .efb-u__fl--heal { background: #5dff8a; }
 .efb-u.is-hit .efb-u__fl--hit { animation: efb-fl .4s ease-out; } .efb-u.is-healed .efb-u__fl--heal { animation: efb-fl .55s ease-out; }
@@ -197,6 +198,7 @@ interface UV {
   el: HTMLElement; mv: HTMLElement; spr: HTMLElement; hpFill: HTMLElement; hpBar: HTMLElement; st: HTMLElement;
   boss: boolean; weapon: string; element: string; floatN: number;
   url: string; px: number; py: number; psc: number; stHtml: string;
+  arms?: { el: HTMLElement; windup: number; strike: number }[];
   statuses: { id: import('../../core/types').StatusId; turns: number }[];
 }
 
@@ -386,17 +388,31 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
       <div class="efb-u__shadow"></div><div class="efb-u__ring"></div><div class="efb-u__mv"><div class="efb-u__spr"></div></div>`;
     const spr = el.querySelector<HTMLElement>('.efb-u__spr')!;
     const url = spriteUrl(u.side, u.defId);
-    const info = sprites.get(url);
-    if (info?.baked) {
-      const c = document.createElement('canvas'); c.width = info.baked.width; c.height = info.baked.height;
-      c.getContext('2d')!.drawImage(info.baked, 0, 0); c.className = 'efb-u__img efb-u__img--baked';
-      spr.replaceChildren(c);
-    } else mountSprite(spr, url, fb(200), 'efb-u__img');
+    const layers = u.side === 'player' ? LAYERED_HEROES[u.defId] : undefined;
+    let arms: UV['arms'];
+    if (layers?.length) {
+      mountSprite(spr, layerUrl(u.defId, 'body'), fb(200), 'efb-u__img');
+      arms = layers.map((a) => {
+        const img = new Image();
+        img.className = 'efb-u__arm'; img.alt = ''; img.draggable = false; img.decoding = 'async';
+        img.style.transformOrigin = `${a.ox}% ${a.oy}%`;
+        img.src = layerUrl(u.defId, a.file);
+        spr.appendChild(img);
+        return { el: img, windup: a.windup, strike: a.strike };
+      });
+    } else {
+      const info = sprites.get(url);
+      if (info?.baked) {
+        const c = document.createElement('canvas'); c.width = info.baked.width; c.height = info.baked.height;
+        c.getContext('2d')!.drawImage(info.baked, 0, 0); c.className = 'efb-u__img efb-u__img--baked';
+        spr.replaceChildren(c);
+      } else mountSprite(spr, url, fb(200), 'efb-u__img');
+    }
     el.style.setProperty('--m', `url("${url}")`);
     spr.insertAdjacentHTML('beforeend', '<i class="efb-u__fl efb-u__fl--hit"></i><i class="efb-u__fl efb-u__fl--heal"></i>');
     const v: UV = { id: u.id, side: u.side, name: u.name, maxHp: u.maxHp, hp: u.maxHp, alive: true, el, mv: el.querySelector('.efb-u__mv')!, spr,
       hpBar: el.querySelector('.efb-hp')!, hpFill: el.querySelector('.efb-hp i')!, st: el.querySelector('.efb-status')!, statuses: [],
-      boss: u.boss, weapon: def?.art.weapon ?? '', element: u.element, floatN: 0, url, px: x, py: y, psc: 1, stHtml: '' };
+      boss: u.boss, weapon: def?.art.weapon ?? '', element: u.element, floatN: 0, url, px: x, py: y, psc: 1, stHtml: '', arms };
     placeUnit(v, x, y, (u.boss ? BOSS_SCALE : 1) * (SPRITE_SCALE[u.defId] ?? 1), idx * 0.7 + (u.side === 'enemy' ? 0.35 : 0));
     el.addEventListener('click', () => onUnitTap(v));
     views.set(u.id, v);
@@ -582,6 +598,17 @@ export const battleScreen: ScreenFactory = (ctx: AppContext): Screen => {
       const single = targets.length === 1;
       v.el.classList.add('is-lunging');
       timers.timeout(() => v.el.classList.remove('is-lunging'), (dur + 40) / spd());
+      if (v.arms?.length) {
+        for (const arm of v.arms) {
+          arm.el.animate([
+            { transform: 'rotate(0deg)' },
+            { transform: `rotate(${arm.windup}deg)`, offset: 0.2 },
+            { transform: `rotate(${arm.strike}deg)`, offset: 0.42 },
+            { transform: `rotate(${Math.round(arm.strike * 0.65)}deg)`, offset: 0.62 },
+            { transform: 'rotate(0deg)' },
+          ], { duration: dur / spd(), easing: 'ease-in-out' });
+        }
+      }
       if (single) {
         const t = targets[0]!; const a = anchor(v); const c = anchor(t);
         const dx = (c.x - a.x) * 0.68, dy = (c.y - a.y) * 0.68;
